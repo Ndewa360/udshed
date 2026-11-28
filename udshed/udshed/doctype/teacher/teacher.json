@@ -62,13 +62,13 @@
    "fieldname": "last_name",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Pr\u00e9nom",
+   "label": "Prénom",
    "reqd": 1
   },
   {
    "fieldname": "phone",
    "fieldtype": "Phone",
-   "label": "T\u00e9l\u00e9phone",
+   "label": "Téléphone",
    "options": "Phone"
   },
   {
@@ -107,8 +107,8 @@
   {
    "fieldname": "universite_rattache",
    "fieldtype": "Data",
-   "label": "Universit\u00e9 de rattache",
-   "options": "Non d\u00e9finis\nDshang\nYaound\u00e9\nBandjoun\nBuea\nGaroua\nDouala"
+   "label": "Université de rattache",
+   "options": "Non définis\nDshang\nYaoundé\nBandjoun\nBuea\nGaroua\nDouala"
   },
   {
    "fieldname": "grade",
@@ -120,12 +120,12 @@
   {
    "fieldname": "ville_de_residence",
    "fieldtype": "Data",
-   "label": "Ville de r\u00e9sidence"
+   "label": "Ville de résidence"
   },
   {
    "fieldname": "diplome",
    "fieldtype": "Data",
-   "label": "Dipl\u00f4me"
+   "label": "Diplôme"
   },
   {
    "fieldname": "sexe",
@@ -141,19 +141,19 @@
   {
    "fieldname": "specialite",
    "fieldtype": "Data",
-   "label": "Sp\u00e9cialit\u00e9"
+   "label": "Spécialité"
   },
   {
    "fieldname": "faculte",
    "fieldtype": "Link",
    "in_standard_filter": 1,
-   "label": "Facult\u00e9",
+   "label": "Faculté",
    "options": "Faculty"
   },
   {
    "fieldname": "autres_telephones",
    "fieldtype": "Data",
-   "label": "Autres T\u00e9l\u00e9phones"
+   "label": "Autres Téléphones"
   },
   {
    "fieldname": "code_grade",
@@ -167,7 +167,7 @@
    "fieldtype": "Select",
    "in_standard_filter": 1,
    "label": "Titre",
-   "options": "Professionnel de Classe A\nProfessionnel de Classe B\nProfessionnel de Classe C\nProfessionnel de Classe D\nATER\nAssistant\nCharg\u00e9 de Cours\nDocteur\nMaitre de Conf\u00e9rences\nProfesseur"
+   "options": "Professionnel de Classe A\nProfessionnel de Classe B\nProfessionnel de Classe C\nProfessionnel de Classe D\nATER\nAssistant\nChargé de Cours\nDocteur\nMaitre de Conférences\nProfesseur"
   },
   {
    "fieldname": "section_break_ugkr",
@@ -184,7 +184,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-28 15:00:00.000000",
  "modified_by": "admin@udshed.com",
  "module": "Udshed",
  "name": "Teacher",
@@ -252,7 +252,7 @@
   },
   {
    "permlevel": 0,
-   "role": "Agent de scolarit\u00e9",
+   "role": "Agent de scolarité",
    "select": 1
   },
   {
@@ -287,7 +287,14 @@
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Directeur des Affaires Acad\u00e9miques"
+   "role": "Directeur des Affaires Académiques"
+  },
+  {
+   "role": "Responsable des stages",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "print": 1
   }
  ],
  "row_format": "Dynamic",

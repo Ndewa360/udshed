@@ -65,8 +65,10 @@ class TestSessionAcademique(IntegrationTestCase):
 			sa.choisir_annee(self.a1.name)
 			self.assertEqual(sa.annee_session(), self.a1.name)
 			sa.choisir_annee(self.a1.name)  # même année : sans effet
+			sa.choisir_annee(self.a2.name)  # changement d'année sans se reconnecter
+			self.assertEqual(sa.annee_session(), self.a2.name)
 			with self.assertRaises(frappe.ValidationError):
-				sa.choisir_annee(self.a2.name)  # changer d'année : se reconnecter
+				sa.choisir_annee("1900-1901-inexistante")
 			sa.effacer_session()
 			self.assertEqual(sa.annee_choisie(), "")
 

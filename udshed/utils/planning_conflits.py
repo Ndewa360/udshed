@@ -15,11 +15,35 @@ même créneau si elles partagent :
 Deux séances d'un même cours (tronc commun) ou de cours liés manuellement
 sont considérées comme une seule séance commune : elles occupent toutes les
 classes du groupe.
+
+Séance TPE (travail personnel de l'étudiant) : ni enseignant ni salle à
+réserver ; elle n'occupe que la classe (aucun conflit d'enseignant ou de salle).
+Période de stage (Periode Stage) : la classe est en stage ; une séance n'y est
+acceptée que si elle est explicitement autorisée (`pendant_stage`).
 """
 
 import frappe
 from frappe import _
 from frappe.utils import add_days, getdate
+
+TYPE_TPE = "Travail Personnel (TPE)"
+
+
+def est_tpe(type_seance):
+	return bool(type_seance) and "TPE" in str(type_seance)
+
+
+def stages_de_la_classe(classes, jour):
+	"""Périodes de stage en cours ce jour-là pour l'une des classes (filière, niveau)."""
+	if not classes or not frappe.db.table_exists("Periode Stage"):
+		return []
+	jour = getdate(jour)
+	res = []
+	for filiere, niveau in sorted(classes):
+		res += frappe.get_all("Periode Stage", filters={"filiere": filiere, "niveau": niveau,
+													  "date_debut": ["<=", jour], "date_fin": [">=", jour]},
+							  fields=["name", "libelle", "filiere", "niveau", "date_debut", "date_fin"])
+	return res
 
 
 def classes_du_cours(teaching_unit):
@@ -108,21 +132,34 @@ def seances_du_creneau(jour, period, exclure=None):
 		filters.append(["name", "!=", exclure])
 	# Une séance annulée libère le créneau (classe, enseignant, salle).
 	filters.append(["status", "!=", "Annulée"])
-	return frappe.get_all("Planning Item", filters=filters, fields=["name", "cours", "salle"])
+	return frappe.get_all("Planning Item", filters=filters, fields=["name", "cours", "salle", "type"])
 
 
-def conflits(cours, jour, period, salle=None, exclure=None, classes=None):
+def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_seance=None, pendant_stage=False):
 	"""Liste des conflits d'une séance projetée (vide = créneau libre).
 
-	Chaque conflit : {type: classe|enseignant|salle, item, cours, message, classes}.
+	Chaque conflit : {type: classe|enseignant|salle|stage, item, cours, message, classes}.
 	`classes` permet de restreindre la vérification de classe à un sous-ensemble
 	(par défaut : toutes les classes du cours, cours liés compris).
 	"""
 	mes_classes = classes if classes is not None else classes_du_cours(cours)
-	mes_enseignants = enseignants_du_cours(cours)
+	tpe = est_tpe(type_seance)
+	mes_enseignants = set() if tpe else enseignants_du_cours(cours)
 	mon_groupe = cours_lies(cours) | {cours}
 	resultat = []
+	if not pendant_stage:
+		for st in stages_de_la_classe(mes_classes, jour):
+			resultat.append({
+				"type": "stage", "item": st.name, "cours": None, "classes": [(st.filiere, st.niveau)],
+				"message": _("La classe {0} est en stage du {1} au {2} (« {3} »). Cochez « Autorisée pendant le stage » "
+							 "pour programmer quand même cette séance.").format(
+					_libelle_classe(st.filiere, st.niveau), frappe.format(st.date_debut, {"fieldtype": "Date"}),
+					frappe.format(st.date_fin, {"fieldtype": "Date"}), st.libelle or st.name),
+			})
+	if tpe:
+		salle = None
 	for seance in seances_du_creneau(jour, period, exclure):
+		autre_tpe = est_tpe(seance.get("type"))
 		autre = seance.cours
 		if autre in mon_groupe:
 			# Même cours (ou cours lié) déjà planifié sur ce créneau : c'est une
@@ -147,7 +184,7 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None):
 					", ".join(_libelle_classe(f, n) for f, n in sorted(communes)), _intitule(autre)
 				),
 			})
-		profs = mes_enseignants & enseignants_du_cours(autre)
+		profs = set() if autre_tpe else mes_enseignants & enseignants_du_cours(autre)
 		if profs:
 			resultat.append({
 				"type": "enseignant",
@@ -158,7 +195,7 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None):
 					", ".join(sorted(profs)), _intitule(autre)
 				),
 			})
-		if salle and seance.salle == salle:
+		if salle and not autre_tpe and seance.salle == salle:
 			resultat.append({
 				"type": "salle",
 				"item": seance.name,
@@ -171,8 +208,9 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None):
 	return resultat
 
 
-def verifier_conflits(cours, jour, period, salle=None, exclure=None):
+def verifier_conflits(cours, jour, period, salle=None, exclure=None, type_seance=None, pendant_stage=False):
 	"""Lève une ValidationError listant tous les conflits, s'il y en a."""
-	liste = conflits(cours, jour, period, salle=salle, exclure=exclure)
+	liste = conflits(cours, jour, period, salle=salle, exclure=exclure, type_seance=type_seance,
+					 pendant_stage=pendant_stage)
 	if liste:
 		frappe.throw("<br>".join(dict.fromkeys(c["message"] for c in liste)), title=_("Créneau indisponible"))

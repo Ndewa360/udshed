@@ -2,6 +2,7 @@
 udshed.patches.creer_role_responsable_diplomation
 udshed.patches.creer_role_responsable_partenariats
 udshed.patches.creer_roles_gouvernance
+udshed.patches.creer_role_responsable_stages
 # Patches added in this section will be executed before doctypes are migrated
 udshed.patches.colonnes_parent_planning_period
 # Read docs to understand patches: https://docs.frappe.io/framework/user/en/database-migrations
@@ -22,3 +23,4 @@ udshed.patches.compte_etudiant_matricule
 udshed.patches.actes_academiques
 udshed.patches.documents_enseignants
 udshed.patches.automatisations
+udshed.patches.annee_et_stages

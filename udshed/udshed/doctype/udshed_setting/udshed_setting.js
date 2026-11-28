@@ -3,7 +3,12 @@
 
 // Matricules : aperçu du prochain matricule avec les réglages saisis (avant enregistrement).
 frappe.ui.form.on("Udshed Setting", {
-	refresh: (frm) => apercu_matricule(frm),
+	refresh: (frm) => {
+		apercu_matricule(frm);
+		if (frappe.user.has_role("System Manager") && window.Udshed && Udshed.Envois) {
+			frm.add_custom_button(__("Diagnostic des e-mails"), () => Udshed.Envois.diagnostic());
+		}
+	},
 	format_matricule: (frm) => apercu_matricule(frm),
 	mode_lettre_matricule: (frm) => apercu_matricule(frm),
 	lettre_matricule_fixe: (frm) => apercu_matricule(frm),

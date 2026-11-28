@@ -176,7 +176,42 @@ def contexte(student, modele, acte=None):
 								 "date_jury": date_longue(dip.get("date_jury"))}),
 		"date_du_jour": date_longue(today()),
 		"notes": frappe._dict({"lignes": lignes_notes(student)}) if _utilise_notes(modele) else frappe._dict({"lignes": []}),
+		"stage": stage_de(student, (acte.get("academic_year") if acte else None) or _annee_courante()),
 	}
+
+
+def stage_de(student, academic_year=None):
+	"""Variables du stage de l'étudiant pour l'année (fiches de mise en stage et de notation)."""
+	vide = frappe._dict({k: "" for k in ("entreprise", "adresse", "ville", "telephone", "tuteur", "tuteur_telephone",
+										 "tuteur_email", "encadrant", "sujet", "type", "debut", "fin", "annee",
+										 "convention", "convention_fin", "periode")})
+	if not frappe.db.table_exists("Stage Etudiant"):
+		return vide
+	filtres = {"student": student, "statut": ["!=", "Refusé"]}
+	if academic_year:
+		filtres["academic_year"] = academic_year
+	st = frappe.db.get_value("Stage Etudiant", filtres, "*", as_dict=True, order_by="creation desc")
+	if not st:
+		return vide
+	ent = (frappe.db.get_value("Entreprise Partenaire", st.get("entreprise_partenaire"), "*", as_dict=True)
+		   if st.get("entreprise_partenaire") else None) or frappe._dict()
+	conv = (frappe.db.get_value("Convention Stage", st.get("convention_stage"), ["name", "date_fin"], as_dict=True)
+			if st.get("convention_stage") else None) or frappe._dict()
+	encadrant = ""
+	if st.get("encadrant_academique"):
+		t = frappe.db.get_value("Teacher", st.encadrant_academique, ["grade", "first_name", "last_name"], as_dict=True)
+		encadrant = " ".join(x for x in [t.grade, t.first_name, t.last_name] if x) if t else st.encadrant_academique
+	return frappe._dict({
+		"entreprise": ent.get("nom_entreprise") or st.get("entreprise") or "", "adresse": ent.get("adresse") or "",
+		"ville": ent.get("ville") or "", "telephone": ent.get("telephone") or "",
+		"tuteur": st.get("encadrant_professionnel") or ent.get("contact_nom") or "",
+		"tuteur_telephone": st.get("tuteur_telephone") or ent.get("contact_telephone") or "",
+		"tuteur_email": st.get("tuteur_email") or ent.get("contact_email") or "",
+		"encadrant": encadrant, "sujet": st.get("sujet") or "", "type": st.get("type_travail") or "",
+		"debut": date_longue(st.get("date_debut")), "fin": date_longue(st.get("date_fin")),
+		"annee": st.get("academic_year") or "", "convention": conv.get("name") or "",
+		"convention_fin": date_longue(conv.get("date_fin")), "periode": st.get("periode_stage") or "",
+	})
 
 
 def _utilise_notes(modele):
@@ -373,6 +408,12 @@ def catalogue_variables(sujet=SUJET_ETUDIANT):
 		("diplome.intitule", "Intitulé du diplôme"), ("diplome.mention", "Mention"),
 		("diplome.moyenne", "Moyenne du cycle"), ("diplome.date_jury", "Date du jury"),
 		("diplome.annee", "Année d'obtention"), ("date_du_jour", "Date du jour"),
+		("stage.entreprise", "Stage : entreprise"), ("stage.adresse", "Stage : adresse de l'entreprise"),
+		("stage.ville", "Stage : ville"), ("stage.tuteur", "Stage : tuteur en entreprise"),
+		("stage.tuteur_telephone", "Stage : téléphone du tuteur"), ("stage.encadrant", "Stage : encadrant académique"),
+		("stage.sujet", "Stage : sujet"), ("stage.type", "Stage : type (stage, mémoire…)"),
+		("stage.debut", "Stage : début"), ("stage.fin", "Stage : fin"), ("stage.annee", "Stage : année académique"),
+		("stage.convention", "Stage : n° de convention"), ("stage.convention_fin", "Stage : fin de la convention"),
 	]
 
 
@@ -392,6 +433,11 @@ def verifier_condition(modele, student):
 	elif condition == "Diplômé du cycle":
 		if not diplome_de(student):
 			return False, _("Document réservé aux diplômé(e)s : votre diplomation n'a pas encore été prononcée.")
+	elif condition == "Stage enregistré pour l'année":
+		annee = _annee_courante()
+		if not stage_de(student, annee).entreprise:
+			return False, _("Aucun stage (avec son entreprise) n'est enregistré pour vous en {0}. Contactez le "
+							"responsable des stages de votre classe.").format(annee)
 	return True, ""
 
 
@@ -616,6 +662,71 @@ MODELES_DEFAUT = [
 		 _t(170, 166, 110, 7, "{{ signataire.titre }}", 10, gras=True, align="center"),
 		 {"type": "qr", "x": 20, "y": 165, "w": 28, "h": 28},
 		 _t(52, 186, 110, 6, "N° {{ acte.numero }}", 8, couleur="#667085"),
+	 ]},
+]
+
+
+def _grille_notation(y):
+	"""Grille d'évaluation du stagiaire (remplie à la main par le tuteur)."""
+	criteres = ["Assiduité et ponctualité", "Intégration dans l'équipe", "Initiative et autonomie",
+				"Qualité du travail réalisé", "Maîtrise technique", "Communication et comportement"]
+	els = [{"type": "cadre", "x": 15, "y": y, "w": 180, "h": 8, "bordure": 0.3, "couleur": "#1f3c88", "fond": "#eef2fb"},
+		   _t(17, y + 1.5, 110, 6, "Critère", 9.5, gras=True), _t(130, y + 1.5, 30, 6, "Note / 20", 9.5, gras=True,
+																   align="center"),
+		   _t(162, y + 1.5, 32, 6, "Observations", 9.5, gras=True, align="center")]
+	for i, c in enumerate(criteres):
+		yy = y + 8 + i * 9
+		els += [{"type": "cadre", "x": 15, "y": yy, "w": 180, "h": 9, "bordure": 0.2, "couleur": "#98a2b3"},
+				_t(17, yy + 2, 110, 6, c, 9.5)]
+	yy = y + 8 + len(criteres) * 9
+	els += [{"type": "cadre", "x": 15, "y": yy, "w": 180, "h": 9, "bordure": 0.3, "couleur": "#1f3c88"},
+			_t(17, yy + 2, 110, 6, "NOTE GLOBALE", 10, gras=True)]
+	return els
+
+
+MODELES_DEFAUT += [
+	{"titre": "Fiche de mise en stage", "type_acte": "Fiche de mise en stage", "format": "A4 portrait",
+	 "libre_service": 1, "condition": "Stage enregistré pour l'année", "mode_signature": "Manuscrite",
+	 "elements": ENTETE_A4 + [
+		 _t(15, 52, 180, 12, "FICHE DE MISE EN STAGE", 19, gras=True, align="center", couleur="#1f3c88"),
+		 _t(15, 65, 180, 7, "Année académique {{ stage.annee or inscription.annee }}", 11, align="center"),
+		 _t(20, 80, 170, 34,
+			"Étudiant(e) : {{ etudiant.nom_complet }} — matricule {{ etudiant.matricule }}\n"
+			"Filière : {{ etudiant.filiere }} · niveau : {{ etudiant.niveau }}\n"
+			"Né(e) le {{ etudiant.date_naissance }} à {{ etudiant.lieu_naissance }}", 11),
+		 _t(20, 118, 170, 40,
+			"Entreprise d'accueil : {{ stage.entreprise }}\nAdresse : {{ stage.adresse }} {{ stage.ville }}\n"
+			"Tuteur en entreprise : {{ stage.tuteur }} {{ stage.tuteur_telephone }}\n"
+			"Encadrant académique : {{ stage.encadrant }}\nConvention de stage : {{ stage.convention }}", 11),
+		 _t(20, 162, 170, 30,
+			"Sujet : {{ stage.sujet }}\nPériode : du {{ stage.debut }} au {{ stage.fin }}\n\n"
+			"{{ etablissement.nom }} sollicite l'accueil de l'étudiant(e) ci-dessus pour la période indiquée, "
+			"dans le cadre de sa formation.", 11),
+		 _t(15, 205, 85, 7, "Cachet et signature de l'entreprise", 10, gras=True, align="center"),
+		 _t(110, 205, 85, 7, "Fait à {{ acte.lieu }}, le {{ acte.date }}", 10, align="center"),
+		 _t(110, 213, 85, 7, "{{ signataire.titre }}", 10, gras=True, align="center"),
+		 _t(110, 255, 85, 7, "{{ signataire.nom }}", 10, align="center"),
+		 {"type": "qr", "x": 15, "y": 250, "w": 26, "h": 26},
+		 _t(44, 268, 90, 8, "N° {{ acte.numero }} — authenticité vérifiable par le QR code", 7, couleur="#667085"),
+	 ]},
+	{"titre": "Fiche de notation de stage", "type_acte": "Fiche de notation de stage", "format": "A4 portrait",
+	 "libre_service": 0, "condition": "Stage enregistré pour l'année", "mode_signature": "Manuscrite",
+	 "elements": ENTETE_A4 + [
+		 _t(15, 50, 180, 12, "FICHE DE NOTATION DU STAGIAIRE", 18, gras=True, align="center", couleur="#1f3c88"),
+		 _t(15, 62, 180, 7, "Année académique {{ stage.annee or inscription.annee }}", 10.5, align="center"),
+		 _t(20, 74, 170, 26,
+			"Stagiaire : {{ etudiant.nom_complet }} — matricule {{ etudiant.matricule }} — "
+			"{{ etudiant.filiere }} {{ etudiant.niveau }}\nEntreprise : {{ stage.entreprise }} — tuteur : {{ stage.tuteur }}\n"
+			"Période : du {{ stage.debut }} au {{ stage.fin }} — sujet : {{ stage.sujet }}", 10),
+	 ] + _grille_notation(104) + [
+		 _t(15, 178, 180, 24, "Appréciation générale du tuteur :", 10, gras=True),
+		 {"type": "cadre", "x": 15, "y": 184, "w": 180, "h": 26, "bordure": 0.2, "couleur": "#98a2b3"},
+		 _t(15, 218, 85, 7, "Le tuteur en entreprise (cachet et signature)", 9.5, gras=True, align="center"),
+		 _t(110, 218, 85, 7, "{{ signataire.titre }}", 9.5, gras=True, align="center"),
+		 _t(110, 258, 85, 7, "{{ signataire.nom }}", 10, align="center"),
+		 {"type": "qr", "x": 15, "y": 250, "w": 26, "h": 26},
+		 _t(44, 268, 90, 8, "N° {{ acte.numero }} — à retourner sous pli fermé au responsable des stages", 7,
+			couleur="#667085"),
 	 ]},
 ]
 

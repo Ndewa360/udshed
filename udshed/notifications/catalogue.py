@@ -8,7 +8,8 @@ peut ensuite en changer les canaux, les délais et les textes sans développemen
 
 - canaux : Application (cloche et file « À faire »), E-mail, SMS ;
 - obligatoire : décision ou échéance, non désactivable par l'utilisateur ;
-- resume : pour le personnel, l'e-mail est regroupé dans le résumé quotidien ;
+- resume : l'e-mail peut être regroupé dans le résumé quotidien, pour les seuls utilisateurs
+  qui ont choisi ce mode dans « Mes notifications » (par défaut, tout part immédiatement) ;
 - relance : (relancer tous les N jours, nombre maximal de relances, escalade après N jours) ;
   0 = pas de relance / pas d'escalade. Une relance s'arrête dès que l'action est faite.
 """

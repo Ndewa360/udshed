@@ -136,12 +136,17 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 				const derniers = (d.actes || []).map((a) =>
 					`<div class="small"><span class="indicator-pill ${pastille[a.statut] || "gray"}">${esc(__(a.statut))}</span>
 					 ${esc(a.name)} ${a.statut === "Disponible" ? `<a href="#" data-telecharger="${esc(a.name)}">${__("Télécharger")}</a>` : ""}
-					 ${a.statut === "Prêt à retirer" ? __("— à retirer à la scolarité") : ""}
+					 ${a.statut === "Prêt à retirer" ? (["Fiche de mise en stage", "Fiche de notation de stage"].includes(d.type_acte) ? __("— à retirer auprès du responsable des stages") : __("— à retirer à la scolarité")) : ""}
 					 ${a.statut === "Refusé" && a.motif_refus ? "— " + esc(a.motif_refus) : ""}</div>`).join("");
+				// Fiches de stage : télécharger soi-même (puis la faire signer au service) OU la demander
+				// au responsable des stages, qui l'imprime et la signe ; l'étudiant est prévenu quand elle est prête.
+				const stage = ["Fiche de mise en stage", "Fiche de notation de stage"].includes(d.type_acte);
 				const action = !d.possible
 					? `<div class="small text-muted">${esc(d.message)}</div>`
 					: d.libre_service
-						? `<button class="btn btn-primary btn-sm" data-obtenir="${esc(d.name)}">${__("Obtenir maintenant")}</button>`
+						? `<button class="btn btn-primary btn-sm" data-obtenir="${esc(d.name)}">${stage ? __("Télécharger ma fiche") : __("Obtenir maintenant")}</button>`
+							+ (stage ? ` <button class="btn btn-default btn-sm" data-demander="${esc(d.name)}" data-par-demande="1">${__("Demander au service")}</button>
+								<div class="small text-muted" style="margin-top:4px">${__("Téléchargée : faites-la signer au service. Demandée : le responsable l'imprime et la signe, vous êtes prévenu(e).")}</div>` : "")
 						: `<button class="btn btn-default btn-sm" data-demander="${esc(d.name)}">${__("Demander")}</button>`;
 				return `<tr><td><b>${esc(d.titre)}</b><div class="small text-muted">${d.libre_service ? __("Immédiat")
 					: (d.mode_signature === "Manuscrite" ? __("Sur demande — original signé à retirer") : __("Sur demande — signé électroniquement"))}</div></td>
@@ -158,8 +163,9 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 			});
 			$zone.find("[data-demander]").on("click", function () {
 				const modele = $(this).data("demander");
+				const par_demande = $(this).data("par-demande") ? 1 : 0;
 				frappe.prompt({ fieldname: "motif", fieldtype: "Small Text", label: __("Motif de la demande (facultatif)") },
-					(v) => frappe.call({ method: A + "obtenir", args: { modele, motif: v.motif } }).then(() => {
+					(v) => frappe.call({ method: A + "obtenir", args: { modele, motif: v.motif, par_demande } }).then(() => {
 						frappe.show_alert({ message: __("Demande envoyée : vous serez notifié(e)."), indicator: "green" });
 						documents();
 					}), __("Demander le document"));
@@ -221,13 +227,23 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 	}
 
 	// Situation financière : échéances, paiements et reçus (udshed/utils/frais.py).
-	function frais() {
+	// Frais par année académique : l'année en cours par défaut, les années précédentes au choix.
+	function frais(annee) {
 		$zone.html(`<div class="text-muted">${__("Chargement...")}</div>`);
-		frappe.call({ method: "udshed.utils.frais.mes_frais" }).then((r) => {
+		frappe.call({ method: "udshed.utils.frais.mes_frais", args: annee ? { academic_year: annee } : {} }).then((r) => {
 			const s = r.message || {};
 			const montant = (v) => esc(format_currency(v || 0));
+			const annees = (s.annees || []).slice();
+			if (s.academic_year && !annees.includes(s.academic_year)) annees.unshift(s.academic_year);
+			const choix = annees.length
+				? `<div style="margin-bottom:12px"><label class="text-muted small" style="margin-right:8px">${__("Année académique")}</label>
+					<select class="form-control input-sm mee-annee-frais" style="display:inline-block;width:auto">
+					${annees.map((a) => `<option value="${esc(a)}" ${a === s.academic_year ? "selected" : ""}>${esc(a)}</option>`).join("")}
+					<option value="Toutes" ${!s.academic_year ? "selected" : ""}>${__("Toutes les années")}</option></select></div>`
+				: "";
+			$zone.off("change.frais").on("change.frais", ".mee-annee-frais", function () { frais($(this).val()); });
 			if (!(s.echeances || []).length) {
-				$zone.html(`<div class="mee-vide">${__("Aucun frais de scolarité enregistré pour vous.")}</div>`);
+				$zone.html(`${choix}<div class="mee-vide">${__("Aucun frais de scolarité enregistré pour cette année.")}</div>`);
 				return;
 			}
 			const couleur = { "Payée": "green", "En retard": "red", "À payer": "orange", "Exonérée": "blue" };
@@ -240,7 +256,7 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 			const pai = (s.paiements || []).map((p) => `<tr><td>${esc(frappe.datetime.str_to_user(p.date_paiement))}</td>
 				<td class="text-right">${montant(p.montant)}</td><td>${esc(p.mode)}</td>
 				<td><a href="/api/method/udshed.utils.frais.recu?paiement=${encodeURIComponent(p.name)}" target="_blank">${__("Reçu")}</a></td></tr>`).join("");
-			$zone.html(`${bloque}<p><strong>${__("Reste à payer")} : ${montant(s.total_du)}</strong></p>
+			$zone.html(`${choix}${bloque}<p><strong>${__("Reste à payer")} : ${montant(s.total_du)}</strong></p>
 				<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr><th>${__("Échéance")}</th><th>${__("Date")}</th>
 				<th class="text-right">${__("Montant")}</th><th class="text-right">${__("Payé")}</th><th class="text-right">${__("Reste")}</th><th>${__("Statut")}</th></tr></thead>
 				<tbody>${ech}</tbody></table></div>

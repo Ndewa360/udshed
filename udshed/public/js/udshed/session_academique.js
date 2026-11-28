@@ -1,7 +1,7 @@
 // Année académique de la session et filtres du périmètre (udshed/utils/session_academique.py).
 //
-// - Le personnel choisit l'année une fois, juste après la connexion ; elle vaut pour toute la
-//   session (pour en changer : se déconnecter puis se reconnecter).
+// - Le personnel choisit l'année juste après la connexion ; elle vaut pour toute la session.
+//   Udshed.Session.changer() (menu du profil) en change sans se déconnecter.
 // - Les champs « Année académique » des nouveaux documents la prennent par défaut.
 // - Les listes des DocTypes Udshed qui ont une année sont filtrées sur elle.
 // - Udshed.Filtres.monter() : faculté / filière / niveau du périmètre de l'utilisateur ;
@@ -28,6 +28,39 @@
 				});
 			}
 			return this._contexte;
+		},
+		// Menu du profil : bascule toute la session sur une autre année (rechargement de la page).
+		changer() {
+			const s = session();
+			if (!s) return;
+			const annees = s.annees || [];
+			const d = new frappe.ui.Dialog({
+				title: __("Changer d'année académique"),
+				fields: [
+					{
+						fieldtype: "HTML",
+						options: `<p class="text-muted" style="font-size:14px">${__(
+							"Tous les écrans, listes et nouveaux documents passeront sur l'année choisie. Les formulaires non enregistrés seront perdus."
+						)}</p>`,
+					},
+					{
+						fieldtype: "Select",
+						fieldname: "annee",
+						label: __("Année académique"),
+						options: annees,
+						default: s.annee,
+						reqd: 1,
+						description: s.annee_courante ? __("Année courante de l'établissement : {0}", [s.annee_courante]) : "",
+					},
+				],
+				primary_action_label: __("Changer"),
+				primary_action: (v) => {
+					if (v.annee === s.annee) return d.hide();
+					d.get_primary_btn().prop("disabled", true);
+					choisir(v.annee, true).catch(() => d.get_primary_btn().prop("disabled", false));
+				},
+			});
+			d.show();
 		},
 	};
 
@@ -61,7 +94,7 @@
 				{
 					fieldtype: "HTML",
 					options: `<p class="text-muted" style="font-size:14px">${__(
-						"Cette année s'applique à tous les écrans pendant toute votre session. Pour travailler sur une autre année, il faudra vous déconnecter puis vous reconnecter."
+						"Cette année s'applique à tous les écrans. Vous pourrez en changer à tout moment depuis le menu de votre profil (« Changer d'année académique »)."
 					)}</p>`,
 				},
 				{
@@ -213,7 +246,7 @@
 		const a = champ("academic_year");
 		if (a && annee) {
 			if (a.get_value() !== annee) await a.set_value(annee);
-			bloquer(a, true, __("Année de la session. Pour en changer, déconnectez-vous puis reconnectez-vous."));
+			bloquer(a, true, __("Année de la session. Pour en changer : menu du profil › Changer d'année académique."));
 		}
 		let ctx = null;
 		try {

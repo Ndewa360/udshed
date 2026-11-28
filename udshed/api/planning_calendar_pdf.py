@@ -130,6 +130,7 @@ def generate_planning_pdf(filters):
 		"Controlle Continue (CC)": "cc",
 		"Examen de session normal": "exam",
 		"Examen de rattrapage": "exam",
+		"Travail Personnel (TPE)": "tpe",
 	}
 	# Planning d'un enseignant : ses séances viennent de classes aux calendriers
 	# différents. Un créneau absent du calendrier par défaut faisait disparaître

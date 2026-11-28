@@ -238,7 +238,8 @@ class TestImportExportInscriptions(IntegrationTestCase):
         nouvelle = list(ligne)
         nouvelle[10] = self.annee.name
         bilan = self._bilan([nouvelle])
-        self.assertEqual(bilan["lignes"][0]["statut"], "Rejetée")
+        # L'étudiant est permanent : il n'est pas recréé, son inscription passe par la réinscription.
+        self.assertEqual(bilan["lignes"][0]["statut"], "Ignorée")
         self.assertIn("réinscription", bilan["lignes"][0]["motif"])
 
     def test_conflit_matricule_et_email(self):

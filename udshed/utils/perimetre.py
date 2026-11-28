@@ -21,6 +21,18 @@ ROLES_ETABLISSEMENT = {"System Manager", "Registration Manager", "Directeur des 
 					   "Responsable Diplomation", "Responsable des partenariats"}
 ROLE_AGENT = "Agent de scolarité"
 ROLES_DOYEN = {"Doyen", "Vice-Doyen"}
+# Responsable des stages : les filières des classes dont il est responsable (fiche filière, niveaux).
+ROLE_STAGES = "Responsable des stages"
+
+
+def classes_stage(user=None):
+	"""Classes (filière, niveau) dont `user` est responsable des stages."""
+	user = user or frappe.session.user
+	if not frappe.db.has_column("Field of study Level", "responsable_stage"):
+		return []
+	return [(r.parent, r.name) for r in frappe.get_all(
+		"Field of study Level", filters={"responsable_stage": user, "parenttype": "Field of study"},
+		fields=["parent", "name"])]
 
 
 def _roles(user):
@@ -52,12 +64,14 @@ def filieres(user=None):
 	if user == "Administrator":
 		return None
 	roles = _roles(user)
-	if roles & ROLES_ETABLISSEMENT or not (roles & ({ROLE_AGENT} | ROLES_DOYEN)):
+	if roles & ROLES_ETABLISSEMENT or not (roles & ({ROLE_AGENT, ROLE_STAGES} | ROLES_DOYEN)):
 		resultat = None
 	else:
 		autorisees = set()
 		if ROLE_AGENT in roles:
 			autorisees.update(filieres_agent(user))
+		if ROLE_STAGES in roles:
+			autorisees.update(f for f, _n in classes_stage(user))
 		if roles & ROLES_DOYEN:
 			facs = facultes_dirigees(user)
 			if facs:

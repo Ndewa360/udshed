@@ -7,7 +7,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "entrez_les_informations_de_la_fili\u00e9re_section",
+  "entrez_les_informations_de_la_filiére_section",
   "name_of_field",
   "faculte",
   "department_coordinator",
@@ -26,7 +26,7 @@
    "fieldname": "name_of_field",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Intitul\u00e9"
+   "label": "Intitulé"
   },
   {
    "fieldname": "column_break_fzsk",
@@ -38,14 +38,14 @@
    "label": "Description"
   },
   {
-   "fieldname": "entrez_les_informations_de_la_fili\u00e9re_section",
+   "fieldname": "entrez_les_informations_de_la_filiére_section",
    "fieldtype": "Section Break",
-   "label": "Entrez les informations de la fili\u00e9re"
+   "label": "Entrez les informations de la filiére"
   },
   {
    "fieldname": "levels",
    "fieldtype": "Section Break",
-   "label": "Niveaux d'\u00e9tude"
+   "label": "Niveaux d'étude"
   },
   {
    "fieldname": "field_of_study_code",
@@ -55,7 +55,7 @@
    "unique": 1
   },
   {
-   "description": "Utilis\u00e9e si les r\u00e9glages choisissent \u00ab Lettre de la fili\u00e8re \u00bb.",
+   "description": "Utilisée si les réglages choisissent « Lettre de la filière ».",
    "fieldname": "lettre_matricule",
    "fieldtype": "Data",
    "label": "Lettre des matricules",
@@ -64,7 +64,7 @@
   {
    "fieldname": "department_coordinator",
    "fieldtype": "Link",
-   "label": "Chefs de d\u00e9partement",
+   "label": "Chefs de département",
    "link_filters": "[[\"Teacher\",\"status\",\"=\",\"Permanent\"]]",
    "options": "Teacher"
   },
@@ -74,15 +74,15 @@
    "options": "Field of study Level"
   },
   {
-   "description": "Agents de scolarit\u00e9 qui g\u00e8rent cette fili\u00e8re : ils ne voient et ne traitent que les \u00e9tudiants, candidatures, inscriptions, notes et actes des fili\u00e8res o\u00f9 ils figurent.",
+   "description": "Agents de scolarité qui gèrent cette filière : ils ne voient et ne traitent que les étudiants, candidatures, inscriptions, notes et actes des filières où ils figurent.",
    "fieldname": "section_scolarite",
    "fieldtype": "Section Break",
-   "label": "Scolarit\u00e9 de la fili\u00e8re"
+   "label": "Scolarité de la filière"
   },
   {
    "fieldname": "agents_scolarite",
    "fieldtype": "Table",
-   "label": "Agents de scolarit\u00e9",
+   "label": "Agents de scolarité",
    "options": "Agent Scolarite Filiere"
   },
   {
@@ -90,7 +90,7 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "label": "Facult\u00e9",
+   "label": "Faculté",
    "options": "Faculty",
    "reqd": 1
   },
@@ -104,7 +104,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-28 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Field of study",
@@ -152,7 +152,7 @@
   },
   {
    "permlevel": 0,
-   "role": "Agent de scolarit\u00e9",
+   "role": "Agent de scolarité",
    "select": 1
   },
   {
@@ -187,8 +187,15 @@
   },
   {
    "permlevel": 0,
-   "role": "Directeur des Affaires Acad\u00e9miques",
+   "role": "Directeur des Affaires Académiques",
    "select": 1
+  },
+  {
+   "role": "Responsable des stages",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "print": 1
   }
  ],
  "row_format": "Dynamic",

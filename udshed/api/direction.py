@@ -137,4 +137,15 @@ def tableau_etablissement(academic_year=None):
 					   "doyen": frappe.utils.get_fullname(fac.doyen) if fac.doyen else "",
 					   **_indicateurs(annee, filieres, d)})
 	return {"annee": annee, "total": _indicateurs(annee, toutes_filieres, d), "lignes": lignes,
-			"periodes": _periodes(annee)}
+			"periodes": _periodes(annee), "jalons": _jalons(annee)}
+
+
+def _jalons(academic_year):
+	"""Calendrier académique de l'année : jalons de l'établissement et de chaque faculté (lecture)."""
+	libelles = dict(frappe.get_all("Faculty", fields=["name", "faculty_name"], as_list=True))
+	lignes = frappe.get_all("Jalon Academique", filters={"academic_year": academic_year},
+							fields=["name", "libelle", "type_jalon", "date_debut", "date_fin", "faculte", "statut"],
+							order_by="date_debut asc")
+	for j in lignes:
+		j["portee"] = libelles.get(j.faculte) or j.faculte or _("Établissement")
+	return lignes

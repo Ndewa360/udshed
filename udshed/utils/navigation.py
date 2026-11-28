@@ -11,11 +11,12 @@ import frappe
 
 BARRES = ["Admissions et scolarité", "Examens et notes", "Planning académique", "Insight", "Configuration",
 		  "Mon espace étudiant", "Partenariats enseignants", "Mon espace enseignant", "Accueil", "Ma faculté", "Direction académique",
-		  "Finances étudiantes"]
+		  "Finances étudiantes", "Stages et soutenances"]
 
 ROLES_UDSHED = ["System Manager", "Registration Manager", "Agent de scolarité", "Coordonateur", "Responsable Diplomation",
 				"Comptable", "Planning Manager", "Teacher", "Correcteur", "Student",
-				"Responsable des partenariats", "Doyen", "Vice-Doyen", "Directeur des Affaires Académiques"]
+				"Responsable des partenariats", "Responsable des stages", "Doyen", "Vice-Doyen",
+				"Directeur des Affaires Académiques"]
 
 
 def visibilite(user, toutes=False):

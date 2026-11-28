@@ -17,8 +17,21 @@ window.Udshed.Dialogs = {
             __("Traveaux Dirigés (TD)"),
             __("Controlle Continue (CC)"),
             __("Examen de session normal"),
-            __("Examen de rattrapage")
+            __("Examen de rattrapage"),
+            // Travail personnel : ni enseignant ni salle à réserver (aucun conflit de salle).
+            "Travail Personnel (TPE)"
         ];
+    },
+
+    // Séance programmée pendant une période de stage de la classe (refusée sinon).
+    _stage_field(defaultValue) {
+        return {
+            fieldtype: "Check",
+            label: __("Autorisée pendant le stage"),
+            fieldname: "pendant_stage",
+            default: defaultValue ? 1 : 0,
+            description: __("À cocher seulement si la classe est en stage à cette date (visite, regroupement…).")
+        };
     },
 
     _mode_options() {
@@ -31,7 +44,7 @@ window.Udshed.Dialogs = {
             label: __("Salle"),
             fieldname: "salle",
             default: defaultValue || null,
-            depends_on: 'eval:doc.mode!="En ligne"'
+            depends_on: 'eval:doc.mode!="En ligne" && !(doc.course_type || "").includes("TPE")'
         };
     },
 
@@ -42,7 +55,7 @@ window.Udshed.Dialogs = {
             fieldname: "batiment",
             options: "Building",
             default: defaultValue || null,
-            depends_on: 'eval:doc.mode!="En ligne"',
+            depends_on: 'eval:doc.mode!="En ligne" && !(doc.course_type || "").includes("TPE")',
             change() {
                 const dialog = cur_dialog;
                 Udshed.UtilsQueries.loadRooms(this.get_value(), dialog.fields_dict[salleFieldName], (rooms) => {
@@ -96,7 +109,8 @@ window.Udshed.Dialogs = {
                     label: __("Type"),
                     fieldname: "course_type",
                     options: this._type_options(),
-                    reqd: 1
+                    reqd: 1,
+                    change() { dialog.refresh(); }
                 },
                 {
                     fieldtype: "Select",
@@ -108,7 +122,8 @@ window.Udshed.Dialogs = {
                     change() { dialog.refresh(); }
                 },
                 this._building_field(null, "salle"),
-                this._room_field(null)
+                this._room_field(null),
+                this._stage_field(0)
             ],
             primary_action_label: __("Créer"),
             primary_action(values) {
@@ -126,7 +141,8 @@ window.Udshed.Dialogs = {
                         day_of_week: frappe.datetime.obj_to_str(day),
                         half_day: half_day,
                         filiere: filter.filiere,
-                        niveau: filter.niveau
+                        niveau: filter.niveau,
+                        pendant_stage: values.pendant_stage ? 1 : 0
                     },
                     callback: () => {
                         dialog.hide();
@@ -172,7 +188,8 @@ window.Udshed.Dialogs = {
                     fieldname: "course_type",
                     options: this._type_options(),
                     default: item.type,
-                    reqd: 1
+                    reqd: 1,
+                    change() { dialog.refresh(); }
                 },
                 {
                     fieldtype: "Select",
@@ -185,6 +202,7 @@ window.Udshed.Dialogs = {
                 },
                 this._building_field(item.batiment_name || item.batiment, "salle"),
                 this._room_field(item.salle_name || item.salle),
+                this._stage_field(item.pendant_stage),
                 {
                     // Pointage : par défaut la séance est pointée « Fait » automatiquement
                     // le dimanche à 23 h. Un choix explicite fige le statut.
@@ -219,7 +237,8 @@ window.Udshed.Dialogs = {
                         half_day: half_day,
                         filiere: filter.filiere || null,
                         niveau: filter.niveau || null,
-                        statut: values.statut || null
+                        statut: values.statut || null,
+                        pendant_stage: values.pendant_stage ? 1 : 0
                     },
                     callback: () => {
                         dialog.hide();

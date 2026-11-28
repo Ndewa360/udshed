@@ -98,6 +98,11 @@ class TestAutomatisations(IntegrationTestCase):
 		frappe.clear_document_cache("Regle Notification", "requete_reponse")
 
 	def test_resume_quotidien(self):
+		# Résumé choisi par l'agent dans « Mes notifications » (par défaut : e-mail immédiat).
+		from udshed.notifications import CLE_RESUME
+
+		frappe.defaults.set_user_default(CLE_RESUME, 1, user=self.agent.name)
+		self.addCleanup(frappe.defaults.set_user_default, CLE_RESUME, 0, user=self.agent.name)
 		cle = unique_code("K")
 		emettre("requete_soumise", [self.agent.name], "Requête X", cle=cle)  # e-mail regroupé (personnel)
 		statuts = {j.canal: j.statut for j in journal("requete_soumise", cle=cle)}

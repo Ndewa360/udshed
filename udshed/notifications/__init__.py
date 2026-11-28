@@ -7,7 +7,9 @@ Chaque message appartient à une RÈGLE (DocType « Regle Notification », une p
 code du catalogue) qui fixe :
   - ses canaux : dans l'application (Notification Log), e-mail, SMS ;
   - s'il est obligatoire (décision, échéance : non désactivable) ;
-  - si l'e-mail du personnel est regroupé dans le résumé quotidien ;
+  - si son e-mail peut être regroupé dans le résumé quotidien (seulement pour les
+    utilisateurs qui ont choisi le résumé dans « Mes notifications » : par défaut,
+    chaque e-mail part tout de suite) ;
   - les délais de relance et d'escalade (voir `attentes.py`) ;
   - un sujet et un message personnalisables par l'administrateur (Jinja).
 
@@ -16,6 +18,13 @@ envoi idempotent : la même relance n'est jamais envoyée deux fois.
 
 Un envoi ne lève jamais d'exception vers l'appelant : une notification ratée ne
 doit pas annuler l'action métier (elle est tracée « Échec » dans le journal).
+
+Délivrance des e-mails : jusqu'à SEUIL_IMMEDIAT destinataires, l'e-mail part
+pendant la requête (comme le planning hebdomadaire) et un refus du serveur
+d'envoi est tracé « Échec ». Au-delà (publication à toute une promotion), il
+passe par la file d'envoi de Frappe et la file est vidée aussitôt en tâche de
+fond, sans attendre le planificateur. `envois.diagnostic()` signale ce qui
+empêche les e-mails de partir (compte d'envoi, planificateur, file bloquée).
 """
 
 import re
@@ -28,6 +37,13 @@ from udshed.notifications.catalogue import CATALOGUE
 
 APPLICATION, EMAIL, SMS = "Application", "E-mail", "SMS"
 EXCLUS = {"Administrator", "Guest"}
+SEUIL_IMMEDIAT = 15
+CLE_RESUME = "udshed_resume_quotidien"
+
+
+def resume_choisi(user):
+	"""Vrai si l'utilisateur a demandé à recevoir ses e-mails regroupés une fois par jour."""
+	return bool(user) and cint(frappe.defaults.get_user_default(CLE_RESUME, user=user))
 
 
 # ---------------------------------------------------------------------- #
@@ -140,7 +156,7 @@ def sms_configure():
 #  Émission
 # ---------------------------------------------------------------------- #
 def emettre(code, destinataires, sujet, message=None, *, template=None, args=None, reference=None, lien=None,
-			cle=None, relance=0, sender=None, now=False, attachments=None):
+			cle=None, relance=0, sender=None, now=False, attachments=None, differe=False):
 	"""Prévient `destinataires` selon la règle `code`. Renvoie le nombre d'envois.
 
 	- `message` : texte ou HTML court (notification et e-mail générique) ;
@@ -148,7 +164,8 @@ def emettre(code, destinataires, sujet, message=None, *, template=None, args=Non
 	  tant que l'administrateur n'a pas personnalisé la règle ;
 	- `reference` : (doctype, name) du document concerné ;
 	- `lien` : écran où agir (chemin relatif ou URL) ;
-	- `cle` : rend l'envoi unique par (règle, clé, destinataire, canal).
+	- `cle` : rend l'envoi unique par (règle, clé, destinataire, canal) ;
+	- `differe` : l'e-mail passe par la file d'envoi (imports en masse), jamais pendant la requête.
 	"""
 	try:
 		r = regle(code)
@@ -160,7 +177,10 @@ def emettre(code, destinataires, sujet, message=None, *, template=None, args=Non
 	ref_dt, ref_nom = (reference or (None, None))
 	url = _url(lien, ref_dt, ref_nom)
 	n = 0
-	for dest in _resoudre(destinataires):
+	liste = _resoudre(destinataires)
+	immediat = not differe and (bool(now) or len(liste) <= SEUIL_IMMEDIAT)
+	en_file = False
+	for dest in liste:
 		ctx = dict(args or {})
 		ctx.update(sujet=sujet, message=message or "", lien=url, destinataire=dest.get("nom") or "",
 				   reference_doctype=ref_dt, reference_name=ref_nom)
@@ -175,10 +195,12 @@ def emettre(code, destinataires, sujet, message=None, *, template=None, args=Non
 				if canal == APPLICATION:
 					_application(dest.user, s, m, url, ref_dt, ref_nom)
 				elif canal == EMAIL:
-					if cint(r.email_en_resume) and dest.get("user"):
+					if (cint(r.email_en_resume) and not cint(r.obligatoire) and dest.get("user")
+							and resume_choisi(dest.user)):
 						statut = "En attente du résumé"
 					else:
-						_email(dest.email, s, m, tpl, ctx, url, ref_dt, ref_nom, sender, now, attachments)
+						_email(dest.email, s, m, tpl, ctx, url, ref_dt, ref_nom, sender, immediat, attachments)
+						en_file = en_file or not immediat
 				else:
 					_sms(dest.phone, s, url)
 			except Exception as e:
@@ -186,7 +208,18 @@ def emettre(code, destinataires, sujet, message=None, *, template=None, args=Non
 				frappe.log_error(title=f"udshed: notification {code} ({canal})")
 			_journal(code, canal, cible, dest.get("user"), s, m, statut, erreur, cle, relance, ref_dt, ref_nom, url)
 			n += statut != "Échec"
+	if en_file:
+		_vider_file()
 	return n
+
+
+def _vider_file():
+	"""Envoie la file d'e-mails en tâche de fond juste après l'enregistrement, sans attendre le planificateur."""
+	try:
+		frappe.enqueue("frappe.email.queue.flush", queue="short", enqueue_after_commit=True,
+					   job_id="udshed_vider_file_emails", deduplicate=True)
+	except Exception:
+		frappe.log_error(title="udshed: envoi de la file d'e-mails")
 
 
 def _contenu(r, sujet, message, template, ctx):
@@ -268,7 +301,7 @@ def envoyer_resumes():
 		try:
 			frappe.sendmail(
 				recipients=[email], subject=_("Votre résumé udshed : {0} élément(s) à suivre").format(len(items)),
-				template="udshed_resume", args={"items": items, "lien": get_url("/desk/accueil-udshed")}, delayed=True)
+				template="udshed_resume", args={"items": items, "lien": get_url("/desk/accueil-udshed")}, delayed=False)
 			statut = "Regroupé"
 		except Exception:
 			frappe.log_error(title="udshed: résumé quotidien")

@@ -359,6 +359,30 @@ Controle de l'état d'avancement des cours
   color: #7f1d1d;
 }
 
+/* Travail personnel (TPE) : sans enseignant ni salle. */
+.planning-item.tpe {
+  background: linear-gradient(180deg, #ccfbf1 0%, #f0fdfa 100%);
+  border-color: #5eead4;
+  border-left: 5px dashed #0f766e;
+  color: #134e4a;
+}
+.planning-item.tpe .planning-item-kind { background: #0f766e; color: #fff; }
+.planning-item.tpe .planning-item-title { color: inherit; }
+.planning-item.tpe .planning-item-details { color: inherit; opacity: 0.9; }
+
+/* Période de stage de la classe pendant la semaine affichée. */
+.planning-stage-bande {
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border: 1px solid #fcd34d;
+  border-left: 5px solid #b45309;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #78350f;
+  font-weight: 600;
+}
+.planning-stage-bande .small { font-weight: 400; margin-top: 2px; }
+
 .planning-item.cm .planning-item-kind { background: #1d4ed8; color: #fff; }
 .planning-item.tp .planning-item-kind { background: #15803d; color: #fff; }
 .planning-item.td .planning-item-kind { background: #6d28d9; color: #fff; }

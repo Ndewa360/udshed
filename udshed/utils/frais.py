@@ -157,32 +157,43 @@ def exiger_aucun_blocage(student, action):
 #  API
 # ---------------------------------------------------------------------- #
 @frappe.whitelist()
-def mes_frais():
-	"""Situation financière de l'étudiant connecté."""
+def mes_frais(academic_year=None):
+	"""Situation financière de l'étudiant connecté pour une année (par défaut : l'année en cours)."""
 	student = frappe.db.get_value("Student", {"utilisateur": frappe.session.user}, "name")
 	if not student:
 		frappe.throw(_("Réservé aux étudiants."), frappe.PermissionError)
-	return situation(student)
+	annee = academic_year or frappe.db.get_single_value("Udshed Setting", "current_year")
+	return situation(student, annee if annee != "Toutes" else None)
 
 
 @frappe.whitelist()
-def situation_etudiant(student):
+def situation_etudiant(student, academic_year=None):
 	if not set(frappe.get_roles()) & set(ROLES_FINANCES + ("Agent de scolarité",)):
 		frappe.throw(_("Accès réservé au service financier et à la scolarité."), frappe.PermissionError)
 	from udshed.utils import perimetre
+	from udshed.utils.session_academique import annee_session
 
 	perimetre.exiger_etudiant(student)
-	return situation(student)
+	annee = academic_year or annee_session()
+	return situation(student, annee if annee != "Toutes" else None)
 
 
-def situation(student):
-	echeances = frappe.get_all("Echeance Etudiant", filters={"student": student},
+def situation(student, academic_year=None):
+	"""Échéances et paiements de l'étudiant pour une année académique (toutes si non précisée).
+	Les blocages portent sur toutes les années : un impayé ancien bloque toujours."""
+	filtres = {"student": student}
+	if academic_year:
+		filtres["academic_year"] = academic_year
+	echeances = frappe.get_all("Echeance Etudiant", filters=filtres,
 							   fields=["name", "libelle", "academic_year", "montant", "montant_paye", "reste",
 									   "date_echeance", "statut"], order_by="date_echeance asc")
-	paiements = frappe.get_all("Paiement Etudiant", filters={"student": student},
-							   fields=["name", "echeance", "montant", "date_paiement", "mode", "reference"],
-							   order_by="date_paiement desc")
-	return {"echeances": echeances, "paiements": paiements, "blocages": [b.name for b in blocages(student)],
+	paiements = frappe.get_all("Paiement Etudiant", filters=filtres,
+							   fields=["name", "echeance", "academic_year", "montant", "date_paiement", "mode",
+									   "reference"], order_by="date_paiement desc")
+	annees = sorted(set(frappe.get_all("Echeance Etudiant", filters={"student": student}, pluck="academic_year"))
+					- {None, ""}, reverse=True)
+	return {"academic_year": academic_year or "", "annees": annees, "echeances": echeances, "paiements": paiements,
+			"blocages": [b.name for b in blocages(student)],
 			"total_du": sum(flt(e.reste) for e in echeances if e.statut != "Exonérée")}
 
 

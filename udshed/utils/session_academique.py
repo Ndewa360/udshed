@@ -1,9 +1,10 @@
 """Année académique de travail, fixée pour toute la session de l'utilisateur.
 
-Le personnel choisit l'année une fois, juste après la connexion (l'année courante des
-réglages est proposée ; choisie d'office s'il n'y en a qu'une). Elle vaut pour toute la
-session : écrans, listes (sessions d'examen, anonymats, résultats, progressions…),
-nouveaux documents. Pour changer d'année, on se déconnecte puis on se reconnecte.
+Le personnel choisit l'année juste après la connexion (l'année courante des réglages est
+proposée ; choisie d'office s'il n'y en a qu'une). Elle vaut pour toute la session : écrans,
+listes (sessions d'examen, anonymats, résultats, progressions…), nouveaux documents.
+On en change à tout moment depuis le menu du profil (« Changer d'année académique ») :
+la page se recharge et toute la session passe sur la nouvelle année.
 
 Elle est rangée dans le cache par identifiant de session : la déconnexion l'efface.
 
@@ -46,7 +47,7 @@ def annees_disponibles():
 
 @frappe.whitelist()
 def choisir_annee(annee):
-	"""Fixe l'année de travail pour la session ; refuse d'en changer sans se reconnecter."""
+	"""Fixe (ou change) l'année de travail de la session ; le navigateur recharge ensuite la page."""
 	from udshed.utils.securite import est_personnel
 
 	sid = _sid()
@@ -54,10 +55,6 @@ def choisir_annee(annee):
 		frappe.throw(_("Réservé au personnel connecté."), frappe.PermissionError)
 	if not annee or not frappe.db.exists("Academic Year", annee):
 		frappe.throw(_("Année académique introuvable : {0}").format(annee or "—"))
-	deja = annee_choisie()
-	if deja and deja != annee:
-		frappe.throw(_("L'année {0} est fixée pour cette session. Pour travailler sur une autre année, "
-					   "déconnectez-vous puis reconnectez-vous.").format(deja))
 	frappe.cache.hset(CLE, sid, annee)
 	return annee
 

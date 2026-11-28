@@ -28,6 +28,7 @@ TYPES_COURS = {
 	"Traveaux Dirigés (TD)",
 	"Travaux Pratique (TP)",
 	"Travaux Dirigés (TD)",
+	planning_conflits.TYPE_TPE,
 }
 JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
 
@@ -88,9 +89,12 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 			continue
 
 		salle = element["salle"] if element["mode"] != "En ligne" else None
-		liste = planning_conflits.conflits(s["cours"], jour, s["period"], salle=salle)
+		liste = planning_conflits.conflits(s["cours"], jour, s["period"], salle=salle, type_seance=s["type"])
 		groupe = planning_conflits.cours_lies(s["cours"]) | {s["cours"]}
-		if any(c["cours"] in groupe for c in liste):
+		if any(c["type"] == "stage" for c in liste):
+			element["action"] = "conflit"
+			element["motif"] = next(c["message"] for c in liste if c["type"] == "stage")
+		elif any(c["cours"] in groupe for c in liste):
 			element["action"] = "deja_planifiee"
 			element["motif"] = _("Déjà programmée sur ce créneau (cours commun planifié par une autre classe).")
 		elif any(c["type"] == "classe" for c in liste):

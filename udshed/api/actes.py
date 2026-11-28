@@ -37,6 +37,25 @@ def _exiger(roles):
 		frappe.throw(_("Action réservée aux responsables des actes académiques."), frappe.PermissionError)
 
 
+def _classe_etudiant(student):
+	from udshed.utils import stages
+
+	s = frappe.db.get_value("Student", student, ["filiere", "niveau_actuel"], as_dict=True) or {}
+	return s.get("filiere"), stages.niveau_de(s.get("filiere"), s.get("niveau_actuel"))
+
+
+def _exiger_traitement(doc):
+	"""Fiches de stage : le responsable des stages de la classe ; autres actes : responsables des actes."""
+	from udshed.utils import stages
+
+	if doc.type_acte in stages.TYPES_FICHES:
+		if set(frappe.get_roles()) & {"Responsable Diplomation", "Agent de scolarité", "Registration Manager"}:
+			return
+		stages.exiger_gestion(*_classe_etudiant(doc.student))
+		return
+	_exiger(ROLES_ACTES)
+
+
 def _mon_etudiant():
 	from udshed.api.etudiant import _mon_etudiant as moi
 
@@ -85,7 +104,11 @@ def mes_documents():
 
 
 @frappe.whitelist()
-def obtenir(modele, motif=None):
+def obtenir(modele, motif=None, par_demande=0):
+	"""Libre-service : document disponible tout de suite. `par_demande` (fiches de stage) : l'étudiant
+	préfère que le responsable imprime et fasse signer sa fiche ; il est prévenu quand elle est prête."""
+	from udshed.utils import stages
+
 	s = _mon_etudiant()
 	m = frappe.get_doc("Modele Acte", modele)
 	if not m.actif or m.get("sujet") == moteur.SUJET_ENSEIGNANT:
@@ -97,7 +120,8 @@ def obtenir(modele, motif=None):
 
 	frais.exiger_aucun_blocage(s.name, _("La délivrance de documents"))
 	annee = frappe.db.get_single_value("Udshed Setting", "current_year")
-	if not m.libre_service:
+	libre = bool(m.libre_service) and not (frappe.utils.cint(par_demande) and m.type_acte in stages.TYPES_FICHES)
+	if not libre:
 		en_cours = frappe.db.get_value("Acte Academique", {"student": s.name, "modele": m.name,
 														   "statut": ["in", ["Demandé", "Prêt à retirer"]]}, "name")
 		if en_cours:
@@ -106,11 +130,11 @@ def obtenir(modele, motif=None):
 		"doctype": "Acte Academique", "student": s.name, "modele": m.name, "academic_year": annee,
 		"motif_demande": motif, "demande_par": frappe.session.user, "demande_le": now_datetime(),
 		"code_verification": _nouveau_code(),
-		"statut": "Disponible" if m.libre_service else "Demandé",
-		"signe_electroniquement": 1 if (m.libre_service and m.mode_signature == "Électronique") else 0,
+		"statut": "Disponible" if libre else "Demandé",
+		"signe_electroniquement": 1 if (libre and m.mode_signature == "Électronique") else 0,
 	})
 	acte.insert(ignore_permissions=True)
-	if m.libre_service:
+	if libre:
 		acte.db_set({"traite_le": now_datetime(), "donnees": _figer(acte)})
 	else:
 		_notifier_responsables(acte)
@@ -140,8 +164,8 @@ def telecharger(acte):
 # ---------------------------------------------------------------------- #
 @frappe.whitelist()
 def delivrer(acte):
-	_exiger(ROLES_ACTES)
 	doc = frappe.get_doc("Acte Academique", acte)
+	_exiger_traitement(doc)
 	perimetre.exiger_etudiant(doc.student)
 	if doc.statut != "Demandé":
 		frappe.throw(_("Seule une demande peut être délivrée (statut : {0}).").format(doc.statut))
@@ -163,10 +187,10 @@ def delivrer(acte):
 
 @frappe.whitelist()
 def refuser(acte, motif):
-	_exiger(ROLES_ACTES)
 	if not (motif or "").strip():
 		frappe.throw(_("Indiquez le motif du refus."))
 	doc = frappe.get_doc("Acte Academique", acte)
+	_exiger_traitement(doc)
 	perimetre.exiger_etudiant(doc.student)
 	if doc.statut != "Demandé":
 		frappe.throw(_("Seule une demande peut être refusée."))
@@ -176,8 +200,8 @@ def refuser(acte, motif):
 
 @frappe.whitelist()
 def marquer_retire(acte):
-	_exiger(ROLES_ACTES)
 	doc = frappe.get_doc("Acte Academique", acte)
+	_exiger_traitement(doc)
 	perimetre.exiger_etudiant(doc.student)
 	if doc.statut != "Prêt à retirer":
 		frappe.throw(_("Le document n'est pas prêt à être retiré."))
@@ -193,9 +217,15 @@ def _notifier_etudiant(acte, message):
 
 
 def _notifier_responsables(acte):
-	# Responsables des actes dont le périmètre couvre la filière de l'étudiant.
-	users = set(perimetre.destinataires(("Responsable Diplomation", "Agent de scolarité", "Doyen", "Vice-Doyen"),
-										 perimetre.filiere_etudiant(acte.student)))
+	from udshed.utils import stages
+
+	if acte.type_acte in stages.TYPES_FICHES:
+		# Fiche de stage : le responsable des stages de la classe (et le planning si le réglage le prévoit).
+		users = set(stages.responsables_stage(*_classe_etudiant(acte.student)))
+	else:
+		# Responsables des actes dont le périmètre couvre la filière de l'étudiant.
+		users = set(perimetre.destinataires(("Responsable Diplomation", "Agent de scolarité", "Doyen", "Vice-Doyen"),
+											 perimetre.filiere_etudiant(acte.student)))
 	nom = nom_etudiant(acte.student)
 	from udshed.notifications import emettre
 

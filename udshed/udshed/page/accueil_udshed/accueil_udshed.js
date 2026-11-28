@@ -81,6 +81,21 @@ frappe.pages["accueil-udshed"].on_page_load = function (wrapper) {
 		.acc-age.retard { color: var(--orange-600, #ea580c); font-weight: 600; }
 		.acc-rien { color: var(--text-muted); padding: 12px 14px; border: 1px dashed var(--border-color); border-radius: 10px; }
 	</style>`).appendTo(page.main);
+	// Administrateur : alerte si quelque chose empêche les e-mails de partir (notifications/envois.py).
+	const $alerte_envois = $(`<div></div>`).appendTo($racine);
+	function verifier_envois() {
+		if (!frappe.user.has_role("System Manager")) return;
+		frappe.xcall("udshed.notifications.envois.diagnostic").then((e) => {
+			$alerte_envois.empty();
+			if (e.ok) return;
+			$(`<div class="alert alert-warning" style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:20px">
+				<div><b>${__("Des e-mails ne partent pas")}</b><br><span style="font-size:13px">${e.problemes.map(esc).join("<br>")}</span></div>
+				<button class="btn btn-sm btn-default">${__("Diagnostic")}</button></div>`)
+				.appendTo($alerte_envois)
+				.find("button").on("click", () => Udshed.Envois.diagnostic());
+		});
+	}
+	verifier_envois();
 	const $taches = $(`<div class="acc-taches"></div>`).appendTo($racine);
 	const age = (j) => (j <= 0 ? __("aujourd'hui") : j === 1 ? __("depuis 1 jour") : __("depuis {0} jours", [j]));
 	function charger_taches() {
@@ -128,11 +143,21 @@ frappe.pages["accueil-udshed"].on_page_load = function (wrapper) {
 				primary_action() { d.hide(); },
 			});
 			d.fields_dict.liste.$wrapper.html(`
+				<div style="margin-bottom:12px"><b>${__("Envoi des e-mails")}</b>
+					<label style="display:block;font-weight:normal;margin:6px 0 0"><input type="radio" name="mode_email" value="immediat"> ${__("Tout de suite, un e-mail par notification")}</label>
+					<label style="display:block;font-weight:normal;margin:2px 0 0"><input type="radio" name="mode_email" value="resume"> ${__("Un résumé par jour (les décisions et échéances partent toujours tout de suite)")}</label>
+				</div>
 				<p class="text-muted small">${__("Les décisions et les échéances vous sont toujours envoyées. Choisissez ici comment recevoir les autres messages.")}</p>
 				<div style="max-height:60vh;overflow:auto"><table class="table table-sm">
 				<thead><tr><th>${__("Notification")}</th><th class="text-center">${__("Application")}</th>
 				<th class="text-center">${__("E-mail")}</th><th class="text-center">SMS</th></tr></thead>
 				<tbody>${lignes || `<tr><td colspan="4" class="text-muted">${__("Aucune notification facultative.")}</td></tr>`}</tbody></table></div>`);
+			frappe.xcall("udshed.notifications.api.mon_mode_email").then((mode) =>
+				d.fields_dict.liste.$wrapper.find(`input[name=mode_email][value=${mode}]`).prop("checked", true));
+			d.fields_dict.liste.$wrapper.on("change", "input[name=mode_email]", function () {
+				frappe.xcall("udshed.notifications.api.choisir_mode_email", { mode: $(this).val() })
+					.then(() => frappe.show_alert({ message: __("Préférence enregistrée."), indicator: "green" }));
+			});
 			d.fields_dict.liste.$wrapper.on("change", "input[type=checkbox]", function () {
 				const $tr = $(this).closest("tr");
 				const val = (c) => ($tr.find(`[data-canal=${c}]`).length ? ($tr.find(`[data-canal=${c}]`).is(":checked") ? 1 : 0) : 1);

@@ -299,7 +299,9 @@ def get_resultats(
         search: filtre sur matricule / nom / prénom (optionnel)
     """
     if not academic_year:
-        academic_year = frappe.db.get_single_value("Udshed Setting", "current_year")
+        from udshed.utils.session_academique import annee_session
+
+        academic_year = annee_session()
 
     contexte = _contexte(academic_year, filiere, niveau, semestre)
     vide = {
@@ -568,7 +570,9 @@ def get_resultat_detail(student, academic_year=None, semestre=None):
     _verifier_acces_resultats(student_doc.filiere)
 
     if not academic_year:
-        academic_year = frappe.db.get_single_value("Udshed Setting", "current_year")
+        from udshed.utils.session_academique import annee_session
+
+        academic_year = annee_session()
 
     cycle = student_doc.cycle or _cycle_pour_niveau(student_doc.niveau_actuel or "")
     seuil = get_seuil_validation(cycle)

@@ -37,7 +37,14 @@ REGLES = {
 	"Appel Seance": ("filiere", "filiere"),
 	"Stage Etudiant": ("filiere", "filiere"),
 	"Soutenance": ("filiere", "filiere"),
+	"Periode Stage": ("filiere", "filiere"),
 }
+# Stages : le Planning Manager n'y a accès que si le réglage « Les responsables du planning gèrent
+# aussi les stages » est coché (comportement paramétrable ; le Responsable des stages, lui, y a
+# toujours accès dans son périmètre).
+DOCTYPES_STAGE = ("Stage Etudiant", "Soutenance", "Periode Stage", "Convention Stage", "Entreprise Partenaire")
+ROLES_STAGE_PROPRES = {"System Manager", "Responsable des stages", "Coordonateur", "Doyen", "Vice-Doyen",
+					   "Directeur des Affaires Académiques", "Agent de scolarité", "Registration Manager"}
 # Règles existantes à conserver (hooks précédents).
 EXISTANTS = {
 	"Student": ("udshed.permissions.student_query", "udshed.permissions.student_has_permission"),
@@ -118,6 +125,40 @@ for _dt in REGLES:
 	globals()[f"query_{_slug(_dt)}"], globals()[f"has_{_slug(_dt)}"] = _fabriquer(_dt)
 
 
+def planning_gere_stages():
+	return bool(frappe.db.get_single_value("Udshed Setting", "planning_gere_stages"))
+
+
+def exclu_des_stages(user=None):
+	"""Vrai si l'utilisateur n'accède aux stages que par le rôle Planning Manager et que le réglage est décoché."""
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return False
+	roles = set(frappe.get_roles(user))
+	return "Planning Manager" in roles and not (roles & ROLES_STAGE_PROPRES) and not planning_gere_stages()
+
+
+def _fabriquer_stage(doctype):
+	base_query = globals().get(f"query_{_slug(doctype)}")
+	base_has = globals().get(f"has_{_slug(doctype)}")
+
+	def query(user=None):
+		if exclu_des_stages(user):
+			return "1=0"
+		return base_query(user) if base_query else ""
+
+	def has(doc, ptype=None, user=None, debug=False):
+		if exclu_des_stages(user):
+			return False
+		return base_has(doc, ptype, user) if base_has else True
+
+	return query, has
+
+
+for _dt in DOCTYPES_STAGE:
+	globals()[f"query_{_slug(_dt)}"], globals()[f"has_{_slug(_dt)}"] = _fabriquer_stage(_dt)
+
+
 def query_periode_saisie_notes(user=None):
 	"""Doyen / vice-doyen : périodes de l'établissement et de ses facultés."""
 	user = user or frappe.session.user
@@ -131,7 +172,8 @@ def query_periode_saisie_notes(user=None):
 
 def hooks():
 	"""Valeurs des hooks permission_query_conditions et has_permission (voir hooks.py)."""
-	q = {dt: f"udshed.perimetre_hooks.query_{_slug(dt)}" for dt in REGLES}
+	toutes = list(REGLES) + [dt for dt in DOCTYPES_STAGE if dt not in REGLES]
+	q = {dt: f"udshed.perimetre_hooks.query_{_slug(dt)}" for dt in toutes}
 	q["Periode Saisie Notes"] = "udshed.perimetre_hooks.query_periode_saisie_notes"
-	h = {dt: f"udshed.perimetre_hooks.has_{_slug(dt)}" for dt in REGLES}
+	h = {dt: f"udshed.perimetre_hooks.has_{_slug(dt)}" for dt in toutes}
 	return q, h

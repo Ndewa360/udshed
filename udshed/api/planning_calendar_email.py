@@ -46,6 +46,7 @@ TYPES_COURTS = {
 	"Controlle Continue (CC)": "CC",
 	"Examen de session normal": "Examen",
 	"Examen de rattrapage": "Rattrapage",
+	"Travail Personnel (TPE)": "TPE",
 }
 
 

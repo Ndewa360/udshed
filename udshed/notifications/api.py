@@ -56,6 +56,27 @@ def programmer_publication(session, publier_le=None):
 	return {"publier_le": publier_le or None}
 
 
+@frappe.whitelist()
+def mon_mode_email():
+	"""« immediat » (par défaut) ou « resume » (un e-mail récapitulatif par jour)."""
+	from udshed.notifications import resume_choisi
+
+	return "resume" if resume_choisi(frappe.session.user) else "immediat"
+
+
+@frappe.whitelist(methods=["POST"])
+def choisir_mode_email(mode):
+	from udshed.notifications import CLE_RESUME
+
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw(_("Connexion requise."), frappe.PermissionError)
+	if mode not in ("immediat", "resume"):
+		frappe.throw(_("Mode d'envoi inconnu."))
+	frappe.defaults.set_user_default(CLE_RESUME, 1 if mode == "resume" else 0, user=user)
+	return mode
+
+
 @frappe.whitelist(methods=["POST"])
 def enregistrer_preference(regle, application=1, email=1, sms=1):
 	user = frappe.session.user

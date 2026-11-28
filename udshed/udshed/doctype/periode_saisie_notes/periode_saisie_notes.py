@@ -14,7 +14,8 @@ class PeriodeSaisieNotes(Document):
 		from udshed.utils import perimetre
 
 		roles = set(frappe.get_roles())
-		if frappe.session.user != "Administrator" and not roles & {"System Manager", "Directeur des Affaires Académiques"}:
+		# Le DAA consulte seulement (lecture) ; la période d'établissement relève de l'administrateur.
+		if frappe.session.user != "Administrator" and "System Manager" not in roles:
 			# Doyen / vice-doyen : uniquement les périodes de SA faculté.
 			if not self.faculte or self.faculte not in perimetre.facultes_dirigees():
 				frappe.throw(_("Vous ne pouvez fixer que les périodes de votre faculté."), frappe.PermissionError)

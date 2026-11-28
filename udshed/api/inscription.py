@@ -636,33 +636,23 @@ def _transaction_ou_erreur():
 
 
 def _envoyer_email_matricule_async(dossier, matricule, nom_inscription):
-    """Envoi email réellement asynchrone : job RQ planifié après le commit.
+    """Invitation à l'espace étudiant (matricule + lien « choisir mon mot de passe »).
 
-    Le SMTP (potentiellement lent) n'est plus exécuté dans la requête HTTP /
-    la transaction : il repart sur le worker en arrière-plan.
+    L'e-mail est déposé tout de suite dans la file d'envoi de Frappe (Email Queue), dans la même
+    transaction que le compte : il ne dépend plus d'un job en arrière-plan qui pouvait ne jamais
+    tourner. Le SMTP reste hors de la requête : la file est vidée juste après l'enregistrement
+    (et, à défaut, par le planificateur). Il est visible et relançable dans le diagnostic des e-mails.
     """
     if not dossier.email:
         frappe.logger().warning(f"Pas d'email pour {dossier.name} — email matricule non envoyé.")
         return
-
-    try:
-        frappe.enqueue(
-            "udshed.api.inscription._envoyer_email_matricule",
-            email=dossier.email,
-            nom_prenom=dossier.full_name,
-            numero_dossier=dossier.name,
-            matricule=matricule,
-            nom_inscription=nom_inscription,
-            base_url=frappe.utils.get_url(),
-            queue="default",
-            enqueue_after_commit=True,
-        )
-    except Exception as e:
-        frappe.log_error(message=str(e), title=f"Échec planification e-mail matricule {dossier.name}")
+    _envoyer_email_matricule(dossier.email, dossier.full_name, dossier.name, matricule, nom_inscription,
+                             base_url=frappe.utils.get_url(), differe=True)
 
 
-def _envoyer_email_matricule(email, nom_prenom, numero_dossier, matricule, nom_inscription, base_url=None):
-    """Envoie l'email du matricule (exécuté par le worker RQ)."""
+def _envoyer_email_matricule(email, nom_prenom, numero_dossier, matricule, nom_inscription, base_url=None,
+                             differe=False):
+    """Envoie l'e-mail du matricule (`differe` : par la file d'envoi plutôt que pendant la requête)."""
     try:
         pdf_url = _pdf_url(matricule)
         sender = _get_sender()
@@ -689,7 +679,8 @@ def _envoyer_email_matricule(email, nom_prenom, numero_dossier, matricule, nom_i
                 "lien_activation": lien_activation(student.utilisateur) if student else "",
                 "lien_connexion": frappe.utils.get_url("/login"),
             },
-            now=True,
+            now=not differe,
+            differe=differe,
         )
         frappe.logger().info(f"Email matricule envoyé à {email} pour {numero_dossier}")
     except Exception as e:
@@ -880,8 +871,11 @@ def _matricule_annee(academic_year):
 
 
 def _annee_academique_courante():
+    """Année de travail de la session du personnel (à défaut : année courante des réglages)."""
     try:
-        value = frappe.db.get_single_value("Udshed Setting", "current_year")
+        from udshed.utils.session_academique import annee_session
+
+        value = annee_session()
         if value:
             return str(value)
     except Exception:

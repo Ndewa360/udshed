@@ -7,31 +7,32 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
-   "level",
-   "cycle",
-   "order",
-   "column_break_kmxi",
-   "coordonateur",
-   "calendrier",
-   "gestionnaire_de_planning"
-  ],
+  "level",
+  "cycle",
+  "order",
+  "column_break_kmxi",
+  "coordonateur",
+  "calendrier",
+  "gestionnaire_de_planning",
+  "responsable_stage"
+ ],
  "fields": [
   {
    "fieldname": "level",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Niveau",
-    "options": "Licence 1\nLicence 2\nLicence 3\nBTS 1\nBTS 2\nMaster 1\nMaster 2\nDoctorat 1\nDoctorat 2\nDoctorat 3\nDoctorat 4\nDoctorat 5\nDoctorat 6\nDoctorat 7",
-    "reqd": 1
-   },
-   {
-    "fieldname": "cycle",
-    "fieldtype": "Select",
-    "in_list_view": 1,
-    "label": "Cycle",
-    "options": "Licence\nMaster\nBTS\nDoctorat\nAutre"
-   },
-   {
+   "options": "Licence 1\nLicence 2\nLicence 3\nBTS 1\nBTS 2\nMaster 1\nMaster 2\nDoctorat 1\nDoctorat 2\nDoctorat 3\nDoctorat 4\nDoctorat 5\nDoctorat 6\nDoctorat 7",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cycle",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Cycle",
+   "options": "Licence\nMaster\nBTS\nDoctorat\nAutre"
+  },
+  {
    "default": "1",
    "fieldname": "order",
    "fieldtype": "Int",
@@ -68,13 +69,21 @@
    "label": "Gestionnaire de planning",
    "options": "Teacher",
    "show_description_on_click": 1
+  },
+  {
+   "fieldname": "responsable_stage",
+   "fieldtype": "Link",
+   "label": "Responsable des stages",
+   "options": "User",
+   "in_list_view": 0,
+   "description": "Utilisateur ayant le rôle « Responsable des stages » pour cette classe."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-07-28 10:45:53.761081",
+ "modified": "2026-11-28 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Field of study Level",

@@ -6,19 +6,26 @@
  "module": "Udshed",
  "name": "Stage Etudiant",
  "owner": "Administrator",
- "modified": "2026-11-28 11:00:00.000000",
+ "modified": "2026-11-28 15:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "student",
   "nom_etudiant",
   "filiere",
   "academic_year",
+  "niveau",
+  "niveau_libelle",
+  "periode_stage",
   "type_travail",
   "sujet",
   "cb_stg",
   "statut",
   "encadrant_academique",
   "encadrant_professionnel",
+  "entreprise_partenaire",
+  "convention_stage",
+  "tuteur_telephone",
+  "tuteur_email",
   "entreprise",
   "sb_dates",
   "date_debut",
@@ -64,6 +71,26 @@
    "in_standard_filter": 1
   },
   {
+   "fieldname": "niveau",
+   "fieldtype": "Link",
+   "label": "Niveau",
+   "options": "Field of study Level",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "niveau_libelle",
+   "fieldtype": "Data",
+   "label": "Libellé du niveau",
+   "read_only": 1,
+   "fetch_from": "niveau.level"
+  },
+  {
+   "fieldname": "periode_stage",
+   "fieldtype": "Link",
+   "label": "Période de stage",
+   "options": "Periode Stage"
+  },
+  {
    "fieldname": "type_travail",
    "fieldtype": "Select",
    "label": "Type",
@@ -103,9 +130,37 @@
    "label": "Encadrant en entreprise"
   },
   {
+   "fieldname": "entreprise_partenaire",
+   "fieldtype": "Link",
+   "label": "Entreprise partenaire",
+   "options": "Entreprise Partenaire",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "convention_stage",
+   "fieldtype": "Link",
+   "label": "Convention de stage",
+   "options": "Convention Stage"
+  },
+  {
+   "fieldname": "tuteur_telephone",
+   "fieldtype": "Data",
+   "label": "Téléphone du tuteur",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "tuteur_email",
+   "fieldtype": "Data",
+   "label": "E-mail du tuteur",
+   "options": "Email"
+  },
+  {
    "fieldname": "entreprise",
    "fieldtype": "Data",
-   "label": "Entreprise ou structure d'accueil"
+   "label": "Entreprise (nom)",
+   "fetch_from": "entreprise_partenaire.nom_entreprise",
+   "fetch_if_empty": 0,
+   "in_list_view": 1
   },
   {
    "fieldname": "sb_dates",
@@ -216,6 +271,32 @@
    "read": 1,
    "report": 1,
    "print": 1
+  },
+  {
+   "role": "Responsable des stages",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Planning Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
   }
  ],
  "links": [],

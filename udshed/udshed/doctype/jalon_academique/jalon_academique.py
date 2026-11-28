@@ -5,8 +5,9 @@
 
 Les campagnes, réinscriptions, sessions d'examen, périodes de saisie et
 délibérations alimentent automatiquement le calendrier (jalon « Préparé »).
-Le DAA (ou le doyen pour sa faculté) peut aussi poser un jalon « À préparer » :
-s'il approche sans objet rattaché, il est signalé à J-7 puis à J-2.
+Le doyen ou le vice-doyen (pour sa faculté) et l'administrateur peuvent aussi poser un
+jalon « À préparer » : s'il approche sans objet rattaché, il est signalé à J-7 puis à J-2.
+Le DAA consulte le calendrier de toutes les facultés, sans le modifier.
 """
 
 import frappe
@@ -15,7 +16,7 @@ from frappe.model.document import Document
 
 from udshed.utils import perimetre
 
-ROLES_ETABLISSEMENT = {"System Manager", "Directeur des Affaires Académiques"}
+ROLES_ETABLISSEMENT = {"System Manager"}
 
 
 class JalonAcademique(Document):

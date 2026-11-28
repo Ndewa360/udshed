@@ -10,7 +10,10 @@ from frappe import _
 
 @frappe.whitelist()
 def annee_courante():
-	return frappe.db.get_single_value("Udshed Setting", "current_year")
+	"""Année de travail de la session (à défaut : l'année courante des réglages)."""
+	from udshed.utils.session_academique import annee_session
+
+	return annee_session()
 
 
 @frappe.whitelist()

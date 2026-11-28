@@ -42,6 +42,7 @@ role_home_page = {
 	"Correcteur": "/desk/accueil-udshed",
 	"Responsable Diplomation": "/desk/accueil-udshed",
 	"Responsable des partenariats": "/desk/accueil-udshed",
+	"Responsable des stages": "/desk/accueil-udshed",
 	"Doyen": "/desk/accueil-udshed",
 	"Vice-Doyen": "/desk/accueil-udshed",
 	"Directeur des Affaires Académiques": "/desk/accueil-udshed",
@@ -57,7 +58,7 @@ fixtures = [
     {
         "dt" : "Role",
         "filters": [
-            ["name","in",["System Manager","Workspace Manager","Script Manager","Teacher","Student","Guest","Desk User","Coordonateur","Planning Manager","Registration Manager","Agent de scolarité","Comptable","Correcteur","Responsable Diplomation","Responsable des partenariats","Doyen","Vice-Doyen","Directeur des Affaires Académiques"]]
+            ["name","in",["System Manager","Workspace Manager","Script Manager","Teacher","Student","Guest","Desk User","Coordonateur","Planning Manager","Registration Manager","Agent de scolarité","Comptable","Correcteur","Responsable Diplomation","Responsable des partenariats","Responsable des stages","Doyen","Vice-Doyen","Directeur des Affaires Académiques"]]
         ]
     },
     {
@@ -215,6 +216,9 @@ permission_query_conditions = {
 	"Appel Seance": "udshed.perimetre_hooks.query_appel_seance",
 	"Stage Etudiant": "udshed.perimetre_hooks.query_stage_etudiant",
 	"Soutenance": "udshed.perimetre_hooks.query_soutenance",
+	"Periode Stage": "udshed.perimetre_hooks.query_periode_stage",
+	"Convention Stage": "udshed.perimetre_hooks.query_convention_stage",
+	"Entreprise Partenaire": "udshed.perimetre_hooks.query_entreprise_partenaire",
 }
 
 has_permission = {
@@ -242,6 +246,9 @@ has_permission = {
 	"Appel Seance": "udshed.perimetre_hooks.has_appel_seance",
 	"Stage Etudiant": "udshed.perimetre_hooks.has_stage_etudiant",
 	"Soutenance": "udshed.perimetre_hooks.has_soutenance",
+	"Periode Stage": "udshed.perimetre_hooks.has_periode_stage",
+	"Convention Stage": "udshed.perimetre_hooks.has_convention_stage",
+	"Entreprise Partenaire": "udshed.perimetre_hooks.has_entreprise_partenaire",
 }
 
 # Recherche des niveaux (table enfant de la filière) pour tous les champs Link qui y pointent :
@@ -253,6 +260,16 @@ standard_queries = {"Field of study Level": "udshed.api.reference.niveaux_query"
 # cache par utilisateur, alors que l'année dépend de la session.
 extend_bootinfo = ["udshed.utils.session_academique.boot"]
 on_logout = "udshed.utils.session_academique.effacer_session"
+# Menu du profil : changer d'année de travail sans se déconnecter.
+standard_navbar_items = [
+	{
+		"item_label": "Changer d'année académique",
+		"item_type": "Action",
+		"action": "Udshed.Session.changer()",
+		"condition": "!!(frappe.boot.udshed_session)",
+		"is_standard": 1,
+	},
+]
 
 # Navigation du desk (Frappe 16.6x) : barres latérales udshed/udshed/sidebar/ et dock
 # udshed/dock/ ; chaque rôle ne voit que les entrées que ses droits lui ouvrent

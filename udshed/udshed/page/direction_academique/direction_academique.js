@@ -1,11 +1,11 @@
-// Direction académique (DAA) : indicateurs de chaque faculté et calendrier de saisie de l'établissement.
-// Données : udshed.api.direction.tableau_etablissement.
+// Direction académique (DAA) : indicateurs de chaque faculté, calendrier académique et calendrier de
+// saisie de toutes les facultés, en lecture seule. Données : udshed.api.direction.tableau_etablissement.
 frappe.pages["direction-academique"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({ parent: wrapper, title: __("Direction académique"), single_column: true });
 	const annee = (window.Udshed && Udshed.Session && Udshed.Session.annee()) || frappe.defaults.get_user_default("academic_year");
 	if (annee) page.set_indicator(__("Année {0}", [annee]), "gray");
-	page.set_primary_action(__("Nouvelle période de saisie"), () => frappe.new_doc("Periode Saisie Notes", { academic_year: annee }), "add");
-	page.add_inner_button(__("Calendrier de saisie"), () => frappe.set_route("List", "Periode Saisie Notes", { academic_year: annee }));
+	page.add_inner_button(__("Calendrier académique"), () => frappe.set_route("List", "Jalon Academique", "Calendar"));
+	page.add_inner_button(__("Périodes de saisie"), () => frappe.set_route("List", "Periode Saisie Notes", { academic_year: annee }));
 	const esc = (v) => frappe.utils.escape_html(v === null || v === undefined ? "" : String(v));
 	const n = (v) => (Number(v) || 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 	const date = (v) => (v ? frappe.datetime.str_to_user(v) : "");
@@ -45,6 +45,12 @@ frappe.pages["direction-academique"].on_page_load = function (wrapper) {
 			<td>${esc(date(p.ouverture))}</td><td>${esc(date(p.fermeture))}</td>
 			<td><span class="etat ${esc(p.etat)}">${esc(__(p.etat))}</span></td></tr>`).join("")}</tbody></table>`
 		: `<div class="vide">${__("Aucune période de saisie n'est fixée pour cette année : la saisie des notes est libre.")}</div>`;
+	const jalons = (liste) => liste.length ? `<table><thead><tr><th>${__("Portée")}</th><th>${__("Jalon")}</th>
+		<th>${__("Type")}</th><th>${__("Du")}</th><th>${__("Au")}</th><th>${__("État")}</th></tr></thead><tbody>
+		${liste.map((j) => `<tr><td>${esc(j.portee)}</td><td><a href="/desk/jalon-academique/${encodeURIComponent(j.name)}">${esc(j.libelle)}</a></td>
+			<td>${esc(__(j.type_jalon))}</td><td>${esc(date(j.date_debut))}</td><td>${esc(date(j.date_fin))}</td>
+			<td><span class="etat">${esc(__(j.statut || ""))}</span></td></tr>`).join("")}</tbody></table>`
+		: `<div class="vide">${__("Aucun jalon dans le calendrier académique de cette année.")}</div>`;
 	function rendre(d) {
 		const lignes = d.lignes.map((l) => `<tr><td><b>${esc(l.libelle)}</b>${l.doyen ? `<div class="text-muted small">${__("Doyen")} : ${esc(l.doyen)}</div>` : ""}</td>
 			<td class="n">${n(l.inscrits)}</td><td class="n">${n(l.reinscrits)}</td><td class="n">${n(l.avancement)} %</td>
@@ -58,6 +64,8 @@ frappe.pages["direction-academique"].on_page_load = function (wrapper) {
 				<th class="n">${__("Avancement")}</th><th class="n">${__("Saisie confirmée")}</th><th class="n">${__("Réussite")}</th>
 				<th class="n">${__("Dérogations")}</th><th class="n">${__("Actes à signer")}</th></tr></thead><tbody>${lignes}</tbody></table>`
 				: `<div class="vide">${__("Aucune faculté.")}</div>`}
+			<h5>${__("Calendrier académique des facultés")}</h5>
+			${jalons(d.jalons || [])}
 			<h5>${__("Calendrier de saisie des notes")}</h5>
 			${periodes(d.periodes)}`);
 	}

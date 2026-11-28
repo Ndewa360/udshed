@@ -17,27 +17,30 @@ from udshed.udshed._fixture_factory import suppress_commits
 from udshed.utils.navigation import BARRES, matrice_visibilite
 
 (ADMISSIONS, EXAMENS, PLANNING, INSIGHT, CONFIGURATION, ETUDIANT, PARTENARIATS, ESPACE_ENSEIGNANT, ACCUEIL,
- MA_FACULTE, DIRECTION, FINANCES) = BARRES
+ MA_FACULTE, DIRECTION, FINANCES, STAGES) = BARRES
 PERSONNEL = {ADMISSIONS, EXAMENS, PLANNING, INSIGHT, CONFIGURATION}
 
 ATTENDU = {
-	"System Manager": PERSONNEL | {PARTENARIATS, DIRECTION, FINANCES},
-	# Configuration : « Modèles de documents » (actes des étudiants).
-	"Registration Manager": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES},
-	"Agent de scolarité": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES},
-	"Coordonateur": PERSONNEL,
+	"System Manager": PERSONNEL | {PARTENARIATS, DIRECTION, FINANCES, STAGES},
+	# Configuration : « Modèles de documents » (actes des étudiants). Stages : consultation des stages.
+	"Registration Manager": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES},
+	"Agent de scolarité": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES},
+	"Coordonateur": PERSONNEL | {STAGES},
 	"Responsable Diplomation": {ADMISSIONS, EXAMENS, CONFIGURATION},
 	"Comptable": {ADMISSIONS, EXAMENS, INSIGHT, PARTENARIATS, FINANCES},
-	"Planning Manager": {EXAMENS, PLANNING, INSIGHT},
+	# Stages : la barre apparaît, son contenu reste vide tant que le réglage « planning_gere_stages » est décoché.
+	"Planning Manager": {EXAMENS, PLANNING, INSIGHT, STAGES},
 	"Teacher": {EXAMENS, PLANNING, INSIGHT, ESPACE_ENSEIGNANT},
 	"Correcteur": {EXAMENS},
 	"Student": {ETUDIANT},
 	# Planning académique : « Enseignants » (fiches des enseignants).
 	"Responsable des partenariats": {PARTENARIATS, CONFIGURATION, PLANNING},
+	# Stages de ses classes ; fiches (actes) ; enseignants (encadrants) ; années et filières.
+	"Responsable des stages": {STAGES, ADMISSIONS, PLANNING, CONFIGURATION},
 	# Direction : son tableau de bord ; consultation des inscriptions, examens et délibérations ; enseignants.
-	"Doyen": {MA_FACULTE, ADMISSIONS, EXAMENS, PLANNING},
-	"Vice-Doyen": {MA_FACULTE, ADMISSIONS, EXAMENS, PLANNING},
-	"Directeur des Affaires Académiques": {DIRECTION, ADMISSIONS, EXAMENS, PLANNING, FINANCES, CONFIGURATION},
+	"Doyen": {MA_FACULTE, ADMISSIONS, EXAMENS, PLANNING, STAGES},
+	"Vice-Doyen": {MA_FACULTE, ADMISSIONS, EXAMENS, PLANNING, STAGES},
+	"Directeur des Affaires Académiques": {DIRECTION, ADMISSIONS, EXAMENS, PLANNING, FINANCES, CONFIGURATION, STAGES},
 }
 
 APP = Path(frappe.get_app_path("udshed"))

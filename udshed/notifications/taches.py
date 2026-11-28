@@ -298,13 +298,15 @@ def _resume_html(ind):
 
 
 def echecs_email():
-	depuis = add_to_date(now_datetime(), days=-1)
-	echecs = frappe.db.count("Email Queue", {"status": "Error", "modified": [">=", depuis]})
-	if not echecs:
-		return 0
+	"""Prévient les administrateurs de tout ce qui empêche les e-mails de partir (voir envois.etat)."""
+	from udshed.notifications.envois import etat
 	from udshed.utils.perimetre import destinataires
 
+	e = etat()
+	if e["ok"]:
+		return 0
 	return emettre("echecs_email", destinataires(("System Manager",)),
-				   _("{0} e-mail(s) non envoyés depuis 24 h").format(echecs),
-				   _("Vérifiez le compte d'envoi (paramètres e-mail) et la file d'envoi."),
-				   lien="/app/email-queue?status=Error", cle=f"{nowdate()}")
+				   _("Des e-mails udshed ne partent pas"),
+				   "<p>" + "</p><p>".join(frappe.utils.escape_html(p) for p in e["problemes"]) + "</p><p>"
+				   + _("Ouvrez Réglages Udshed › Diagnostic des e-mails pour envoyer un test.") + "</p>",
+				   lien="/app/udshed-setting", cle=f"{nowdate()}")

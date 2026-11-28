@@ -105,6 +105,14 @@ def _actes():
 							fields=["name", "student", "type_acte", "statut", "demande_le", "traite_le", "creation"]):
 		filiere = perimetre.filiere_etudiant(a.student)
 		if a.statut == "Demandé":
+			from udshed.utils import stages
+
+			if a.type_acte in stages.TYPES_FICHES:
+				niveau = stages.niveau_de(filiere, frappe.db.get_value("Student", a.student, "niveau_actuel"))
+				yield _attente("acte_demande", _("Fiches de stage à préparer"), _("{0} demandée").format(a.type_acte),
+							   ("Acte Academique", a.name), stages.responsables_stage(filiere, niveau),
+							   a.demande_le or a.creation, "/desk/stages-de-la-classe", escalade=coordination(filiere))
+				continue
 			yield _attente("acte_demande", _("Actes à délivrer"), _("{0} demandé").format(a.type_acte),
 						   ("Acte Academique", a.name), perimetre.destinataires(ROLES_ACTES, filiere),
 						   a.demande_le or a.creation, f"/app/acte-academique/{a.name}", escalade=doyens(filiere))

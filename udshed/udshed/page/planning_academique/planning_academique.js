@@ -91,6 +91,33 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             const items = await Udshed.PlanningQueries.fetchPlanningItems(filters, currentWeekStart);
             if (request !== filterRequest) return;
             Udshed.UI.show_calendar(calendar_zone, Udshed.UI.get_grid_calendar_item(items, filters, periods), periods, Boolean(filters.teacher), filters, userContext);
+            afficherStages(request);
+        }
+
+        // Période de stage de la classe pendant la semaine : bande au-dessus de la grille.
+        // Les cours y sont refusés sauf séance « Autorisée pendant le stage ».
+        async function afficherStages(request) {
+            calendar_zone.find(".planning-stage-bande").remove();
+            if (!filters.filiere || !filters.niveau || !filters.academic_year || filters.teacher) return;
+            let stages = [];
+            try {
+                stages = await frappe.xcall("udshed.api.planning_calendar.periodes_stage", {
+                    academic_year: filters.academic_year,
+                    week_start: frappe.datetime.obj_to_str(currentWeekStart),
+                    filiere: filters.filiere,
+                    niveau: filters.niveau,
+                });
+            } catch (e) {
+                return;
+            }
+            if (request !== filterRequest || !stages.length) return;
+            const esc = (v) => frappe.utils.escape_html(v === null || v === undefined ? "" : String(v));
+            const texte = stages.map((s) => __("{0} : en stage du {1} au {2}", [
+                esc(s.libelle || s.type_travail || __("Stage")),
+                frappe.datetime.str_to_user(s.date_debut), frappe.datetime.str_to_user(s.date_fin),
+            ])).join("<br>");
+            calendar_zone.prepend(`<div class="planning-stage-bande">${texte}
+                <div class="small">${__("Les cours de la classe ne peuvent pas être programmés pendant le stage, sauf séance cochée « Autorisée pendant le stage ».")}</div></div>`);
         }
 
         async function updateExamLabel(request) {

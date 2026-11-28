@@ -259,6 +259,7 @@ def get_week_planning(academic_year, week_start, filiere=None, niveau=None, teac
 				PlanningItem.period,
 				PlanningItem.mode,
 				PlanningItem.status,
+				PlanningItem.pendant_stage,
 				PlanningItem.academic_year,
 				CourseNiveauFiliere.niveau,
 				CourseNiveauFiliere.filiere,
@@ -469,17 +470,39 @@ def _verifier_droit_planifier(academic_year, teaching_unit, filiere=None, niveau
 	return planning_permission.assert_can_plan(academic_year, faculty, filiere, niveau, teaching_unit)
 
 
+def _est_tpe(course_type):
+	from udshed.utils.planning_conflits import est_tpe
+
+	return est_tpe(course_type)
+
+
 @frappe.whitelist()
-def create_planning(academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None):
+def periodes_stage(academic_year, week_start, filiere=None, niveau=None):
+	"""Périodes de stage de la classe qui touchent la semaine (bande affichée au-dessus du planning)."""
+	if not (filiere and niveau) or not frappe.db.table_exists("Periode Stage"):
+		return []
+	planning_permission.assert_can_view_planning(academic_year, None, filiere, niveau, None)
+	debut = parse_date(week_start)
+	fin = frappe.utils.add_days(debut, 6)
+	return frappe.get_all("Periode Stage", filters={"academic_year": academic_year, "filiere": filiere,
+												  "niveau": niveau, "date_debut": ["<=", fin],
+												  "date_fin": [">=", debut]},
+						  fields=["name", "libelle", "type_travail", "date_debut", "date_fin"],
+						  order_by="date_debut asc")
+
+
+@frappe.whitelist()
+def create_planning(academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, pendant_stage=0):
 	"""Crée une séance. `filiere` / `niveau` : classe affichée dans la page (celle
-	que l'utilisateur planifie) ; les conflits sont contrôlés par Planning Item."""
+	que l'utilisateur planifie) ; les conflits sont contrôlés par Planning Item.
+	Séance TPE : sans enseignant ni salle à réserver."""
 	try:
 		period = _resolve_period(half_day)
 		day_date = parse_date(day_of_week)
 		teaching_unit = course.get_single_teaching_unit(cours, academic_year)
 		unit_info = _unit_info(teaching_unit.name)
 		scope = _verifier_droit_planifier(academic_year, teaching_unit.name, filiere, niveau)
-		if not unit_info["teachers"]:
+		if not unit_info["teachers"] and not _est_tpe(course_type):
 			_throw("Le cours « {0} » n'a pas d'enseignant assigné.".format(unit_info["intitule"]))
 		with planning_permission.as_coordinator(scope):
 			planning = frappe.get_doc({
@@ -492,6 +515,7 @@ def create_planning(academic_year, cours, course_type, day_of_week, half_day, ba
 				"batiment": batiment,
 				"salle": salle,
 				"mode": mode,
+				"pendant_stage": frappe.utils.cint(pendant_stage),
 			})
 			planning.insert(ignore_permissions=True)
 		return {"status": True, "data": planning.as_dict()}
@@ -503,7 +527,7 @@ def create_planning(academic_year, cours, course_type, day_of_week, half_day, ba
 
 
 @frappe.whitelist()
-def update_planning(planning_item_name, academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, statut=None):
+def update_planning(planning_item_name, academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, statut=None, pendant_stage=None):
 	try:
 		planning_item = frappe.get_doc("Planning Item", planning_item_name)
 		period = _resolve_period(half_day)
@@ -513,8 +537,10 @@ def update_planning(planning_item_name, academic_year, cours, course_type, day_o
 		# Droit sur la séance existante ET sur le cours de remplacement.
 		_verifier_droit_planifier(planning_item.academic_year, planning_item.cours, filiere, niveau)
 		scope = _verifier_droit_planifier(academic_year, teaching_unit.name, filiere, niveau)
-		if not unit_info["teachers"]:
+		if not unit_info["teachers"] and not _est_tpe(course_type):
 			_throw("Le cours « {0} » n'a pas d'enseignant assigné.".format(unit_info["intitule"]))
+		if pendant_stage is not None:
+			planning_item.pendant_stage = frappe.utils.cint(pendant_stage)
 		planning_item.cours = teaching_unit.name
 		planning_item.type = course_type
 		planning_item.date = day_date

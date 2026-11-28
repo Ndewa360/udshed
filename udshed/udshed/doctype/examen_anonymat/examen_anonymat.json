@@ -7,6 +7,7 @@
  "engine": "InnoDB",
  "field_order": [
   "session_examen",
+  "academic_year",
   "teaching_unit",
   "column_break_statut",
   "statut",
@@ -30,6 +31,17 @@
    "label": "Session Examen",
    "options": "Session Examen",
    "reqd": 1
+  },
+  {
+   "fieldname": "academic_year",
+   "fieldtype": "Link",
+   "label": "Année académique",
+   "options": "Academic Year",
+   "fetch_from": "session_examen.academic_year",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
   },
   {
    "fieldname": "teaching_unit",
@@ -119,7 +131,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-25 21:30:00.000000",
+ "modified": "2026-11-28 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Examen Anonymat",

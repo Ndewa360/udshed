@@ -19,7 +19,8 @@
   "batiment",
   "salle",
   "status",
-  "pointage_manuel"
+  "pointage_manuel",
+  "pendant_stage"
  ],
  "fields": [
   {
@@ -33,7 +34,7 @@
    "fieldname": "type",
    "fieldtype": "Select",
    "label": "Type",
-   "options": "Cours Magistral (CM)\nTraveaux Pratiques (TP)\nTraveaux Dirig\u00e9s (TD)\nControlle Continue (CC)\nExamen de session normal\nExamen de rattrapage",
+   "options": "Cours Magistral (CM)\nTraveaux Pratiques (TP)\nTraveaux Dirigés (TD)\nControlle Continue (CC)\nExamen de session normal\nExamen de rattrapage\nTravail Personnel (TPE)",
    "reqd": 1
   },
   {
@@ -57,7 +58,7 @@
   {
    "fieldname": "academic_year",
    "fieldtype": "Link",
-   "label": "Ann\u00e9e acad\u00e9mique",
+   "label": "Année académique",
    "options": "Academic Year",
    "reqd": 1
   },
@@ -77,7 +78,7 @@
    "fieldname": "mode",
    "fieldtype": "Select",
    "label": "Mode",
-   "options": "En pr\u00e9sentiel\nEn ligne\nHybride",
+   "options": "En présentiel\nEn ligne\nHybride",
    "reqd": 1
   },
   {
@@ -85,21 +86,28 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
-   "options": "Non fait\nFait\nAnnul\u00e9e"
+   "options": "Non fait\nFait\nAnnulée"
   },
   {
    "default": "0",
-   "description": "Coch\u00e9 quand le statut a \u00e9t\u00e9 fix\u00e9 \u00e0 la main : le pointage automatique du dimanche (23 h) ne modifie alors pas la s\u00e9ance.",
+   "description": "Coché quand le statut a été fixé à la main : le pointage automatique du dimanche (23 h) ne modifie alors pas la séance.",
    "fieldname": "pointage_manuel",
    "fieldtype": "Check",
-   "label": "Statut fix\u00e9 manuellement"
+   "label": "Statut fixé manuellement"
+  },
+  {
+   "fieldname": "pendant_stage",
+   "fieldtype": "Check",
+   "default": "0",
+   "label": "Autorisée pendant le stage",
+   "description": "La classe est en stage à cette date : séance programmée quand même (visite, regroupement…)."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_calendar_and_gantt": 1,
  "links": [],
- "modified": "2026-11-26 22:00:00.000000",
+ "modified": "2026-11-28 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Planning Item",

@@ -99,7 +99,8 @@ window.Udshed.UI = {
             "Travaux Dirigés (TD)": "td",
             "Controlle Continue (CC)": "cc",
             "Examen de session normal": "exam",
-            "Examen de rattrapage": "exam"
+            "Examen de rattrapage": "exam",
+            "Travail Personnel (TPE)": "tpe"
         };
 
         for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]) {

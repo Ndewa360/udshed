@@ -1,0 +1,191 @@
+{
+ "actions": [],
+ "creation": "2026-11-28 15:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Convention Stage",
+ "owner": "Administrator",
+ "modified": "2026-11-28 15:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "entreprise",
+  "statut",
+  "signee_le",
+  "cb_conv",
+  "date_debut",
+  "date_fin",
+  "nombre_places",
+  "sb_filieres",
+  "filieres",
+  "sb_doc",
+  "document",
+  "observations"
+ ],
+ "fields": [
+  {
+   "fieldname": "entreprise",
+   "fieldtype": "Link",
+   "label": "Entreprise",
+   "options": "Entreprise Partenaire",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Brouillon\nSignée\nRésiliée",
+   "default": "Brouillon",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "signee_le",
+   "fieldtype": "Date",
+   "label": "Signée le",
+   "depends_on": "eval:doc.statut=='Signée'"
+  },
+  {
+   "fieldname": "cb_conv",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "date_debut",
+   "fieldtype": "Date",
+   "label": "Valable du",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "date_fin",
+   "fieldtype": "Date",
+   "label": "Valable jusqu'au",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Une convention peut couvrir plusieurs années académiques."
+  },
+  {
+   "fieldname": "nombre_places",
+   "fieldtype": "Int",
+   "label": "Places de stage par an",
+   "description": "0 = sans limite."
+  },
+  {
+   "fieldname": "sb_filieres",
+   "fieldtype": "Section Break",
+   "label": "Filières concernées",
+   "description": "Laisser vide : toutes les filières."
+  },
+  {
+   "fieldname": "filieres",
+   "fieldtype": "Table MultiSelect",
+   "label": "Filières",
+   "options": "Convention Stage Filiere"
+  },
+  {
+   "fieldname": "sb_doc",
+   "fieldtype": "Section Break",
+   "label": "Document"
+  },
+  {
+   "fieldname": "document",
+   "fieldtype": "Attach",
+   "label": "Convention signée (scan)"
+  },
+  {
+   "fieldname": "observations",
+   "fieldtype": "Small Text",
+   "label": "Observations"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Responsable des stages",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Planning Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Coordonateur",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Vice-Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Directeur des Affaires Académiques",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Agent de scolarité",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "print": 1
+  }
+ ],
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "format:CVS-{YYYY}-{####}",
+ "naming_rule": "Expression",
+ "title_field": "entreprise",
+ "show_title_field_in_link": 1
+}

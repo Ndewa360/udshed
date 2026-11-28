@@ -817,8 +817,12 @@ def _deja_inscrit(insc, annee, matricule):
     if insc.annee_academique == annee:
         return {"action": "ignorer", "matricule": matricule,
                 "motif": _("Inscription déjà existante pour {0}").format(annee)}
-    return {"action": "rejeter", "matricule": matricule,
-            "motif": _("Déjà inscrit en {0} : passer par la réinscription pour {1}").format(insc.annee_academique, annee)}
+    # L'étudiant est permanent : seule son inscription change d'une année à l'autre. Pour une nouvelle
+    # année, elle passe par la réinscription (niveau fixé par ses résultats, règles LMD) : la ligne
+    # n'est pas une erreur, l'étudiant n'est simplement pas recréé.
+    return {"action": "ignorer", "matricule": matricule,
+            "motif": _("Étudiant déjà enregistré (inscrit en {0}) : non recréé. Son inscription pour {1} se fait par "
+                       "la réinscription, qui fixe son niveau selon ses résultats.").format(insc.annee_academique, annee)}
 
 
 def _student_par_matricule(matricule):

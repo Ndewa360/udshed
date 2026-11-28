@@ -25,6 +25,7 @@ ROLES_PERSONNEL = frozenset(
 		"Correcteur",
 		"Responsable Diplomation",
 		"Responsable des partenariats",
+		"Responsable des stages",
 		"Doyen",
 		"Vice-Doyen",
 		"Directeur des Affaires Académiques",

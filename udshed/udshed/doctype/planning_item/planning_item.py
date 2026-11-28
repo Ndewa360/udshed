@@ -18,6 +18,8 @@ class PlanningItem(Document):
 				self.period,
 				salle=self.salle if self.mode != "En ligne" else None,
 				exclure=None if self.is_new() else self.name,
+				type_seance=self.type,
+				pendant_stage=bool(self.get("pendant_stage")),
 			)
 
 		# Pointage : un statut changé à la main (Desk ou page planning) est

@@ -55,7 +55,7 @@
    "fieldname": "prenom",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Pr\u00e9nom",
+   "label": "Prénom",
    "reqd": 1
   },
   {
@@ -107,7 +107,7 @@
   {
    "fieldname": "parent_phone",
    "fieldtype": "Phone",
-   "label": "T\u00e9l\u00e9phone parent"
+   "label": "Téléphone parent"
   },
   {
    "fieldname": "email_parent",
@@ -149,12 +149,12 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "label": "fili\u00e8re",
+   "label": "filière",
    "options": "Field of study",
    "reqd": 1
   },
   {
-   "description": "Mis \u00e0 jour automatiquement apr\u00e8s chaque r\u00e9inscription",
+   "description": "Mis à jour automatiquement après chaque réinscription",
    "fieldname": "niveau_actuel",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -165,7 +165,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-28 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Student",
@@ -200,7 +200,7 @@
    "select": 1
   },
   {
-   "role": "Agent de scolarit\u00e9",
+   "role": "Agent de scolarité",
    "permlevel": 0,
    "select": 1
   },
@@ -231,11 +231,18 @@
    "print": 1
   },
   {
-   "role": "Directeur des Affaires Acad\u00e9miques",
+   "role": "Directeur des Affaires Académiques",
    "permlevel": 0,
    "read": 1,
    "report": 1,
    "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Responsable des stages",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
    "print": 1
   }
  ],

@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Regle Notification",
  "owner": "Administrator",
- "modified": "2026-11-28 11:00:00.000000",
+ "modified": "2026-11-28 15:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "code",
@@ -107,8 +107,8 @@
   {
    "fieldname": "email_en_resume",
    "fieldtype": "Check",
-   "label": "E-mail regroupé dans le résumé quotidien",
-   "description": "Pour le personnel : un seul e-mail par jour au lieu d'un e-mail par événement."
+   "label": "Peut être regroupé dans le résumé quotidien",
+   "description": "Par défaut, chaque e-mail part tout de suite. Coché : l'e-mail rejoint le résumé quotidien des seuls utilisateurs qui l'ont choisi dans « Mes notifications »."
   },
   {
    "fieldname": "sb_relance",

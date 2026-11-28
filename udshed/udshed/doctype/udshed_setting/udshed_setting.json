@@ -7,23 +7,42 @@
  "field_order": [
   "général_tab",
   "current_year",
-  "column_break_lpdk",
+  "section_identite",
   "school_name",
   "school_logo",
+  "column_break_lpdk",
+  "school_institute",
+  "school_address",
+  "column_break_ecole",
+  "school_phone",
+  "school_email",
+  "school_website",
+  "tab_inscriptions",
   "section_matricules",
   "format_matricule",
   "mode_lettre_matricule",
   "column_break_matricules",
   "lettre_matricule_fixe",
   "apercu_matricule",
+  "section_stages",
+  "planning_gere_stages",
+  "tab_2_tab",
+  "section_seuils",
+  "seuil_validation_licence",
+  "seuil_validation_master",
+  "seuil_validation_bts_",
+  "section_cc",
+  "methode_calcul_cc",
+  "nb_meilleures_notes_cc",
+  "exiger_programmation",
+  "section_grades",
+  "grille_grades",
   "section_break_bsrn",
-  "section_break_emails",
-  "email_coordinateur",
-  "column_break_emails",
-  "email_candidature_sender_name",
-  "email_candidature_subject",
+  "formule_notes",
+  "tab_finances",
+  "section_frais",
   "devise",
-  "configuration_des_paiements_par_grade",
+  "activer_blocage_frais",
   "section_vacations",
   "base_paiement_vacations",
   "taux_retenue_vacations",
@@ -31,17 +50,15 @@
   "coef_vacation_cm",
   "coef_vacation_td",
   "coef_vacation_tp",
-  "tab_2_tab",
-  "seuil_validation_licence",
-  "seuil_validation_bts_",
-  "seuil_validation_master",
-  "methode_calcul_cc",
-  "nb_meilleures_notes_cc",
-  "exiger_programmation",
-  "formule_notes",
-  "grille_grades",
+  "section_grades_vacations",
+  "configuration_des_paiements_par_grade",
+  "tab_notifications",
+  "section_break_emails",
+  "email_coordinateur",
+  "email_candidature_sender_name",
+  "column_break_emails",
+  "email_candidature_subject",
   "section_automatisations",
-  "activer_blocage_frais",
   "seuil_absences",
   "column_break_automatisations",
   "envoi_planning_automatique"
@@ -50,18 +67,19 @@
   {
    "fieldname": "général_tab",
    "fieldtype": "Tab Break",
-   "label": "Général"
+   "label": "Établissement"
   },
   {
    "fieldname": "current_year",
    "fieldtype": "Link",
    "label": "Année Académique courante",
-   "options": "Academic Year"
+   "options": "Academic Year",
+   "description": "Année proposée par défaut à la connexion. Chacun peut travailler sur une autre année depuis le menu de son profil."
   },
   {
-   "fieldname": "tab_2_tab",
-   "fieldtype": "Tab Break",
-   "label": "Configuration Resultat"
+   "fieldname": "section_identite",
+   "fieldtype": "Section Break",
+   "label": "Identité de l'établissement"
   },
   {
    "fieldname": "school_name",
@@ -71,14 +89,53 @@
    "permlevel": 1
   },
   {
-   "fieldname": "column_break_lpdk",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "school_logo",
    "fieldtype": "Attach Image",
    "label": "Logo",
    "permlevel": 1
+  },
+  {
+   "fieldname": "column_break_lpdk",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "school_institute",
+   "fieldtype": "Data",
+   "label": "Institut / Ecole",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "school_address",
+   "fieldtype": "Data",
+   "label": "Adresse (BP, ville)",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "column_break_ecole",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "school_phone",
+   "fieldtype": "Data",
+   "label": "Téléphone",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "school_email",
+   "fieldtype": "Data",
+   "label": "Email",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "school_website",
+   "fieldtype": "Data",
+   "label": "Site web",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "tab_inscriptions",
+   "fieldtype": "Tab Break",
+   "label": "Inscriptions"
   },
   {
    "fieldname": "section_matricules",
@@ -117,73 +174,107 @@
    "label": "Prochain matricule"
   },
   {
-   "fieldname": "column_break_ecole",
-   "fieldtype": "Column Break"
+   "fieldname": "section_stages",
+   "fieldtype": "Section Break",
+   "label": "Stages"
   },
   {
-   "fieldname": "school_institute",
-   "fieldtype": "Data",
-   "label": "Institut / Ecole",
-   "permlevel": 1
+   "fieldname": "planning_gere_stages",
+   "fieldtype": "Check",
+   "default": "0",
+   "label": "Les responsables du planning gèrent aussi les stages",
+   "description": "Coché : le rôle Planning Manager a les mêmes droits que le Responsable des stages (entreprises, conventions, périodes, stages, fiches). Décoché : seuls les responsables des stages (fiche filière › niveaux) les gèrent."
   },
   {
-   "fieldname": "school_address",
-   "fieldtype": "Data",
-   "label": "Adresse (BP, ville)",
-   "permlevel": 1
+   "fieldname": "tab_2_tab",
+   "fieldtype": "Tab Break",
+   "label": "Notes et résultats"
   },
   {
-   "fieldname": "school_phone",
-   "fieldtype": "Data",
-   "label": "Téléphone",
-   "permlevel": 1
+   "fieldname": "section_seuils",
+   "fieldtype": "Section Break",
+   "label": "Seuils de validation"
   },
   {
-   "fieldname": "school_email",
-   "fieldtype": "Data",
-   "label": "Email",
-   "permlevel": 1
+   "fieldname": "seuil_validation_licence",
+   "fieldtype": "Percent",
+   "label": "Seuil validation Licence (%)"
   },
   {
-   "fieldname": "school_website",
-   "fieldtype": "Data",
-   "label": "Site web",
-   "permlevel": 1
+   "fieldname": "seuil_validation_master",
+   "fieldtype": "Percent",
+   "label": "Seuil validation Master (%)"
+  },
+  {
+   "fieldname": "seuil_validation_bts_",
+   "fieldtype": "Percent",
+   "label": "Seuil validation BTS (%)",
+   "non_negative": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "section_cc",
+   "fieldtype": "Section Break",
+   "label": "Saisie et contrôle continu",
+   "description": "Les formules de calcul (poids CC, TP, examen) se règlent dans Configuration › Formules de calcul des notes."
+  },
+  {
+   "default": "Moyenne arithmétique",
+   "fieldname": "methode_calcul_cc",
+   "fieldtype": "Select",
+   "label": "Méthode de calcul de la moyenne CC",
+   "options": "Moyenne arithmétique\nMoyenne des N meilleures notes"
+  },
+  {
+   "default": "2",
+   "depends_on": "eval:doc.methode_calcul_cc=='Moyenne des N meilleures notes'",
+   "fieldname": "nb_meilleures_notes_cc",
+   "fieldtype": "Int",
+   "label": "Nombre de meilleures notes CC (N)",
+   "non_negative": 1
+  },
+  {
+   "default": "0",
+   "description": "Si activé, la saisie des notes est bloquée tant que l'évaluation (CC, Examen, TP, Rattrapage) n'est pas programmée dans le planning académique.",
+   "fieldname": "exiger_programmation",
+   "fieldtype": "Check",
+   "label": "Exiger la programmation avant la saisie"
+  },
+  {
+   "fieldname": "section_grades",
+   "fieldtype": "Section Break",
+   "label": "Grades et mentions"
+  },
+  {
+   "fieldname": "grille_grades",
+   "fieldtype": "Table",
+   "label": "Grille des grades",
+   "options": "Grade Config"
   },
   {
    "fieldname": "section_break_bsrn",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "section_break_emails",
    "fieldtype": "Section Break",
-   "label": "Notifications par email"
+   "label": "Anciennes formules (non utilisées)",
+   "hidden": 1
   },
   {
-   "fieldname": "email_coordinateur",
-   "fieldtype": "Data",
-   "label": "Email du coordonnateur",
-   "options": "Email",
-   "description": "Adresse email de notification pour les nouvelles candidatures",
-   "permlevel": 1
+   "fieldname": "formule_notes",
+   "fieldtype": "Table",
+   "label": "Formules de notes",
+   "options": "Note Formule Config",
+   "hidden": 1,
+   "read_only": 1,
+   "description": "Remplacé par Configuration › Formules de calcul des notes."
   },
   {
-   "fieldname": "email_candidature_sender_name",
-   "fieldtype": "Data",
-   "label": "Nom de l'expéditeur",
-   "default": "UDSHED",
-   "permlevel": 1
+   "fieldname": "tab_finances",
+   "fieldtype": "Tab Break",
+   "label": "Finances"
   },
   {
-   "fieldname": "column_break_emails",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "email_candidature_subject",
-   "fieldtype": "Data",
-   "label": "Objet de l'email candidat",
-   "default": "Accusé de réception de votre candidature - UDSHED",
-   "permlevel": 1
+   "fieldname": "section_frais",
+   "fieldtype": "Section Break",
+   "label": "Frais de scolarité"
   },
   {
    "default": "XAF",
@@ -195,10 +286,10 @@
    "permlevel": 1
   },
   {
-   "fieldname": "configuration_des_paiements_par_grade",
-   "fieldtype": "Table",
-   "label": "Configuration des paiements par grade",
-   "options": "Financial Payment Grade Config"
+   "fieldname": "activer_blocage_frais",
+   "fieldtype": "Check",
+   "label": "Bloquer les étudiants en retard de paiement",
+   "description": "Une échéance de frais en retard suspend la délivrance d'actes, les relevés et la réinscription (sauf décision du comptable sur l'échéance)."
   },
   {
    "fieldname": "section_vacations",
@@ -242,59 +333,56 @@
    "default": "1"
   },
   {
-   "fieldname": "seuil_validation_licence",
-   "fieldtype": "Percent",
-   "label": "Seuil validation Licence (%)"
+   "fieldname": "section_grades_vacations",
+   "fieldtype": "Section Break",
+   "label": "Taux horaire des vacations par grade"
   },
   {
-   "fieldname": "seuil_validation_master",
-   "fieldtype": "Percent",
-   "label": "Seuil validation Master (%)"
-  },
-  {
-   "default": "Moyenne arithmétique",
-   "fieldname": "methode_calcul_cc",
-   "fieldtype": "Select",
-   "label": "Méthode de calcul de la moyenne CC",
-   "options": "Moyenne arithmétique\nMoyenne des N meilleures notes"
-  },
-  {
-   "default": "2",
-   "depends_on": "eval:doc.methode_calcul_cc=='Moyenne des N meilleures notes'",
-   "fieldname": "nb_meilleures_notes_cc",
-   "fieldtype": "Int",
-   "label": "Nombre de meilleures notes CC (N)",
-   "non_negative": 1
-  },
-  {
-   "default": "0",
-   "description": "Si activé, la saisie des notes est bloquée tant que l'évaluation (CC, Examen, TP, Rattrapage) n'est pas programmée dans le planning académique.",
-   "fieldname": "exiger_programmation",
-   "fieldtype": "Check",
-   "label": "Exiger la programmation avant la saisie"
-  },
-  {
-   "fieldname": "formule_notes",
+   "fieldname": "configuration_des_paiements_par_grade",
    "fieldtype": "Table",
-   "label": "Formules de notes",
-   "options": "Note Formule Config"
+   "label": "Configuration des paiements par grade",
+   "options": "Financial Payment Grade Config"
   },
   {
-   "fieldname": "grille_grades",
-   "fieldtype": "Table",
-   "label": "Grille des grades",
-   "options": "Grade Config"
+   "fieldname": "tab_notifications",
+   "fieldtype": "Tab Break",
+   "label": "Notifications et automatisations"
+  },
+  {
+   "fieldname": "section_break_emails",
+   "fieldtype": "Section Break",
+   "label": "Notifications par email"
+  },
+  {
+   "fieldname": "email_coordinateur",
+   "fieldtype": "Data",
+   "label": "Email du coordonnateur",
+   "options": "Email",
+   "description": "Adresse email de notification pour les nouvelles candidatures",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "email_candidature_sender_name",
+   "fieldtype": "Data",
+   "label": "Nom de l'expéditeur",
+   "default": "UDSHED",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "column_break_emails",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "email_candidature_subject",
+   "fieldtype": "Data",
+   "label": "Objet de l'email candidat",
+   "default": "Accusé de réception de votre candidature - UDSHED",
+   "permlevel": 1
   },
   {
    "fieldname": "section_automatisations",
    "fieldtype": "Section Break",
    "label": "Automatisations"
-  },
-  {
-   "fieldname": "activer_blocage_frais",
-   "fieldtype": "Check",
-   "label": "Bloquer les étudiants en retard de paiement",
-   "description": "Une échéance de frais en retard suspend la délivrance d'actes, les relevés et la réinscription (sauf décision du comptable sur l'échéance)."
   },
   {
    "fieldname": "seuil_absences",
@@ -311,20 +399,13 @@
    "fieldtype": "Check",
    "label": "Envoyer le planning chaque vendredi",
    "description": "Le planning de la semaine suivante part automatiquement aux enseignants de chaque classe."
-  },
-  {
-   "fieldname": "seuil_validation_bts_",
-   "fieldtype": "Percent",
-   "label": "Seuil validation BTS (%)",
-   "non_negative": 1,
-   "precision": "2"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-28 09:00:00.000000",
+ "modified": "2026-11-28 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Udshed Setting",
