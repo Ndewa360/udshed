@@ -83,7 +83,7 @@ def equivalents(tu):
 		res.add(row)
 	for row in frappe.get_all("Equivalence UE", filters={"nouvelle_matiere": tu}, pluck="ancienne_matiere"):
 		res.add(row)
-	return res
+	return res - {None, ""}
 
 
 def equivalent_annee(tu, academic_year, filiere, niveau=None):
@@ -91,8 +91,8 @@ def equivalent_annee(tu, academic_year, filiere, niveau=None):
 	nouvelle grille), ou None si la grille ne la propose plus."""
 	if frappe.db.get_value("Teaching Unit", tu, "academic_year") == academic_year:
 		return tu
-	declarees = frappe.get_all("Equivalence UE", filters={"ancienne_matiere": tu, "annee_cible": academic_year},
-							   pluck="nouvelle_matiere")
+	declarees = frappe.get_all("Equivalence UE", filters={"ancienne_matiere": tu, "annee_cible": academic_year,
+														  "nouvelle_matiere": ["is", "set"]}, pluck="nouvelle_matiere")
 	if declarees:
 		return declarees[0]
 	course = frappe.db.get_value("Teaching Unit", tu, "course")
@@ -106,6 +106,82 @@ def equivalent_annee(tu, academic_year, filiere, niveau=None):
 		if lignes:
 			candidats.append((0 if niveau_id in lignes else 1, autre))
 	return sorted(candidats)[0][1] if candidats else None
+
+
+# ---------------------------------------------------------------------- #
+#  Équivalences entre UE (une UE remplacée par une autre d'une année à l'autre)
+# ---------------------------------------------------------------------- #
+def _code_ue(ue):
+	return (frappe.db.get_value("Teaching Unit Value", ue, "code") or "").strip().upper() if ue else ""
+
+
+def _ue_dans_filiere(ue, filiere, niveau_id=None):
+	"""Vrai si l'UE a au moins une matière dans la filière (et le niveau, si précisé)."""
+	tus = frappe.get_all("Teaching Unit", filters={"unite_de_valeur": ue}, pluck="name")
+	if not tus:
+		return False
+	filtres = {"parent": ["in", tus], "parenttype": "Teaching Unit", "filiere": filiere}
+	if niveau_id:
+		filtres["niveau"] = niveau_id
+	return bool(frappe.get_all("Course Field of study level item", filters=filtres, limit=1))
+
+
+def ue_equivalente(ue, academic_year, filiere, niveau=None, _vus=None):
+	"""UE de l'année `academic_year` qui reprend l'UE `ue` (dette reportée sur la nouvelle grille), ou None.
+
+	Ordre : l'UE elle-même (même année) ; UE de remplacement déclarée (Equivalence UE, type UE), en suivant
+	les remplacements successifs d'année en année ; à défaut, UE de même code dans la filière."""
+	if not ue:
+		return None
+	if frappe.db.get_value("Teaching Unit Value", ue, "academic_year") == academic_year:
+		return ue
+	_vus = (_vus or set()) | {ue}
+	niveau_id = _niveau_id(filiere, niveau) if niveau else None
+	for remplacante in frappe.get_all("Equivalence UE", filters={"ancienne_ue": ue, "filiere": filiere},
+									  pluck="nouvelle_ue", order_by="annee_cible asc"):
+		if remplacante in _vus:
+			continue
+		trouvee = ue_equivalente(remplacante, academic_year, filiere, niveau, _vus)
+		if trouvee:
+			return trouvee
+	code = _code_ue(ue)
+	if code:
+		candidats = []
+		for autre in frappe.get_all("Teaching Unit Value", filters={"code": code, "academic_year": academic_year},
+									pluck="name"):
+			if _ue_dans_filiere(autre, filiere):
+				candidats.append((0 if niveau_id and _ue_dans_filiere(autre, filiere, niveau_id) else 1, autre))
+		if candidats:
+			return sorted(candidats)[0][1]
+	return None
+
+
+def ues_equivalentes(ue):
+	"""Toutes les UE équivalentes à `ue` (toutes années) : remplacements déclarés dans les deux sens,
+	de proche en proche, et UE de même code."""
+	if not ue:
+		return set()
+	res, a_voir = set(), [ue]
+	while a_voir:
+		u = a_voir.pop()
+		if u in res:
+			continue
+		res.add(u)
+		a_voir += frappe.get_all("Equivalence UE", filters={"ancienne_ue": u}, pluck="nouvelle_ue")
+		a_voir += frappe.get_all("Equivalence UE", filters={"nouvelle_ue": u}, pluck="ancienne_ue")
+		code = _code_ue(u)
+		if code:
+			a_voir += frappe.get_all("Teaching Unit Value", filters={"code": code}, pluck="name")
+	return {u for u in res if u}
+
+
+def ue_acquise_par_equivalence(student, ue):
+	"""Vrai si l'étudiant a validé (résultat enregistré) une UE équivalente à `ue`, quelle que soit l'année."""
+	autres = ues_equivalentes(ue) - {ue}
+	if not autres:
+		return False
+	return bool(frappe.db.exists("Resultat UE", {"student": student, "teaching_unit_value": ["in", list(autres)],
+												 "statut": "Validé"}))
 
 
 # ---------------------------------------------------------------------- #
@@ -170,6 +246,9 @@ def statut_unite(student, unite, academic_year, filiere, niveau, acquises=None):
 		acquises = matieres_acquises(student, sauf_annee=academic_year)
 	if unite["matieres"] and all(est_acquise(m["teaching_unit"], acquises) for m in unite["matieres"]):
 		return True, "acquis"
+	# UE remplacée d'une année à l'autre : valider l'UE de remplacement solde l'ancienne (et inversement).
+	if unite["unite"] and ue_acquise_par_equivalence(student, unite["unite"]):
+		return True, "equivalence"
 	return False, ""
 
 

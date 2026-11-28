@@ -510,38 +510,81 @@ def _dettes_with_credits(student, filiere, niveau_name, academic_year):
 
 
 def _dettes_reportees(student, filiere, niveau_label, niveau_name, annee_resultats, annee_cible, sans_equivalent):
-	"""Dettes d'un niveau reportées sur la grille de l'année `annee_cible`.
+	"""Dettes d'un niveau reportées sur la grille de l'année `annee_cible`, UE par UE.
 
-	Chaque matière d'une unité non validée est remplacée par son équivalent de
-	la nouvelle année (même cours, ou équivalence déclarée) : c'est sur cette
-	matière que l'étudiant est noté, dans sa classe d'origine. Une matière sans
-	équivalent (grille de la nouvelle année pas encore saisie, matière
-	supprimée) reste en dette sur la matière d'origine — une dette n'est jamais
-	perdue — et est ajoutée à `sans_equivalent` pour que la scolarité déclare
-	l'équivalence.
+	Une UE non validée se reprend entièrement, sur l'UE qui la reprend dans la nouvelle grille
+	(udshed.utils.acquis.ue_equivalente) : elle-même si l'année est la même, l'UE de remplacement
+	déclarée (Equivalence UE, type UE — en suivant les remplacements successifs), sinon l'UE de même
+	code. L'étudiant est alors inscrit à TOUTES les matières de cette UE, dans sa classe d'origine,
+	même si leur composition a changé.
+
+	Sans UE équivalente (ou pour une matière hors UE), chaque matière est reportée sur sa matière
+	équivalente (même cours, ou équivalence déclarée). Ce qui reste sans équivalent demeure en dette
+	sur l'ancienne grille — une dette n'est jamais perdue — et est ajouté à `sans_equivalent` pour que
+	la scolarité déclare la correspondance.
 	"""
-	from udshed.utils.acquis import equivalent_annee
+	from udshed.api.resultat_ue import get_matieres_ue
+	from udshed.utils.acquis import equivalent_annee, ue_equivalente
 
-	reportees = []
+	reportees, vues = [], set()
+
+	def ajouter(ligne):
+		if ligne["teaching_unit"] not in vues:
+			vues.add(ligne["teaching_unit"])
+			reportees.append(ligne)
+
+	par_unite, hors_unite = {}, []
 	for d in _dettes_with_credits(student, filiere, niveau_name, annee_resultats):
+		(par_unite.setdefault(d["unite"], []) if d.get("unite") else hors_unite).append(d)
+
+	for unite, matieres in par_unite.items():
+		nouvelle_ue = ue_equivalente(unite, annee_cible, filiere, niveau_label)
+		lignes = []
+		if nouvelle_ue:
+			lignes = (get_matieres_ue(nouvelle_ue, annee_cible, filiere, niveau_name)
+					  or get_matieres_ue(nouvelle_ue, annee_cible, filiere))
+		if not lignes:
+			hors_unite.extend(matieres)  # repli matière par matière
+			continue
+		ancienne = matieres[0].get("unite_intitule") or unite
+		if nouvelle_ue == unite:
+			origine = "unité {0} non validée".format(ancienne)
+		else:
+			nouv = frappe.db.get_value("Teaching Unit Value", nouvelle_ue, ["code", "intitule"], as_dict=True) or {}
+			origine = "unité {0} non validée, reprise par l'UE {1} {2} de la grille {3}".format(
+				ancienne, nouv.get("code") or "", nouv.get("intitule") or "", annee_cible).replace("  ", " ")
+		for m in lignes:
+			ajouter({
+				"teaching_unit": m["teaching_unit"],
+				"intitule": m["intitule"],
+				"semestre": m.get("semestre") or "",
+				"credits": _credit_from_grid(filiere, niveau_name, m["teaching_unit"]) or m.get("credits") or 0,
+				"unite": nouvelle_ue,
+				"motif": "Dette {0} ({1}){2}".format(niveau_label, origine,
+													 " — matière optionnelle" if m.get("optionnelle") else ""),
+			})
+
+	for d in hors_unite:
 		nouvelle = equivalent_annee(d["teaching_unit"], annee_cible, filiere, niveau_label)
 		if not nouvelle:
 			sans_equivalent.append(d)
-			reportees.append({
+			ajouter({
 				"teaching_unit": d["teaching_unit"],
 				"intitule": d["intitule"],
 				"semestre": d["semestre"],
 				"credits": d["credits"],
-				"motif": "Dette {0} sans matière équivalente en {1} : déclarez l'équivalence (Equivalence UE)".format(
+				"unite": d.get("unite"),
+				"motif": "Dette {0} sans équivalent en {1} : déclarez la correspondance (Equivalence UE)".format(
 					niveau_label, annee_cible),
 			})
 			continue
 		info = frappe.db.get_value("Teaching Unit", nouvelle, ["intitule_cours", "semestre"], as_dict=True) or {}
-		reportees.append({
+		ajouter({
 			"teaching_unit": nouvelle,
 			"intitule": info.get("intitule_cours") or d["intitule"],
 			"semestre": info.get("semestre") or d["semestre"],
 			"credits": _credit_from_grid(filiere, niveau_name, nouvelle) or d["credits"],
+			"unite": d.get("unite"),
 			"motif": "Dette {0} (unité {1} non validée, note {2}/20)".format(
 				niveau_label, d.get("unite_intitule") or d["intitule"], d["note"]
 			),

@@ -6,13 +6,16 @@
  "module": "Udshed",
  "name": "Equivalence UE",
  "owner": "Administrator",
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-29 16:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "filiere",
+  "type_equivalence",
+  "ancienne_ue",
   "ancienne_matiere",
   "annee_source",
   "column_break_eq",
+  "nouvelle_ue",
   "nouvelle_matiere",
   "annee_cible",
   "section_motif",
@@ -29,19 +32,39 @@
    "in_standard_filter": 1
   },
   {
+   "fieldname": "type_equivalence",
+   "fieldtype": "Select",
+   "label": "Correspondance",
+   "options": "UE\nMatière",
+   "default": "UE",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "UE : l'UE de l'ancienne grille est remplacée par une UE de la nouvelle ; l'étudiant en dette refait toutes les matières de la nouvelle UE (dans sa classe d'origine), et la valider solde l'ancienne. Matière : correspondance d'une seule matière."
+  },
+  {
+   "fieldname": "ancienne_ue",
+   "fieldtype": "Link",
+   "label": "UE de l'ancienne grille",
+   "options": "Teaching Unit Value",
+   "depends_on": "eval:doc.type_equivalence != 'Matière'",
+   "mandatory_depends_on": "eval:doc.type_equivalence != 'Matière'",
+   "in_list_view": 1
+  },
+  {
    "fieldname": "ancienne_matiere",
    "fieldtype": "Link",
    "label": "Matière de l'ancienne grille",
    "options": "Teaching Unit",
-   "reqd": 1,
-   "in_list_view": 1
+   "reqd": 0,
+   "in_list_view": 1,
+   "depends_on": "eval:doc.type_equivalence == 'Matière'",
+   "mandatory_depends_on": "eval:doc.type_equivalence == 'Matière'"
   },
   {
    "fieldname": "annee_source",
    "fieldtype": "Link",
-   "label": "Année de l'ancienne matière",
+   "label": "Année de l'ancienne grille",
    "options": "Academic Year",
-   "fetch_from": "ancienne_matiere.academic_year",
    "read_only": 1
   },
   {
@@ -49,19 +72,29 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "nouvelle_ue",
+   "fieldtype": "Link",
+   "label": "UE qui la remplace (nouvelle grille)",
+   "options": "Teaching Unit Value",
+   "depends_on": "eval:doc.type_equivalence != 'Matière'",
+   "mandatory_depends_on": "eval:doc.type_equivalence != 'Matière'",
+   "in_list_view": 1
+  },
+  {
    "fieldname": "nouvelle_matiere",
    "fieldtype": "Link",
    "label": "Matière équivalente (nouvelle grille)",
    "options": "Teaching Unit",
-   "reqd": 1,
-   "in_list_view": 1
+   "reqd": 0,
+   "in_list_view": 1,
+   "depends_on": "eval:doc.type_equivalence == 'Matière'",
+   "mandatory_depends_on": "eval:doc.type_equivalence == 'Matière'"
   },
   {
    "fieldname": "annee_cible",
    "fieldtype": "Link",
-   "label": "Année de la nouvelle matière",
+   "label": "Année de la nouvelle grille",
    "options": "Academic Year",
-   "fetch_from": "nouvelle_matiere.academic_year",
    "read_only": 1,
    "in_standard_filter": 1
   },
@@ -153,5 +186,5 @@
  "row_format": "Dynamic",
  "autoname": "format:EQV-{#####}",
  "naming_rule": "Expression",
- "description": "Quand la grille change d'une année à l'autre : la matière de l'ancienne grille correspond à cette matière de la nouvelle. Sans déclaration, une matière est équivalente à celle de même cours (Course) dans la même filière."
+ "description": "Quand la grille change d'une année à l'autre. UE : une UE de l'année précédente est remplacée par une UE de la nouvelle grille — l'étudiant en dette sur l'ancienne refait la nouvelle. Matière : correspondance matière à matière. Sans déclaration : même code d'UE, ou même cours (Course), dans la même filière."
 }

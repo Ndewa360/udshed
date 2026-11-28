@@ -24,3 +24,4 @@ udshed.patches.actes_academiques
 udshed.patches.documents_enseignants
 udshed.patches.automatisations
 udshed.patches.annee_et_stages
+udshed.patches.equivalences_types
