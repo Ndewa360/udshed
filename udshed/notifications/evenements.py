@@ -167,6 +167,9 @@ def apres_publication(session):
 		existante = frappe.db.get_value("Deliberation Jury", {"academic_year": doc.academic_year, "filiere": c.filiere,
 															  "niveau": c.niveau}, "name")
 		if not existante:
+			# Une délibération de groupe (ex. toutes les L1) couvre déjà la classe : pas de brouillon en double.
+			existante = _delib_groupe_couvrant(doc.academic_year, c.filiere, c.niveau)
+		if not existante:
 			delib = frappe.get_doc({"doctype": "Deliberation Jury", "academic_year": doc.academic_year,
 									"filiere": c.filiere, "niveau": c.niveau, "statut": "Brouillon"})
 			delib.flags.ignore_mandatory = True
@@ -182,14 +185,28 @@ def apres_publication(session):
 	return creees
 
 
+def _delib_groupe_couvrant(academic_year, filiere, niveau):
+	from udshed.utils import deliberation
+
+	label = frappe.db.get_value("Field of study Level", niveau, "level")
+	for nom in frappe.get_all("Deliberation Jury", filters={"academic_year": academic_year, "portee": "Groupe de classes",
+															 "niveau_libelle": label}, pluck="name"):
+		if deliberation.couvre(frappe.get_doc("Deliberation Jury", nom), filiere, niveau):
+			return nom
+	return None
+
+
 @protege
 def deliberation_modifiee(doc, method=None):
 	"""Délibération appliquée : chaque étudiant reçoit sa décision de fin d'année."""
+	from udshed.utils import deliberation
+
 	avant = doc.get_doc_before_save()
 	if doc.statut != "Appliquée" or (avant and avant.statut == "Appliquée"):
 		return
+	filieres = sorted({f for f, _n in deliberation.classes_de(doc)}) or [doc.filiere]
 	for p in frappe.get_all("Progression Academique", filters={"annee_source": doc.academic_year,
-															   "filiere_source": doc.filiere},
+															   "filiere_source": ["in", filieres]},
 							fields=["name", "student", "statut", "niveau_cible", "credits_valides", "credits_dette"]):
 		if p.statut not in ("Admis au niveau supérieur", "Redouble"):
 			continue
@@ -281,6 +298,8 @@ def _libelle_jalon(doc, type_jalon):
 		return _("Saisie : {0}, {1}").format(doc.type_evaluation.lower(), doc.semestre)
 	if doc.doctype == "Session Examen":
 		return _("{0} — {1}").format(doc.type_dexamen, doc.semestre)
+	if doc.doctype == "Deliberation Jury" and doc.get("portee") == "Groupe de classes":
+		return _("Délibération {0}").format(doc.niveau_libelle)
 	if doc.doctype == "Deliberation Jury":
 		nom = frappe.db.get_value("Field of study", doc.filiere, "name_of_field") or doc.filiere
 		niveau = frappe.db.get_value("Field of study Level", doc.niveau, "level") or doc.niveau

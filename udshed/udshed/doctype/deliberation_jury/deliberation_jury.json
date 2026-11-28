@@ -6,11 +6,15 @@
  "module": "Udshed",
  "name": "Deliberation Jury",
  "owner": "Administrator",
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-29 12:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "section_classe",
   "academic_year",
+  "portee",
+  "niveau_libelle",
+  "faculte",
+  "filieres_groupe",
   "filiere",
   "niveau",
   "column_break_classe",
@@ -27,6 +31,9 @@
   "column_break_regles",
   "pourcentage_credits_min",
   "dette_max_credits",
+  "section_bareme",
+  "regles",
+  "ue_non_bloquantes",
   "section_decisions",
   "decisions",
   "section_pv",
@@ -49,21 +56,58 @@
    "in_standard_filter": 1
   },
   {
+   "fieldname": "portee",
+   "fieldtype": "Select",
+   "label": "Portée",
+   "options": "Une classe\nGroupe de classes",
+   "default": "Une classe",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Groupe de classes : par exemple tous les étudiants de Licence 1, de toutes les filières ou d'une faculté. Une délibération propre à une classe reste prioritaire sur celle du groupe."
+  },
+  {
+   "fieldname": "niveau_libelle",
+   "fieldtype": "Select",
+   "label": "Niveau du groupe",
+   "options": "\nLicence 1\nLicence 2\nLicence 3\nBTS 1\nBTS 2\nMaster 1\nMaster 2\nDoctorat 1\nDoctorat 2\nDoctorat 3\nDoctorat 4\nDoctorat 5\nDoctorat 6\nDoctorat 7",
+   "depends_on": "eval:doc.portee == 'Groupe de classes'",
+   "mandatory_depends_on": "eval:doc.portee == 'Groupe de classes'",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "faculte",
+   "fieldtype": "Link",
+   "label": "Faculté (facultatif)",
+   "options": "Faculty",
+   "depends_on": "eval:doc.portee == 'Groupe de classes'",
+   "description": "Vide : toutes les facultés."
+  },
+  {
+   "fieldname": "filieres_groupe",
+   "fieldtype": "Table MultiSelect",
+   "label": "Filières (facultatif)",
+   "options": "Deliberation Jury Filiere",
+   "depends_on": "eval:doc.portee == 'Groupe de classes'",
+   "description": "Vide : toutes les filières (de la faculté choisie) qui ont ce niveau."
+  },
+  {
    "fieldname": "filiere",
    "fieldtype": "Link",
    "label": "Filière",
    "options": "Field of study",
-   "reqd": 1,
    "in_list_view": 1,
-   "in_standard_filter": 1
+   "in_standard_filter": 1,
+   "depends_on": "eval:(doc.portee || 'Une classe') == 'Une classe'",
+   "mandatory_depends_on": "eval:(doc.portee || 'Une classe') == 'Une classe'"
   },
   {
    "fieldname": "niveau",
    "fieldtype": "Link",
    "label": "Niveau",
    "options": "Field of study Level",
-   "reqd": 1,
-   "in_list_view": 1
+   "in_list_view": 1,
+   "depends_on": "eval:(doc.portee || 'Une classe') == 'Une classe'",
+   "mandatory_depends_on": "eval:(doc.portee || 'Une classe') == 'Une classe'"
   },
   {
    "fieldname": "column_break_classe",
@@ -145,6 +189,25 @@
    "fieldtype": "Int",
    "label": "Passage : dette maximale (crédits)",
    "description": "Remplace 30 crédits pour le passage au niveau supérieur (règle standard)."
+  },
+  {
+   "fieldname": "section_bareme",
+   "fieldtype": "Section Break",
+   "label": "Barème de délibération",
+   "description": "Chaque étudiant est rattaché au PREMIER cas qui lui correspond (ordre du tableau), selon le nombre de ses UE non validées avant délibération, dans la classe et au niveau précédent. Les UE délibérées dont la moyenne atteint le seuil du cas sont validées par le jury (la note ne change pas). Utilisez « Simuler » pour voir l'effet sur la classe avant d'appliquer."
+  },
+  {
+   "fieldname": "regles",
+   "fieldtype": "Table",
+   "label": "Cas de délibération",
+   "options": "Deliberation Jury Regle"
+  },
+  {
+   "fieldname": "ue_non_bloquantes",
+   "fieldtype": "Table MultiSelect",
+   "label": "UE non bloquantes pour la progression",
+   "options": "Deliberation Jury UE",
+   "description": "Ces UE restent à reprendre si elles ne sont pas validées, mais ne comptent ni dans les cas du barème ni dans la décision de passage. Reconnues par leur code, d'une année à l'autre."
   },
   {
    "fieldname": "section_decisions",

@@ -125,6 +125,39 @@ for _dt in REGLES:
 	globals()[f"query_{_slug(_dt)}"], globals()[f"has_{_slug(_dt)}"] = _fabriquer(_dt)
 
 
+_query_delib_classe, _has_delib_classe = query_deliberation_jury, has_deliberation_jury  # noqa: F821
+
+
+def _facultes_autorisees(user):
+	liste = perimetre.filieres(user)
+	if liste is None:
+		return None
+	return sorted(set(frappe.get_all("Field of study", filters={"name": ["in", liste or ["∅"]]}, pluck="faculte")) - {None, ""})
+
+
+def query_deliberation_jury(user=None):
+	"""Classe : périmètre par filière. Groupe de classes : visible si sa faculté est dans le périmètre."""
+	user = user or frappe.session.user
+	base = _query_delib_classe(user)
+	facs = _facultes_autorisees(user)
+	if not base or facs is None:
+		return base
+	groupe = "`tabDeliberation Jury`.`portee` = 'Groupe de classes'"
+	if facs:
+		groupe += f" and `tabDeliberation Jury`.`faculte` in ({', '.join(frappe.db.escape(f) for f in facs)})"
+	else:
+		groupe += " and 1=0"
+	return f"({base}) or ({groupe})"
+
+
+def has_deliberation_jury(doc, ptype=None, user=None, debug=False):
+	user = user or frappe.session.user
+	if (doc.get("portee") or "") == "Groupe de classes":
+		facs = _facultes_autorisees(user)
+		return facs is None or (bool(doc.get("faculte")) and doc.get("faculte") in facs) or ptype == "create"
+	return _has_delib_classe(doc, ptype, user)
+
+
 def planning_gere_stages():
 	return bool(frappe.db.get_single_value("Udshed Setting", "planning_gere_stages"))
 

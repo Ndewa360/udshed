@@ -579,7 +579,7 @@ def _admission_decision(student, filiere, niveau_precedent_label, niveau_cible_l
 	"""
 	from udshed.utils.niveaux import cycle_niveau
 
-	from udshed.utils.deliberation import regle_de_passage
+	from udshed.utils.deliberation import _sans_jury, credits_non_bloquants, deliberation_appliquee, regle_de_passage
 
 	niveau_precedent_name = _resolve_level_name(filiere, niveau_precedent_label)
 	if not niveau_precedent_name:
@@ -594,6 +594,14 @@ def _admission_decision(student, filiere, niveau_precedent_label, niveau_cible_l
 	annee_precedent = _annee_resultats_etudiant(student, niveau_precedent_label) or academic_year
 	total_credits = _credits_total_niveau(filiere, niveau_precedent_name, annee_precedent)
 	credits_validated, _ = _credits_validated(student, filiere, niveau_precedent_name, annee_precedent)
+	# UE déclarées non bloquantes par le jury de la classe : elles restent à reprendre, mais ne
+	# comptent pas comme dette pour le passage (comptées comme acquises pour la décision).
+	delib_passage = None if _sans_jury() else deliberation_appliquee(annee_precedent, filiere, niveau_precedent_name)
+
+	def neutres(niveau_name, annee):
+		return credits_non_bloquants(student, filiere, niveau_name, annee, delib_passage) if delib_passage else 0
+
+	credits_validated += neutres(niveau_precedent_name, annee_precedent)
 	debt_credits = total_credits - credits_validated
 
 	# Délibération du jury de la classe : admission individuelle motivée, ou
@@ -623,6 +631,7 @@ def _admission_decision(student, filiere, niveau_precedent_label, niveau_cible_l
 			annee_prev = _annee_resultats_etudiant(student, prev_label) or academic_year
 			tot = _credits_total_niveau(filiere, prev_name, annee_prev)
 			val, _ = _credits_validated(student, filiere, prev_name, annee_prev)
+			val += neutres(prev_name, annee_prev)
 			details.append({"niveau": prev_label, "total": tot, "valides": val, "ok": val >= tot})
 			if val < tot:
 				return {
@@ -645,6 +654,7 @@ def _admission_decision(student, filiere, niveau_precedent_label, niveau_cible_l
 			annee_prev = _annee_resultats_etudiant(student, prev_label) or academic_year
 			tot = _credits_total_niveau(filiere, prev_name, annee_prev)
 			val, _ = _credits_validated(student, filiere, prev_name, annee_prev)
+			val += neutres(prev_name, annee_prev)
 			details.append({"niveau": prev_label, "total": tot, "valides": val, "ok": val >= tot})
 			if val < tot:
 				return {

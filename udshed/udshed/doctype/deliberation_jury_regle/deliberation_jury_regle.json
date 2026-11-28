@@ -1,0 +1,101 @@
+{
+ "actions": [],
+ "creation": "2026-11-29 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Deliberation Jury Regle",
+ "owner": "Administrator",
+ "modified": "2026-11-29 10:00:00.000000",
+ "modified_by": "Administrator",
+ "istable": 1,
+ "editable_grid": 1,
+ "field_order": [
+  "libelle",
+  "ue_classe",
+  "ue_precedent",
+  "ue_total_max",
+  "ue_concernees",
+  "seuil_pct",
+  "toutes_requises",
+  "actif"
+ ],
+ "fields": [
+  {
+   "fieldname": "libelle",
+   "fieldtype": "Data",
+   "label": "Cas",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Ex. : « 1 UE en L1 et tout validé en L2 »."
+  },
+  {
+   "fieldname": "ue_classe",
+   "fieldtype": "Data",
+   "label": "UE non validées de la classe",
+   "default": "*",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Nombre d'UE non validées : « 0 », « 1 », « 1-2 » (de 1 à 2), « 2+ » (2 ou plus) ou « * » (sans condition)."
+  },
+  {
+   "fieldname": "ue_precedent",
+   "fieldtype": "Data",
+   "label": "UE non validées du niveau précédent",
+   "default": "*",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Nombre d'UE non validées : « 0 », « 1 », « 1-2 » (de 1 à 2), « 2+ » (2 ou plus) ou « * » (sans condition). Niveau précédent : L1 pour une L2, L3 pour un M1…"
+  },
+  {
+   "fieldname": "ue_total_max",
+   "fieldtype": "Int",
+   "label": "Au plus (total)",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Nombre maximal d'UE non validées, tous niveaux confondus (0 = sans limite)."
+  },
+  {
+   "fieldname": "ue_concernees",
+   "fieldtype": "Select",
+   "label": "UE délibérées",
+   "options": "UE de la classe\nUE du niveau précédent\nToutes les UE non validées",
+   "default": "UE de la classe",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "seuil_pct",
+   "fieldtype": "Percent",
+   "label": "Validées à partir de (%)",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Moyenne de l'UE à atteindre (ex. 35 % = 7/20)."
+  },
+  {
+   "fieldname": "toutes_requises",
+   "fieldtype": "Check",
+   "label": "Toutes les UE délibérées doivent atteindre le seuil",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Coché : si une seule UE n'atteint pas le seuil, aucune n'est validée par ce cas."
+  },
+  {
+   "fieldname": "actif",
+   "fieldtype": "Check",
+   "label": "Actif",
+   "default": "1"
+  }
+ ],
+ "permissions": [],
+ "links": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

@@ -205,7 +205,15 @@ def _sessions_a_publier():
 
 def _deliberations():
 	for d in frappe.get_all("Deliberation Jury", filters={"statut": "Brouillon"},
-							fields=["name", "filiere", "niveau", "creation", "date_deliberation"]):
+							fields=["name", "filiere", "niveau", "creation", "date_deliberation", "portee",
+									"niveau_libelle", "faculte"]):
+		if d.portee == "Groupe de classes":
+			portee = (frappe.db.get_value("Faculty", d.faculte, "faculty_name") or d.faculte) if d.faculte else _("établissement")
+			yield _attente("deliberation_a_tenir", _("Délibérations à tenir"),
+						   _("Jury : {0} ({1})").format(d.niveau_libelle, portee), ("Deliberation Jury", d.name),
+						   doyens(faculte=d.faculte) if d.faculte else daa(), d.creation,
+						   f"/app/deliberation-jury/{d.name}", escalade=daa(), critique=True)
+			continue
 		niveau = frappe.db.get_value("Field of study Level", d.niveau, "level") or d.niveau
 		nom = frappe.db.get_value("Field of study", d.filiere, "name_of_field") or d.filiere
 		yield _attente("deliberation_a_tenir", _("Délibérations à tenir"), _("Jury : {0} — {1}").format(nom, niveau),
