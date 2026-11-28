@@ -239,7 +239,7 @@ def situation_bareme(delib, student, filiere=None, niveau=None):
 					return []
 				b = bilan_niveau(student, filiere, niveau_id, delib.academic_year)
 				return [{**u, "niveau": niveau_id} for u in b["unites"]
-						if not u["valide"] and _code_unite(u) not in non_bloq]
+						if not u["valide"] and not u.get("optionnelle") and _code_unite(u) not in non_bloq]
 
 			res["ue_classe"] = manquantes(niveau)
 			res["ue_precedent"] = manquantes(prec)
@@ -330,7 +330,8 @@ def credits_non_bloquants(student, filiere, niveau, academic_year, delib):
 	if not codes or _sans_jury():
 		return 0
 	b = bilan_niveau(student, filiere, niveau, academic_year)
-	return sum(flt(u["credits"]) for u in b["unites"] if not u["valide"] and _code_unite(u) in codes)
+	return sum(flt(u["credits"]) for u in b["unites"]
+			   if not u["valide"] and not u.get("optionnelle") and _code_unite(u) in codes)
 
 
 def regle_de_passage(student, filiere, niveau_precedent, academic_year):

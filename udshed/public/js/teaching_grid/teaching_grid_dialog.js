@@ -164,6 +164,8 @@ open_course_editor(filters, cours, onDone = () => {}) {
                 { fieldtype: "Data", fieldname: "code", label: __("Code du cours"), reqd: 1, default: info.code },
                 { fieldtype: "Data", fieldname: "intitule_cours", label: __("Intitulé"), reqd: 1, default: info.intitule_cours },
                 { fieldtype: "Float", fieldname: "credits", label: __("Crédits (pour cette classe)"), default: info.credits },
+                { fieldtype: "Check", fieldname: "optionnelle", label: __("Matière optionnelle"), default: info.optionnelle,
+                  description: __("Pas obligatoire : sans note elle ne bloque pas l'UE, avec une note elle ne compte que si elle améliore la moyenne.") },
                 { fieldtype: "Column Break" },
                 { fieldtype: "Select", fieldname: "ue_code", label: __("UE"), options: ues, default: info.ue_code, hidden: !info.avec_ue },
                 { fieldtype: "Data", fieldname: "ue_nouveau_code", label: __("Code de la nouvelle UE"), depends_on: "eval:doc.ue_code==='__nouvelle__'" },
@@ -195,6 +197,7 @@ open_course_editor(filters, cours, onDone = () => {}) {
                     code: (v.code || "").trim(),
                     intitule_cours: (v.intitule_cours || "").trim(),
                     credits: v.credits,
+                    optionnelle: v.optionnelle ? 1 : 0,
                     nombre_dheure_cm: v.nombre_dheure_cm, nombre_dheure_td: v.nombre_dheure_td,
                     nombre_dheure_tp: v.nombre_dheure_tp, nombre_dheure_tpe: v.nombre_dheure_tpe,
                     enseignants: (v.enseignants || []).filter((e) => e.enseignant)
@@ -208,6 +211,7 @@ open_course_editor(filters, cours, onDone = () => {}) {
                 const communModifie = valeurs.code !== info.code || valeurs.intitule_cours !== info.intitule_cours
                     || ["nombre_dheure_cm", "nombre_dheure_td", "nombre_dheure_tp", "nombre_dheure_tpe"].some((k) => (valeurs[k] || 0) !== (info[k] || 0))
                     || (info.avec_ue && valeurs.ue_code !== info.ue_code)
+                    || valeurs.optionnelle !== (info.optionnelle || 0)
                     || cle(valeurs.enseignants) !== cle(info.enseignants || []);
                 const envoyer = (confirme) => frappe.call({
                     method: "udshed.api.grille_edition.enregistrer_cours",
@@ -256,18 +260,21 @@ open_ue_editor(filters, ueCode, onDone = () => {}) {
                     { fieldtype: "HTML", options: alertes },
                     { fieldtype: "Data", fieldname: "code", label: __("Code de l'UE"), reqd: 1, default: info.code },
                     { fieldtype: "Data", fieldname: "intitule", label: __("Intitulé"), reqd: 1, default: info.intitule },
+                    { fieldtype: "Check", fieldname: "optionnelle", label: __("UE optionnelle"), default: info.optionnelle,
+                      description: __("Pas obligatoire pour valider le niveau : non validée, elle n'est ni exigée ni une dette ; validée, ses crédits sont acquis.") },
                 ],
                 primary_action_label: __("Enregistrer"),
                 primary_action(v) {
                     const envoyer = () => frappe.call({
                         method: "udshed.api.grille_edition.enregistrer_ue",
                         args: { ...filters, ue_code: info.code, code: (v.code || "").trim(), intitule: (v.intitule || "").trim(),
-                                appliquer_aux_autres_classes: autres.length ? 1 : 0 },
+                                optionnelle: v.optionnelle ? 1 : 0, appliquer_aux_autres_classes: autres.length ? 1 : 0 },
                         freeze: true,
                         callback: () => { d.hide(); Udshed.Messages.success(__("UE enregistrée.")); onDone(); },
                         error: (err) => Udshed.Messages.error(err, __("Modification refusée")),
                     });
-                    const change = (v.code || "").trim() !== info.code || (v.intitule || "").trim() !== info.intitule;
+                    const change = (v.code || "").trim() !== info.code || (v.intitule || "").trim() !== info.intitule
+                        || (v.optionnelle ? 1 : 0) !== (info.optionnelle || 0);
                     if (autres.length && change) {
                         frappe.confirm(__("Cette UE est partagée avec {0}. Continuer ?", [esc(autres.join(", "))]), envoyer);
                     } else {

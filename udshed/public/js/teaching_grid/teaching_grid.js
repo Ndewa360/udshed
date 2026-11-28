@@ -159,7 +159,7 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
                     '',
                     ue.ue_title,
                     {content:ue.ue_credits,editable:false},
-                    'UE',
+                    ue.ue_optionnelle ? 'UE OPT' : 'UE',
                     '',
                     '',
                     '',

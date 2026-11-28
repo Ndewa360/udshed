@@ -199,12 +199,13 @@ def renommer_code_ue(ue_name, nouveau_code):
 def infos_ue(ue_code, academic_year, faculty, filiere, niveau, semestre):
 	planning_permission.assert_can_manage_grid(academic_year, faculty, filiere, niveau, semestre)
 	nom = _ue_de_la_classe(ue_code, academic_year, filiere, niveau)
-	ue = frappe.db.get_value("Teaching Unit Value", nom, ["code", "intitule", "semestre"], as_dict=True)
+	ue = frappe.db.get_value("Teaching Unit Value", nom, ["code", "intitule", "semestre", "optionnelle"], as_dict=True)
 	autres = sorted(c for c in _classes_ue(nom) if c != (filiere, str(niveau)))
 	return {
 		"ue": nom,
 		"code": ue.code,
 		"intitule": ue.intitule,
+		"optionnelle": frappe.utils.cint(ue.optionnelle),
 		"autres_classes": [_libelle_classe(f, n) for f, n in autres],
 		"resultats": frappe.db.count("Resultat UE", {"teaching_unit_value": nom}),
 	}
@@ -212,8 +213,8 @@ def infos_ue(ue_code, academic_year, faculty, filiere, niveau, semestre):
 
 @frappe.whitelist()
 def enregistrer_ue(ue_code, academic_year, faculty, filiere, niveau, semestre, code=None, intitule=None,
-				   appliquer_aux_autres_classes=0):
-	"""Code et intitulé d'une UE. L'UE est commune à toutes les classes qui y ont des cours."""
+				   appliquer_aux_autres_classes=0, optionnelle=None):
+	"""Code, intitulé et caractère optionnel d'une UE. L'UE est commune à toutes les classes qui y ont des cours."""
 	planning_permission.assert_can_manage_grid(academic_year, faculty, filiere, niveau, semestre)
 	nom = _ue_de_la_classe(ue_code, academic_year, filiere, niveau)
 	ue = frappe.get_doc("Teaching Unit Value", nom)
@@ -221,7 +222,9 @@ def enregistrer_ue(ue_code, academic_year, faculty, filiere, niveau, semestre, c
 	if not intitule:
 		frappe.throw(_("L'intitulé de l'UE ne peut pas être vide."))
 	code = " ".join(str(code or "").split()) or ue.code
-	if code == ue.code and intitule == ue.intitule:
+	optionnelle = frappe.utils.cint(ue.optionnelle) if optionnelle is None else frappe.utils.cint(optionnelle)
+	change_option = optionnelle != frappe.utils.cint(ue.optionnelle)
+	if code == ue.code and intitule == ue.intitule and not change_option:
 		return {"ue": nom, "code": code}
 	autres = sorted(c for c in _classes_ue(nom) if c != (filiere, str(niveau)))
 	if autres and not frappe.utils.cint(appliquer_aux_autres_classes):
@@ -232,6 +235,8 @@ def enregistrer_ue(ue_code, academic_year, faculty, filiere, niveau, semestre, c
 			title=_("UE partagée"),
 			exc=frappe.ValidationError,
 		)
+	if change_option:
+		frappe.db.set_value("Teaching Unit Value", nom, "optionnelle", optionnelle)
 	if intitule != ue.intitule:
 		frappe.db.set_value("Teaching Unit Value", nom, "intitule", intitule)
 		frappe.db.sql("UPDATE `tabResultat UE` SET ue_intitule = %s WHERE teaching_unit_value = %s", (intitule, nom))
@@ -297,6 +302,7 @@ def infos_cours(teaching_unit, academic_year, faculty, filiere, niveau, semestre
 		"code": tu.course,
 		"intitule_cours": tu.intitule_cours,
 		"credits": ligne.course_poid,
+		"optionnelle": frappe.utils.cint(tu.get("optionnelle")),
 		**{champ: tu.get(champ) or 0 for champ in tg._CHAMPS_HEURES},
 		"ue_code": frappe.db.get_value("Teaching Unit Value", tu.unite_de_valeur, "code") if tu.unite_de_valeur else None,
 		"avec_ue": bool(frappe.db.get_value("Field of study", filiere, "has_uv_in_grid")),
@@ -330,7 +336,9 @@ def enregistrer_cours(teaching_unit, academic_year, faculty, filiere, niveau, se
 	for champ in tg._CHAMPS_HEURES:
 		if champ in valeurs:
 			communs[champ] = tg._nombre_positif(valeurs[champ], _("Heures"), entier=True)
-	modifies = {k: v for k, v in communs.items() if tu.get(k) != v}
+	if "optionnelle" in valeurs:
+		communs["optionnelle"] = frappe.utils.cint(valeurs.get("optionnelle"))
+	modifies = {k: v for k, v in communs.items() if (tu.get(k) or 0 if k == "optionnelle" else tu.get(k)) != v}
 
 	nouvelle_ue = None
 	if valeurs.get("ue_code"):

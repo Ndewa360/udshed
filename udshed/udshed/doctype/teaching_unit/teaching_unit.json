@@ -18,6 +18,7 @@
   "semestre",
   "credits",
   "type_ue",
+  "optionnelle",
   "section_break_mvno",
   "nombre_dheure_cm",
   "nombre_dheure_td",
@@ -26,7 +27,7 @@
   "nombre_dheure_tpe",
   "enseignant_section",
   "table_enseignant",
-  "classes_concern\u00e9es_section",
+  "classes_concernées_section",
   "course_levels"
  ],
  "fields": [
@@ -50,9 +51,9 @@
    "options": "Course Teacher Item"
   },
   {
-   "fieldname": "classes_concern\u00e9es_section",
+   "fieldname": "classes_concernées_section",
    "fieldtype": "Section Break",
-   "label": "Classes concern\u00e9es"
+   "label": "Classes concernées"
   },
   {
    "fieldname": "course_levels",
@@ -71,7 +72,7 @@
    "fieldname": "academic_year",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Ann\u00e9e acad\u00e9mique",
+   "label": "Année académique",
    "options": "Academic Year",
    "reqd": 1
   },
@@ -82,21 +83,21 @@
    "label": "cours intutile"
   },
   {
-   "default": "En pr\u00e9sentiel",
+   "default": "En présentiel",
    "fieldname": "mode",
    "fieldtype": "Select",
    "label": "Mode",
-   "options": "En pr\u00e9sentiel\nEn ligne\nHybride",
+   "options": "En présentiel\nEn ligne\nHybride",
    "reqd": 1
   },
   {
    "fieldname": "unite_de_valeur",
    "fieldtype": "Link",
-   "label": "Unit\u00e9 de valeur",
+   "label": "Unité de valeur",
    "options": "Teaching Unit Value"
   },
   {
-   "description": "Cours identiques portant des intitul\u00e9s diff\u00e9rents selon les grilles : un m\u00eame groupe est planifi\u00e9 comme un cours commun (toutes les classes du groupe sont occup\u00e9es).",
+   "description": "Cours identiques portant des intitulés différents selon les grilles : un même groupe est planifié comme un cours commun (toutes les classes du groupe sont occupées).",
    "fieldname": "groupe_cours_commun",
    "fieldtype": "Data",
    "in_standard_filter": 1,
@@ -117,7 +118,7 @@
    "fieldname": "credits",
    "fieldtype": "Int",
    "in_list_view": 1,
-   "label": "Cr\u00e9dits",
+   "label": "Crédits",
    "non_negative": 1,
    "reqd": 1
   },
@@ -129,6 +130,13 @@
    "label": "Type UE",
    "options": "Sans TP\nAvec TP\nStage SMSB",
    "reqd": 1
+  },
+  {
+   "fieldname": "optionnelle",
+   "fieldtype": "Check",
+   "label": "Matière optionnelle",
+   "default": "0",
+   "description": "Dans une UE : sans note, elle ne bloque pas le calcul ; avec une note, elle n'entre dans la moyenne de l'UE que si elle l'améliore. Hors UE : traitée comme une UE optionnelle."
   },
   {
    "fieldname": "section_break_mvno",
@@ -162,7 +170,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-29 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Teaching Unit",
@@ -224,7 +232,7 @@
   },
   {
    "permlevel": 0,
-   "role": "Agent de scolarit\u00e9",
+   "role": "Agent de scolarité",
    "select": 1
   },
   {
@@ -259,7 +267,7 @@
   },
   {
    "permlevel": 0,
-   "role": "Directeur des Affaires Acad\u00e9miques",
+   "role": "Directeur des Affaires Académiques",
    "select": 1
   }
  ],

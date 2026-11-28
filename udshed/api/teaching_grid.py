@@ -130,6 +130,7 @@ def _get_academic_teaching_unit_impl(academic_year,faculty,filiere,niveau,semest
             TeachingUnit.nombre_dheure_td,
             TeachingUnit.nombre_dheure_tpe,
             TeachingUnit.intitule_cours,
+            TeachingUnit.optionnelle,
             TeachingUnit.course.as_("course_name"),
             TeachingUnit.semestre,
             CourseTeacherItem.enseignant,
@@ -139,7 +140,8 @@ def _get_academic_teaching_unit_impl(academic_year,faculty,filiere,niveau,semest
             CourseFieldOfStudyLevelItem.course_poid,
             CourseFieldOfStudy.faculte,
             TeachingUnitValue.code.as_("ue_code"),
-            TeachingUnitValue.intitule.as_("ue_intitule")
+            TeachingUnitValue.intitule.as_("ue_intitule"),
+            TeachingUnitValue.optionnelle.as_("ue_optionnelle")
         )
         .where(
             (TeachingUnit.academic_year == academic_year) &
@@ -177,7 +179,7 @@ def _get_academic_teaching_unit_impl(academic_year,faculty,filiere,niveau,semest
                     "code":doc.course_name,
                     "title": doc.intitule_cours,
                     "credits": doc.course_poid,
-                    "type":"ENS",
+                    "type": "OPT" if doc.optionnelle else "ENS",
                     "nombre_dheure_cm": doc.nombre_dheure_cm,
                     "nombre_dheure_td": doc.nombre_dheure_td,
                     "nombre_dheure_tp": doc.nombre_dheure_tp,
@@ -203,13 +205,14 @@ def _get_academic_teaching_unit_impl(academic_year,faculty,filiere,niveau,semest
             result[doc.ue_code] = {
                 "ue_code":doc.ue_code,
                 "ue_title":doc.ue_intitule,
+                "ue_optionnelle": int(doc.ue_optionnelle or 0),
                 "ue_credits":float(doc.course_poid),
                 "courses":[
                     {
                         "code":doc.course_name,
                         "title": doc.intitule_cours,
                         "credits": doc.course_poid,
-                        "type":"ENS",
+                        "type": "OPT" if doc.optionnelle else "ENS",
                         "nombre_dheure_cm": doc.nombre_dheure_cm,
                         "nombre_dheure_td": doc.nombre_dheure_td,
                         "nombre_dheure_tp": doc.nombre_dheure_tp,

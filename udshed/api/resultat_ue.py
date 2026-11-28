@@ -115,7 +115,7 @@ def get_matieres_ue(teaching_unit_value, academic_year=None, filiere=None, nivea
     teaching_units = frappe.get_all(
         "Teaching Unit",
         filters=filtres,
-        fields=["name", "course", "intitule_cours", "semestre"],
+        fields=["name", "course", "intitule_cours", "semestre", "optionnelle"],
         order_by="name asc",
     )
 
@@ -148,6 +148,7 @@ def get_matieres_ue(teaching_unit_value, academic_year=None, filiere=None, nivea
                 "intitule": tu.intitule_cours or tu.name,
                 "semestre": tu.semestre,
                 "credits": _credits_matiere(tu.name, filiere, niveau),
+                "optionnelle": bool(tu.optionnelle),
             }
         )
     return matieres
@@ -282,6 +283,10 @@ def calculer_ue_etudiant(student, teaching_unit_value, academic_year, semestre, 
     credits_obtenus = 0.0
     manquantes = []
     sans_poids = []
+    # Matières optionnelles notées : (crédits, note %) ; elles n'entrent dans la moyenne
+    # que si elles l'améliorent (voir plus bas).
+    optionnelles = []
+    retenues_opt = []
 
     for matiere in matieres:
         note = _meilleure_note(
@@ -306,8 +311,15 @@ def calculer_ue_etudiant(student, teaching_unit_value, academic_year, semestre, 
                 "note_finale": note["note_finale"] if note else None,
                 "est_rattrapage": bool(note["est_rattrapage"]) if note else False,
                 "valide": bool(note and note_pct >= seuil),
+                "optionnelle": bool(matiere.get("optionnelle")),
             }
         )
+
+        if matiere.get("optionnelle"):
+            # Optionnelle : sans note, elle ne bloque pas le calcul de l'UE.
+            if note is not None and credits > 0:
+                optionnelles.append((credits, note_pct, matiere["intitule"]))
+            continue
 
         if note is None:
             # Matière sans aucune note saisie : l'UE n'est pas calculable.
@@ -326,7 +338,17 @@ def calculer_ue_etudiant(student, teaching_unit_value, academic_year, semestre, 
         if note_pct >= seuil:
             credits_obtenus += credits
 
-    total_credits = round(sum(l["credits"] for l in lignes if l["credits"] > 0), 2)
+    # Optionnelles : ajoutées, de la meilleure à la moins bonne, tant qu'elles améliorent la moyenne.
+    for credits, note_pct, intitule in sorted(optionnelles, key=lambda x: -x[1]):
+        if poids_total > 0 and note_pct <= ponderee / poids_total:
+            break
+        poids_total += credits
+        ponderee += credits * note_pct
+        retenues_opt.append(intitule)
+        if note_pct >= seuil:
+            credits_obtenus += credits
+
+    total_credits = round(sum(l["credits"] for l in lignes if l["credits"] > 0 and not l.get("optionnelle")), 2)
 
     if manquantes:
         note_ue_pct = None
@@ -339,6 +361,10 @@ def calculer_ue_etudiant(student, teaching_unit_value, academic_year, semestre, 
     else:
         note_ue_pct = round(ponderee / poids_total, 2)
         commentaire = None
+
+    if retenues_opt:
+        info_opt = _("Matière optionnelle retenue (améliore la moyenne) : {0}").format(", ".join(retenues_opt))
+        commentaire = "{} — {}".format(commentaire, info_opt) if commentaire else info_opt
 
     if sans_poids:
         avertissement = _(

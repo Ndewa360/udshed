@@ -39,14 +39,17 @@ def unites_du_niveau(filiere, niveau, academic_year):
 		return []
 	unites = {}
 	for tu in _teaching_units_niveau_year(filiere, niveau_id, academic_year):
-		info = frappe.db.get_value("Teaching Unit", tu, ["unite_de_valeur", "semestre", "intitule_cours", "course"],
-								   as_dict=True) or frappe._dict()
+		info = frappe.db.get_value("Teaching Unit", tu, ["unite_de_valeur", "semestre", "intitule_cours", "course",
+														 "optionnelle"], as_dict=True) or frappe._dict()
 		cle = info.unite_de_valeur or f"TU:{tu}"
 		u = unites.setdefault(cle, {
 			"cle": cle, "unite": info.unite_de_valeur, "semestre": info.semestre or "",
 			"intitule": (frappe.db.get_value("Teaching Unit Value", info.unite_de_valeur, "intitule")
 						 if info.unite_de_valeur else info.intitule_cours) or tu,
 			"matieres": [], "credits": 0.0,
+			# UE optionnelle (ou matière optionnelle hors UE) : pas exigée pour valider le niveau.
+			"optionnelle": bool(frappe.db.get_value("Teaching Unit Value", info.unite_de_valeur, "optionnelle")
+								if info.unite_de_valeur else info.optionnelle),
 		})
 		credits = flt(_credit_from_grid(filiere, niveau_id, tu))
 		u["matieres"].append({"teaching_unit": tu, "credits": credits, "semestre": info.semestre or "",
@@ -177,6 +180,10 @@ def bilan_niveau(student, filiere, niveau, academic_year):
 	unites, dettes, tu_valides = [], [], []
 	for u in unites_du_niveau(filiere, niveau, academic_year):
 		ok, source = statut_unite(student, u, academic_year, filiere, niveau, acquises)
+		if u.get("optionnelle") and not ok:
+			# UE optionnelle non validée : ni exigée (hors total), ni dette.
+			unites.append({**u, "valide": False, "source": "optionnelle"})
+			continue
 		total += u["credits"]
 		if ok:
 			valides += u["credits"]
