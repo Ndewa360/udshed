@@ -59,6 +59,23 @@ def choisir_annee(annee):
 	return annee
 
 
+def assurer_menu(*args, **kwargs):
+	"""Hooks after_install / after_migrate : ajoute « Changer d'année académique » au menu du profil.
+
+	Frappe ne recopie `standard_navbar_items` que sur un site dont le menu est vide : sur un site qui a déjà
+	des entrées, l'action n'apparaîtrait jamais sans cet ajout."""
+	from udshed.hooks import standard_navbar_items
+
+	navbar = frappe.get_single("Navbar Settings")
+	presentes = {r.action for r in navbar.settings_dropdown or []}
+	manquantes = [i for i in standard_navbar_items if i["action"] not in presentes]
+	if not manquantes:
+		return
+	for item in manquantes:
+		navbar.append("settings_dropdown", item)
+	navbar.save(ignore_permissions=True)
+
+
 def effacer_session(*args, **kwargs):
 	"""Hook on_logout : la prochaine connexion redemande l'année."""
 	sid = _sid()

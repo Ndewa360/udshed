@@ -225,3 +225,42 @@ class TestAnneeEtStages(IntegrationTestCase):
 
 		with patch("udshed.utils.session_academique.annee_choisie", return_value=self.annee.name):
 			self.assertEqual(annee_courante(), self.annee.name)
+
+	def test_changer_d_annee_ne_vaut_que_pour_sa_session(self):
+		from udshed.utils import session_academique as sa
+
+		autre = make_academic_year("2030", "2031", is_current=False)
+		globale = sa.annee_courante_reglages()
+		sid_initial = frappe.session.sid
+		try:
+			frappe.session.sid = "session-de-a"
+			sa.choisir_annee(autre.name)
+			frappe.session.sid = "session-de-b"  # un autre utilisateur, ou un autre navigateur
+			self.assertEqual(sa.annee_session(), globale)
+			frappe.session.sid = "session-de-a"
+			self.assertEqual(sa.annee_session(), autre.name)
+			self.assertEqual(sa.annee_courante_reglages(), globale)  # réglage de l'établissement inchangé
+			sa.effacer_session()  # déconnexion
+			self.assertEqual(sa.annee_session(), globale)
+		finally:
+			frappe.session.sid = sid_initial
+
+	def test_menu_du_profil_toujours_present(self):
+		from udshed.utils import session_academique as sa
+
+		action = "Udshed.Session.changer()"
+		frappe.db.delete("Navbar Item", {"parent": "Navbar Settings", "action": action})
+		sa.assurer_menu()
+		self.assertTrue(frappe.db.exists("Navbar Item", {"parent": "Navbar Settings", "action": action}))
+		sa.assurer_menu()  # pas de doublon
+		self.assertEqual(frappe.db.count("Navbar Item", {"parent": "Navbar Settings", "action": action}), 1)
+
+	def test_planificateur_garde_l_annee_de_sa_session(self):
+		from udshed.api import planning_permission
+
+		teacher = make_teacher()
+		frappe.db.set_value("Teacher", teacher.name, "user", self.planning.name)
+		frappe.db.set_value("Field of study Level", self.niveau.name, "coordonateur", teacher.name)
+		nouvelle = make_academic_year("2031", "2032", is_current=False)
+		with patch("udshed.utils.session_academique.annee_choisie", return_value=nouvelle.name):
+			self.assertIn(nouvelle.name, planning_permission.get_scope(self.planning.name)["academic_years"])

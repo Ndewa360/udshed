@@ -29,7 +29,10 @@ def _add_unique(target, value):
 
 
 def _current_academic_year():
-	return frappe.db.get_single_value("Udshed Setting", "current_year")
+	"""Année de travail de la session de l'utilisateur (à défaut : l'année courante des réglages)."""
+	from udshed.utils.session_academique import annee_session
+
+	return annee_session()
 
 
 @contextmanager
@@ -176,8 +179,9 @@ def get_scope(user=None):
 					distinct=True,
 				):
 					_add_unique(scope["teachers"], name)
-		if not scope["academic_years"]:
-			_add_unique(scope["academic_years"], _current_academic_year())
+		# L'année choisie pour la session reste accessible (préparer une nouvelle année, par exemple) ;
+		# filières et niveaux limitent toujours le périmètre.
+		_add_unique(scope["academic_years"], _current_academic_year())
 		return scope
 
 	if teacher_name:
@@ -209,8 +213,7 @@ def get_scope(user=None):
 				_add_unique(scope["faculties"], faculty)
 				level_label = frappe.db.get_value("Field of study Level", row.niveau, "level")
 				_add_unique(scope["level_labels"], level_label)
-		if not scope["academic_years"]:
-			_add_unique(scope["academic_years"], _current_academic_year())
+		_add_unique(scope["academic_years"], _current_academic_year())
 		return scope
 
 	return scope

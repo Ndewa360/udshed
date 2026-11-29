@@ -64,6 +64,33 @@
 		},
 	};
 
+	// ------------------------------------------------------------------ menu de l'avatar
+	// Frappe v16 : le menu de l'avatar (Mes réglages, Recharger, Déconnexion) est fixe et ne lit plus
+	// « Navbar Settings ». On y ajoute « Changer d'année académique » (avatar de la barre latérale,
+	// du dock et page Profil sur téléphone), seulement pour le personnel (frappe.boot.udshed_session).
+	function patcher_menu_avatar() {
+		const S = frappe.ui && frappe.ui.Sidebar;
+		if (!S || !S.prototype.user_menu_options || S.prototype.__udshed_annee) return;
+		const origine = S.prototype.user_menu_options;
+		S.prototype.user_menu_options = function () {
+			const groupes = origine.apply(this, arguments) || [];
+			if (groupes.length) {
+				groupes[0].options = (groupes[0].options || []).concat([
+					{
+						name: "udshed-changer-annee",
+						label: __("Changer d'année académique"),
+						icon: "calendar",
+						condition: () => !!session(),
+						onclick: () => Udshed.Session.changer(),
+					},
+				]);
+			}
+			return groupes;
+		};
+		S.prototype.__udshed_annee = true;
+	}
+	patcher_menu_avatar();
+
 	function memoriser(annee) {
 		const s = session();
 		s.annee = annee;

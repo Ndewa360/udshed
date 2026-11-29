@@ -161,7 +161,7 @@ jinja = {
 # before_install = "udshed.install.before_install"
 after_install = "udshed.scripts.install.after_install"
 # Règles de notification du catalogue créées si absentes (jamais écrasées).
-after_migrate = ["udshed.notifications.synchroniser_catalogue"]
+after_migrate = ["udshed.notifications.synchroniser_catalogue", "udshed.utils.session_academique.assurer_menu"]
 
 # Uninstallation
 # ------------
