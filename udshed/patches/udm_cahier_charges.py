@@ -37,7 +37,7 @@ def execute():
 		if not cint(s.get(champ)):
 			s.set(champ, valeur)
 	# Contrôles activés par défaut (champs nouveaux d'un DocType Single : pas de valeur par défaut en base).
-	for champ in ("exiger_pieces_candidature", "exiger_convention_vacataire"):
+	for champ in ("exiger_pieces_candidature",):
 		if not frappe.db.sql("select 1 from `tabSingles` where doctype = 'Udshed Setting' and field = %s", champ):
 			s.set(champ, 1)
 	s.flags.ignore_mandatory = True

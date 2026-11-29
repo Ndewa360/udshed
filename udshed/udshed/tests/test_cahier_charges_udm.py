@@ -205,6 +205,32 @@ class TestCahierChargesUdm(IntegrationTestCase):
 		tu.append("table_enseignant", {"enseignant": vac.name, "type_de_cours": "Cours Magistral (CM)"})
 		tu.save(ignore_permissions=True)
 
+	def test_vacataire_affecte_sans_convention_si_le_reglage_l_autorise(self):
+		"""Lenteurs administratives : réglage décoché par défaut (blocage) ; coché, l'affectation passe et le
+		responsable des partenariats est prévenu."""
+		from unittest.mock import patch
+
+		from udshed.utils import dossier_enseignant as de
+
+		champ = frappe.get_meta("Udshed Setting").get_field("autoriser_vacataire_sans_convention")
+		self.assertEqual(str(champ.default), "0", "décoché par défaut")
+		frappe.db.set_single_value("Udshed Setting", "autoriser_vacataire_sans_convention", 0)
+		vac = self.enseignant(permanent=False, surveille=False)
+		tu = make_teaching_unit(make_course(), self.annee, self.filiere, self.niveau)
+		tu.append("table_enseignant", {"enseignant": vac.name, "type_de_cours": "Cours Magistral (CM)"})
+		with self.assertRaises(frappe.ValidationError):
+			tu.save(ignore_permissions=True)
+		frappe.db.set_single_value("Udshed Setting", "autoriser_vacataire_sans_convention", 1)
+		tu.reload()
+		tu.append("table_enseignant", {"enseignant": vac.name, "type_de_cours": "Cours Magistral (CM)"})
+		try:
+			with patch.object(de, "emettre") as emettre:
+				tu.save(ignore_permissions=True)
+			self.assertIn(vac.name, [r.enseignant for r in frappe.get_doc("Teaching Unit", tu.name).table_enseignant])
+			self.assertEqual(emettre.call_args[0][0], "vacation_sans_convention")
+		finally:
+			frappe.db.set_single_value("Udshed Setting", "autoriser_vacataire_sans_convention", 0)
+
 	# ------------------------------------------------------------------ surveillance
 	def test_groupes_rotation_et_tirage_au_sort(self):
 		from udshed.utils import surveillance

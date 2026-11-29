@@ -9,8 +9,10 @@ contrôle des affectations et avis des enseignants permanents sur les candidatur
   les rejette. Les pièces exigées (et celles à renouveler chaque année) se règlent dans les réglages.
 - Renouvellement : en début d'année, le vacataire renouvelle son dossier (pièces de l'année à jour) :
   une convention de vacation « Demandée » est créée et le responsable des partenariats est prévenu.
-- Affectation : si le réglage l'exige, un vacataire ne peut recevoir un cours d'une année que s'il a
-  une convention de cette année (demandée, en préparation, envoyée ou signée).
+- Affectation : un vacataire ne reçoit un cours d'une année que s'il a une convention de cette année
+  (demandée, en préparation, envoyée ou signée), sauf si le réglage « Autoriser l'affectation et la
+  programmation d'un vacataire sans convention signée » est coché (le responsable des partenariats est
+  alors prévenu). Sans convention signée, le responsable est prévenu dans tous les cas.
 - Avis : un enseignant permanent consulte les candidatures des filières de sa faculté et donne un avis
   (favorable, réservé, défavorable) que la scolarité voit dans la consultation des candidatures.
 """
@@ -170,28 +172,62 @@ def controler_piece(piece, statut, commentaire=None):
 	return {"statut": statut}
 
 
+def sans_convention_autorise():
+	"""Réglage « Autoriser l'affectation et la programmation d'un vacataire sans convention signée » (décoché par
+	défaut)."""
+	return bool(cint(frappe.db.get_single_value("Udshed Setting", "autoriser_vacataire_sans_convention")))
+
+
 def controler_affectations(doc, method=None):
-	"""Hook « validate » du cours de l'année : un vacataire nouvellement affecté doit avoir renouvelé
-	son dossier de l'année (convention non résiliée), si le réglage l'exige."""
-	if not cint(frappe.db.get_single_value("Udshed Setting", "exiger_convention_vacataire")):
-		return
+	"""Hook « validate » du cours de l'année : un vacataire nouvellement affecté doit avoir renouvelé son dossier de
+	l'année (convention non résiliée). Si le réglage l'autorise (lenteurs administratives), il est affecté — et donc
+	programmable — même sans convention signée : le responsable des partenariats est prévenu pour régulariser."""
 	if not doc.academic_year:
 		return
 	avant = doc.get_doc_before_save()
 	anciens = {r.enseignant for r in (avant.get("table_enseignant") if avant else [])}
-	manquants = []
+	sans_dossier, non_signes = [], []
 	for r in doc.get("table_enseignant") or []:
 		if not r.enseignant or r.enseignant in anciens:
 			continue
 		if frappe.db.get_value("Teacher", r.enseignant, "status") != "Vacataire":
 			continue
-		if not frappe.db.exists("Convention Vacation", {"teacher": r.enseignant, "academic_year": doc.academic_year,
-													   "statut": ["in", list(STATUTS_CONVENTION_ACTIFS)]}):
-			manquants.append(frappe.db.get_value("Teacher", r.enseignant, "full_name") or r.enseignant)
-	if manquants:
+		statut = frappe.db.get_value("Convention Vacation", {"teacher": r.enseignant, "academic_year": doc.academic_year,
+															 "statut": ["in", list(STATUTS_CONVENTION_ACTIFS)]}, "statut",
+									 order_by="creation desc")
+		if statut == "Signée":
+			continue
+		nom = frappe.db.get_value("Teacher", r.enseignant, "full_name") or r.enseignant
+		(non_signes if statut else sans_dossier).append((r.enseignant, nom))
+	if sans_dossier and not sans_convention_autorise():
 		frappe.throw(_("Vacataire(s) sans dossier renouvelé pour {0} : {1}. Le vacataire renouvelle son dossier depuis "
-					   "« Mes documents », ou le responsable des partenariats crée sa convention de l'année.").format(
-			doc.academic_year, ", ".join(sorted(set(manquants)))), title=_("Dossier de vacation"))
+					   "« Mes documents », ou le responsable des partenariats crée sa convention de l'année. Pour "
+					   "affecter malgré tout, cochez dans les Réglages « Autoriser l'affectation et la programmation "
+					   "d'un vacataire sans convention signée ».").format(
+			doc.academic_year, ", ".join(sorted({n for _t, n in sans_dossier}))), title=_("Dossier de vacation"))
+	if sans_dossier or non_signes:
+		_prevenir_convention_a_regulariser(doc, sans_dossier + non_signes)
+
+
+def _prevenir_convention_a_regulariser(doc, enseignants):
+	"""Vacataire affecté sans convention signée : le responsable des partenariats est prévenu (une fois par
+	enseignant et par cours), l'utilisateur voit une alerte non bloquante."""
+	noms = ", ".join(sorted({n for _t, n in enseignants}))
+	frappe.msgprint(_("Affecté sans convention signée pour {0} : {1}. Le responsable des partenariats est prévenu.").format(
+		doc.academic_year, noms), indicator="orange", alert=True)
+	try:
+		from udshed.utils import perimetre
+
+		destinataires = perimetre.destinataires(("Responsable des partenariats",))
+		intitule = doc.get("intitule_cours") or doc.name
+		for teacher, nom in enseignants:
+			emettre("vacation_sans_convention", destinataires,
+					_("Convention à régulariser : {0} ({1})").format(nom, doc.academic_year),
+					_("{0} a été affecté(e) au cours {1} sans convention de vacation signée pour {2}.").format(
+						nom, intitule, doc.academic_year),
+					reference=("Teacher", teacher), cle=f"sans-convention:{teacher}:{doc.name}")
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "Vacataire sans convention : notification")
 
 
 # ---------------------------------------------------------------------- #

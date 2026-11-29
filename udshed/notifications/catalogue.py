@@ -148,6 +148,8 @@ CATALOGUE = {
 							 resume=1, destinataires="Coordination, scolarité de la filière"),
 	"vacation_renouvellement": dict(libelle="Dossier de vacation renouvelé", categorie="Enseignement", canaux=(A, E),
 									relance=(3, 3, 0), destinataires="Responsable des partenariats"),
+	"vacation_sans_convention": dict(libelle="Vacataire affecté sans convention signée", categorie="Enseignement",
+									 canaux=(A, E), resume=1, destinataires="Responsable des partenariats"),
 	"piece_enseignant_rejetee": dict(libelle="Pièce du dossier enseignant à refaire", categorie="Enseignement",
 									 canaux=(A, E), obligatoire=1, destinataires="Enseignant"),
 	"cahier_texte_manquant": dict(libelle="Cahier de texte à remplir", categorie="Enseignement", canaux=(A, E),

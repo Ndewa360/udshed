@@ -34,3 +34,4 @@ udshed.patches.pv_design_origine
 udshed.patches.pv_design_origine #2026-11-30 en-tête faculté et filière
 udshed.patches.inscriptions_annuelles_reprise
 udshed.patches.acquis_anterieurs
+udshed.patches.vacataire_sans_convention

@@ -72,7 +72,7 @@
   "exiger_pieces_candidature",
   "pieces_candidature",
   "s_dossier_ens",
-  "exiger_convention_vacataire",
+  "autoriser_vacataire_sans_convention",
   "pieces_enseignant",
   "s_surveillance",
   "surveillants_par_salle",
@@ -472,10 +472,11 @@
    "label": "Dossier des enseignants"
   },
   {
-   "fieldname": "exiger_convention_vacataire",
+   "fieldname": "autoriser_vacataire_sans_convention",
    "fieldtype": "Check",
-   "label": "Un vacataire doit avoir renouvelé son dossier de l'année avant de recevoir des cours",
-   "default": "1"
+   "default": "0",
+   "label": "Autoriser l'affectation et la programmation d'un vacataire sans convention signée",
+   "description": "Décoché (par défaut) : un vacataire ne reçoit un cours de l'année que si son dossier de vacation de l'année est renouvelé (convention demandée, en préparation, envoyée ou signée). Coché : il peut être affecté à un cours et programmé même sans convention (lenteurs administratives) ; le responsable des partenariats est prévenu pour régulariser la convention."
   },
   {
    "fieldname": "pieces_enseignant",
@@ -506,7 +507,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-30 09:00:00.000000",
+ "modified": "2026-11-30 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Udshed Setting",
