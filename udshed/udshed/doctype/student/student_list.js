@@ -7,6 +7,10 @@ const UDSHED_NIVEAUX = [
 ];
 
 frappe.listview_settings["Student"] = {
+	// Un étudiant naît d'une inscription (matricule, compte, UE, frais) : « Nouveau » ouvre l'inscription.
+	primary_action() {
+		frappe.new_doc("Inscription Academique");
+	},
 	onload(listview) {
 		const etat = { annee: null, niveau: null };
 

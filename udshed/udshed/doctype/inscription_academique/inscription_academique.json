@@ -132,11 +132,13 @@
   },
   {
    "fieldname": "annee_academique",
-   "fieldtype": "Data",
+   "fieldtype": "Link",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Année académique",
-   "reqd": 1
+   "reqd": 1,
+   "options": "Academic Year",
+   "description": "Par défaut : l'année de travail de la session."
   },
   {
    "fieldname": "filiere",
@@ -150,11 +152,12 @@
   },
   {
    "fieldname": "classe",
-   "fieldtype": "Data",
+   "fieldtype": "Autocomplete",
    "in_list_view": 1,
    "label": "Niveau",
    "read_only_depends_on": "eval:doc.dossier_origine",
-   "reqd": 1
+   "reqd": 1,
+   "description": "Choisissez d'abord la filière : seuls ses niveaux sont proposés."
   },
   {
    "fieldname": "column_break_ac1",
@@ -171,8 +174,7 @@
   {
    "fieldname": "nationalite",
    "fieldtype": "Data",
-   "label": "Nationalité",
-   "options": "Country"
+   "label": "Nationalité"
   },
   {
    "fieldname": "region_origine",
@@ -357,7 +359,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Inscription Academique",

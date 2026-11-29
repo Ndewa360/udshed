@@ -432,6 +432,12 @@ def _finaliser_inscription_complete(dossier, donnees):
         if not enrolled_tus:
             _alerter_inscription_sans_ue(nom_inscription, matricule, dossier, annee)
 
+        # Frais de l'année : la fiche d'inscription est créée AVANT le Student, son hook ne les trouvait
+        # pas ; ils sont générés ici, même sans UE (sans doublon).
+        from udshed.utils import frais
+
+        frais.generer_echeances(student_name, annee, dossier.filiere, dossier.niveau)
+
         # 5. Compte utilisateur : déjà créé par Student.after_insert si nouveau
         if not est_nouveau:
             _cree_compte_utilisateur(student_name, dossier)

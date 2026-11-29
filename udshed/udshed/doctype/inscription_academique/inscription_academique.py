@@ -4,6 +4,11 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import getdate, nowdate
+
+# Une fois le dossier étudiant créé (matricule attribué), ces champs ne changent plus ici : un changement
+# de filière ou de niveau passe par la réinscription, qui garde l'historique et les UE cohérents.
+CHAMPS_FIGES = ("filiere", "classe", "annee_academique")
 
 
 class InscriptionAcademique(Document):
@@ -26,6 +31,11 @@ class InscriptionAcademique(Document):
         if len((self.nom_prenom or "").split()) < 2:
             frappe.throw(_("Renseignez le nom ET le prénom de l'étudiant (« NOM Prénom »)."))
 
+        if getdate(self.date_naissance) >= getdate(nowdate()):
+            frappe.throw(_("La date de naissance doit être dans le passé."))
+
+        self.email = (self.email or "").strip().lower()
+
         from udshed.api.inscription import _resolve_niveau_grid
 
         if not _resolve_niveau_grid(self.filiere, self.classe):
@@ -37,6 +47,29 @@ class InscriptionAcademique(Document):
                     self.classe, self.filiere, ", ".join(n for n in niveaux if n) or "—"
                 )
             )
+        self._refuser_doublon()
+        self._figer_apres_matricule()
+
+    def _refuser_doublon(self):
+        """Un même étudiant (e-mail, ou nom + prénoms + date de naissance) n'a qu'une inscription par année."""
+        from udshed.api.inscription_import_export import _cle_identite, _inscription_meme_annee
+
+        identite = _cle_identite(self.nom_prenom, self.date_naissance)
+        doublon = _inscription_meme_annee(self.email, identite, self.annee_academique)
+        if doublon and doublon.name != self.name:
+            frappe.throw(_("Cet étudiant a déjà une inscription pour {0} : {1}{2}.").format(
+                self.annee_academique, doublon.name, f" (matricule {doublon.matricule})" if doublon.matricule else ""),
+                title=_("Inscription en double"))
+
+    def _figer_apres_matricule(self):
+        if self.is_new() or not self.matricule or not frappe.db.exists("Student", {"matricule": self.matricule}):
+            return
+        avant = self.get_doc_before_save()
+        changes = [self.meta.get_label(c) for c in CHAMPS_FIGES if avant and avant.get(c) != self.get(c)]
+        if changes:
+            frappe.throw(_("Le dossier étudiant est créé (matricule {0}) : {1} ne se modifie plus ici. "
+                           "Un changement de filière ou de niveau passe par la réinscription.").format(
+                self.matricule, ", ".join(changes)))
 
     def _update_candidate_status(self):
         if self.dossier_origine:

@@ -112,9 +112,29 @@ frappe.pages["liste-des-inscriptions"].on_page_load = function (wrapper) {
 			page.add_inner_button(__("Importer un fichier"), open_import_dialog, __("Importer"));
 			page.add_inner_button(__("Télécharger le modèle (.xlsx)"), () => download_template("xlsx"), __("Importer"));
 			page.add_inner_button(__("Télécharger le modèle (.csv)"), () => download_template("csv"), __("Importer"));
+			// La fiche reprend l'année, la filière et le niveau filtrés dans la liste.
 			page.set_primary_action(__("Ajouter un étudiant"), () => {
-				frappe.new_doc("Inscription Academique");
+				const valeurs = {};
+				if (filters.annee_academique) valeurs.annee_academique = filters.annee_academique;
+				if (filters.filiere) valeurs.filiere = filters.filiere;
+				if (filters.niveau) valeurs.classe = filters.niveau;
+				frappe.new_doc("Inscription Academique", valeurs);
 			}, "add");
+			// Grille saisie après les inscriptions : rattacher aux UE les étudiants qui n'en ont pas.
+			page.add_inner_button(__("Inscrire aux UE les étudiants sans UE"), () => {
+				const annee = filters.annee_academique || report_data.annee_courante;
+				frappe.confirm(__("Inscrire aux UE de leur classe les étudiants de {0} qui n'en ont pas encore ?", [annee]), () =>
+					frappe.call({ method: "udshed.api.inscription_import_export.inscrire_sans_ue",
+								  args: { annee_academique: annee }, freeze: true }).then((r) => {
+						const m = r.message || {};
+						frappe.msgprint({
+							title: __("Inscription aux UE"),
+							indicator: "green",
+							message: __("{0} étudiant(s) inscrit(s) aux UE.", [m.inscrits || 0])
+								+ ((m.sans_grille || []).length ? "<br>" + __("Toujours sans grille : {0}", [frappe.utils.escape_html(m.sans_grille.join(", "))]) : ""),
+						});
+					}));
+			}, __("Importer"));
 		}
 	}
 

@@ -979,6 +979,15 @@ def finaliser_inscription_hors_candidature(ia, nom=None, prenom=None, student=No
         if not ue_inscrites:
             ue_ignorees = _("Aucune UE n'existe encore pour {0} {1} en {2}").format(
                 ia.filiere, ia.classe, ia.annee_academique)
+            from udshed.api.inscription import _alerter_inscription_sans_ue
+
+            _alerter_inscription_sans_ue(ia.name, ia.matricule,
+                                         frappe._dict(filiere=ia.filiere, niveau=ia.classe), ia.annee_academique)
+
+    # Frais de l'année : générés même sans UE (la grille peut être saisie plus tard ; sans doublon).
+    from udshed.utils import frais
+
+    frais.generer_echeances(student_name, ia.annee_academique, ia.filiere, ia.classe)
 
     if envoyer_email and ia.email:
         _envoyer_email_matricule_async(
@@ -992,6 +1001,66 @@ def finaliser_inscription_hors_candidature(ia, nom=None, prenom=None, student=No
         "ue_inscrites": len(ue_inscrites or []),
         "ue_ignorees": ue_ignorees,
     }
+
+
+def _student_de_l_inscription(ia):
+    return _student_par_matricule(ia.matricule) if ia.matricule else None
+
+
+def _inscrire_aux_ue(ia):
+    """Inscrit aux UE de sa classe l'étudiant d'une inscription qui n'en a pas encore (grille saisie après
+    l'inscription). Retourne le nombre d'UE inscrites (0 si déjà fait ou si la grille est toujours vide)."""
+    student = _student_de_l_inscription(ia)
+    if not student:
+        frappe.throw(_("Générez d'abord le matricule de {0}.").format(ia.nom_prenom))
+    if frappe.db.exists("Academic Reregistration", {"student": student, "academic_year": ia.annee_academique}):
+        return 0
+    return len(_auto_enroll_student_bulk(student, ia.filiere, ia.classe, academic_year=ia.annee_academique) or [])
+
+
+@frappe.whitelist(methods=["POST"])
+def inscrire_aux_ue(inscription):
+    """Bouton de la fiche : inscrire l'étudiant aux UE de sa classe (grille saisie après l'inscription)."""
+    _verifier_droits_gestion()
+    ia = frappe.get_doc("Inscription Academique", inscription)
+    ia.check_permission("write")
+    n = _inscrire_aux_ue(ia)
+    if not n and not frappe.db.exists("Academic Reregistration", {"student": _student_de_l_inscription(ia),
+                                                                   "academic_year": ia.annee_academique}):
+        frappe.throw(_("Aucune UE n'existe encore pour {0} {1} en {2} : saisissez d'abord la grille.").format(
+            ia.filiere, ia.classe, ia.annee_academique))
+    return n
+
+
+def inscriptions_sans_ue(annee_academique):
+    """Inscriptions de l'année dont l'étudiant (matricule attribué) n'est inscrit à aucune UE."""
+    return frappe.db.sql("""
+        select ia.name from `tabInscription Academique` ia
+        inner join `tabStudent` s on s.matricule = ia.matricule
+        where ia.annee_academique = %(annee)s and ifnull(ia.matricule, '') != ''
+          and not exists (select 1 from `tabAcademic Reregistration` r
+                          where r.student = s.name and r.academic_year = %(annee)s)""",
+                         {"annee": annee_academique}, pluck=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def inscrire_sans_ue(annee_academique=None):
+    """Liste des inscriptions : inscrit aux UE tous les étudiants de l'année qui n'en ont pas encore."""
+    _verifier_droits_gestion()
+    from udshed.utils import perimetre
+
+    annee = annee_academique or _annee_academique_courante()
+    inscrits, toujours_sans = 0, []
+    for nom in inscriptions_sans_ue(annee):
+        ia = frappe.get_doc("Inscription Academique", nom)
+        if not perimetre.autorisee(ia.filiere):
+            continue
+        n = _inscrire_aux_ue(ia)
+        if n:
+            inscrits += 1
+        else:
+            toujours_sans.append(f"{ia.nom_prenom} ({ia.filiere} {ia.classe})")
+    return {"inscrits": inscrits, "sans_grille": toujours_sans}
 
 
 def _trouver_student(email, nom, prenom, date_naissance):

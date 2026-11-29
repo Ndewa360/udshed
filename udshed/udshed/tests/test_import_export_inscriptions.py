@@ -337,6 +337,46 @@ class TestImportExportInscriptions(IntegrationTestCase):
         with self.assertRaises(frappe.ValidationError):
             self._ia_manuelle(classe="Niveau inexistant")
 
+    def test_saisie_manuelle_controles_de_coherence(self):
+        """Année en liste (année inexistante refusée), date de naissance passée, doublon de l'année refusé."""
+        with self.assertRaises(frappe.LinkValidationError):
+            self._ia_manuelle(annee_academique="1990-1991")
+        with self.assertRaises(frappe.ValidationError):
+            self._ia_manuelle(date_naissance=frappe.utils.add_days(frappe.utils.nowdate(), 3))
+        ia = self._ia_manuelle()
+        with self.assertRaises(frappe.ValidationError):
+            self._ia_manuelle(email=ia.email.upper())  # même e-mail, même année
+
+    def test_frais_generes_sans_ue_puis_inscription_aux_ue(self):
+        """Classe sans grille : l'étudiant reçoit ses frais tout de suite ; ses UE une fois la grille saisie."""
+        frais = frappe.get_doc({"doctype": "Frais Scolarite", "academic_year": self.annee.name, "libelle": "Tranche 1",
+                                "montant": 100000, "date_echeance": frappe.utils.add_days(frappe.utils.nowdate(), 30),
+                                "filiere": self.fos_b.name, "niveau": "Licence 2", "actif": 1}).insert(ignore_permissions=True)
+        ia = self._ia_manuelle(filiere=self.fos_b.name, classe="Licence 2")
+        with suppress_commits():
+            res = generer_matricule_et_fiche(ia.name)
+        student = frappe.db.get_value("Student", {"matricule": res["matricule"]}, "name")
+        self.assertTrue(frappe.db.exists("Echeance Etudiant", {"student": student, "frais": frais.name}))
+        self.assertFalse(frappe.db.exists("Academic Reregistration", {"student": student}))
+        self.assertIn(ia.name, module.inscriptions_sans_ue(self.annee.name))
+        # Après l'enregistrement du dossier, filière / niveau / année ne changent plus sur la fiche.
+        ia.reload()
+        ia.classe = "Licence 1"
+        with self.assertRaises(frappe.ValidationError):
+            ia.save()
+        # La grille est saisie : l'étudiant est rattaché à ses UE.
+        make_teaching_unit(make_course(), self.annee, self.fos_b, self.niveau_b)
+        self.assertGreaterEqual(module.inscrire_sans_ue(self.annee.name)["inscrits"], 1)
+        self.assertTrue(frappe.db.exists("Academic Reregistration", {"student": student, "academic_year": self.annee.name}))
+
+    def test_import_genere_les_frais(self):
+        frais = frappe.get_doc({"doctype": "Frais Scolarite", "academic_year": self.annee.name, "libelle": "Tranche 1",
+                                "montant": 50000, "date_echeance": frappe.utils.add_days(frappe.utils.nowdate(), 30),
+                                "filiere": self.fos.name, "actif": 1}).insert(ignore_permissions=True)
+        bilan = self._bilan([self._ligne()])
+        student = frappe.db.get_value("Student", {"matricule": bilan["lignes"][0]["matricule"]}, "name")
+        self.assertEqual(frappe.db.count("Echeance Etudiant", {"student": student, "frais": frais.name}), 1)
+
     # ------------------------------------------------------------------ #
     #  Export
     # ------------------------------------------------------------------ #

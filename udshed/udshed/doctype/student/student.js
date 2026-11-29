@@ -11,6 +11,7 @@ frappe.ui.form.on("Student", {
 		}
 		frm.set_df_property("cycle", "read_only", 1);
 		frm.set_df_property("nom_complet", "read_only", 1);
+		udshed_niveaux_etudiant(frm);
 
 		// Afficher le matricule d'inscription en bleu en haut du formulaire
 		if (!frm.is_new()) {
@@ -28,6 +29,10 @@ frappe.ui.form.on("Student", {
 
 	matricule(frm) {
 		frm.set_value("nom_complet", `${frm.doc.matricule || ""} - ${frm.doc.nom || ""} ${frm.doc.prenom || ""}`.replace(/ - $/, "").replace(/^ - /, "").trim());
+	},
+
+	filiere(frm) {
+		udshed_niveaux_etudiant(frm);
 	},
 
 	niveau_actuel(frm) {
@@ -48,3 +53,10 @@ frappe.ui.form.on("Student", {
 		frm.set_value("cycle", cycle);
 	}
 });
+
+// Niveau actuel : liste des niveaux de la filière de l'étudiant.
+function udshed_niveaux_etudiant(frm) {
+	if (!frm.doc.filiere) return;
+	frappe.call({ method: "udshed.api.candidature.get_niveaux_filiere", args: { filiere: frm.doc.filiere } })
+		.then((r) => frm.set_df_property("niveau_actuel", "options", r.message || []));
+}
