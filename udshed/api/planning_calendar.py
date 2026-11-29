@@ -218,14 +218,15 @@ def _attach_progress(rows):
 
 @frappe.whitelist()
 def get_week_planning(academic_year, week_start, filiere=None, niveau=None, teacher=None, faculty=None):
+	scope = planning_permission.assert_can_view_planning(academic_year, faculty, filiere, niveau, teacher)
+	f = scope["filters"]
+	return semaine_planning(f["academic_year"], week_start, f["filiere"], f["niveau"], f["teacher"], f["faculty"])
+
+
+def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teacher=None, faculty=None):
+	"""Séances de la semaine, au format de la page Planning. SANS contrôle d'accès : l'appelant l'a fait
+	(get_week_planning pour le personnel, udshed.api.consultation pour l'étudiant et sa seule classe)."""
 	try:
-		scope = planning_permission.assert_can_view_planning(academic_year, faculty, filiere, niveau, teacher)
-		filters = scope["filters"]
-		academic_year = filters["academic_year"]
-		faculty = filters["faculty"]
-		filiere = filters["filiere"]
-		niveau = filters["niveau"]
-		teacher = filters["teacher"]
 		PlanningItem = DocType("Planning Item")
 		TeachingUnit = DocType("Teaching Unit")
 		Course = DocType("Course")
@@ -639,6 +640,18 @@ def get_planning_type(field_of_study_level, week_start, academic_year):
 		planning_permission.assert_can_view_planning(
 			academic_year, faculty, filiere, field_of_study_level or None, require_filters=False
 		)
+		return type_planning(field_of_study_level, week_start, academic_year)
+	except (frappe.ValidationError, frappe.PermissionError):
+		raise
+	except Exception:
+		_log()
+		_throw("Erreur lors de la détermination du type de planning.")
+
+
+def type_planning(field_of_study_level, week_start, academic_year):
+	"""« Examen » si une session d'examen de la classe couvre la semaine, sinon « Cours » (SANS contrôle
+	d'accès : l'appelant l'a fait)."""
+	try:
 		if not field_of_study_level:
 			return "Cours"
 		week_start_date = parse_date(week_start)

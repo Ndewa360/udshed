@@ -76,50 +76,92 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 			<a class="btn btn-primary btn-sm" href="/app/reinscription_etudiant">${__("Ouvrir ma réinscription")}</a></div>`);
 	}
 
+	// ---- Grille d'enseignement : même composant et même design que la page d'édition, en lecture seule.
+	// Semestre 1 puis semestre 2, téléchargeables ensemble en Excel (udshed/api/consultation.py).
+	const C = "udshed.api.consultation.";
+	let annee_grille = null;
 	function grille() {
 		$zone.html(`<div class="text-muted">${__("Chargement...")}</div>`);
-		frappe.call({ method: API + "ma_grille" }).then((r) => {
-			const g = r.message || {};
-			if (!(g.cours || []).length) {
-				$zone.html(`<div class="mee-vide">${__("Aucune UE n'est encore enregistrée pour vous cette année.")}</div>`);
+		Promise.all([
+			frappe.require("/assets/udshed/js/teaching_grid/teaching_grid.js"),
+			frappe.xcall(C + "ma_grille", annee_grille ? { academic_year: annee_grille } : {}),
+		]).then(([, g]) => {
+			const classe = g.classe || {};
+			annee_grille = classe.annee;
+			const annees = (g.annees || []).length ? g.annees : [classe.annee].filter(Boolean);
+			$zone.html(`<div class="mee-barre-grille" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+					<div class="mee-meta">${esc(classe.filiere_label || "")} — ${esc(classe.niveau_label || "")} · ${__("Année académique")}
+						${annees.length > 1 ? `<select class="form-control input-sm mee-annee-grille" style="display:inline-block;width:auto;margin-left:6px">
+							${annees.map((a) => `<option value="${esc(a)}" ${a === classe.annee ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>`
+							: `<b>${esc(classe.annee || "")}</b>`}</div>
+					${(g.semestres || []).length ? `<button class="btn btn-default btn-sm mee-excel-grille">${frappe.utils.icon("download", "sm")} ${__("Télécharger la grille (Excel)")}</button>` : ""}
+				</div><div class="mee-grilles"></div>`);
+			$zone.find(".mee-annee-grille").on("change", function () { annee_grille = $(this).val(); grille(); });
+			$zone.find(".mee-excel-grille").on("click", () => window.open(`/api/method/${C}exporter_ma_grille?academic_year=${encodeURIComponent(annee_grille || "")}`));
+			if (!(g.semestres || []).length) {
+				$zone.find(".mee-grilles").html(`<div class="mee-vide">${__("Aucune classe n'est encore enregistrée pour vous cette année.")}</div>`);
 				return;
 			}
-			const lignes = g.cours.map((c) => `<tr><td>${esc(c.code)}</td><td>${esc(c.intitule)}</td><td>${esc(c.semestre)}</td>
-				<td class="text-right">${esc(c.credits)}</td><td>${esc((c.enseignants || []).join(", "))}</td></tr>`).join("");
-			$zone.html(`<div class="mee-meta" style="margin-bottom:8px">${esc(g.filiere)} ${esc(g.niveau)} · ${esc(g.annee)} ·
-				${__("Total")} <b>${esc(g.total_credits)}</b> ${__("crédits")}</div>
-				<div class="table-responsive"><table class="table table-bordered table-sm">
-				<thead><tr><th>${__("Code")}</th><th>${__("Unité d'enseignement")}</th><th>${__("Semestre")}</th>
-				<th class="text-right">${__("Crédits")}</th><th>${__("Enseignants")}</th></tr></thead><tbody>${lignes}</tbody></table></div>`);
-		});
+			g.semestres.forEach((s) => {
+				const $cont = $(`<div class="mee-grille-semestre"></div>`).appendTo($zone.find(".mee-grilles"));
+				const grille_semestre = new Udshed.TeachingGrid.DataGrid({}, false, {
+					container: $cont, titre: __("Grille d'enseignement - {0}", [s.semestre]),
+				});
+				grille_semestre.show_data(s);
+			});
+		}).catch(() => $zone.html(`<div class="mee-vide">${__("La grille n'a pas pu être chargée.")}</div>`));
 	}
 
+	// ---- Planning : même calendrier et même design que la page Planning, en lecture seule.
+	// Navigation par semaine / mois ; téléchargement du planning de SA classe uniquement.
+	const ASSETS_PLANNING = ["/assets/udshed/css/planning_academique.css", "/assets/udshed/js/utils/utils.js",
+		"/assets/udshed/js/planning_calendar/date_utils.js", "/assets/udshed/js/planning_calendar/ui.js"];
+	let semaine = null, mois_annee = [];
 	function planning() {
 		$zone.html(`<div class="text-muted">${__("Chargement...")}</div>`);
-		frappe.call({ method: API + "mon_planning", args: { week_start: lundi } }).then((r) => {
-			const p = r.message || {};
-			lundi = p.debut || lundi;
-			let html = `<div class="mee-semaine">
-				<button class="btn btn-default btn-xs mee-prec">&larr; ${__("Semaine précédente")}</button>
-				<b>${__("Semaine du {0} au {1}", [frappe.datetime.str_to_user(p.debut), frappe.datetime.str_to_user(p.fin)])}</b>
-				<button class="btn btn-default btn-xs mee-suiv">${__("Semaine suivante")} &rarr;</button></div>`;
-			if (!(p.seances || []).length) {
-				html += `<div class="mee-vide">${__("Aucune séance programmée cette semaine.")}</div>`;
-			} else {
-				let jour = "";
-				p.seances.forEach((s) => {
-					if (s.jour !== jour) {
-						jour = s.jour;
-						html += `<div class="mee-jour">${esc(moment(s.jour).format("dddd D MMMM"))}</div>`;
+		frappe.require(ASSETS_PLANNING, () => {
+			const DU = Udshed.DateUtils;
+			semaine = semaine || DU.getMonday(new Date());
+			$zone.html(`<div class="mee-barre-planning" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+					<div class="mee-meta mee-classe-planning"></div>
+					<button class="btn btn-default btn-sm mee-pdf-planning">${frappe.utils.icon("download", "sm")} ${__("Télécharger mon planning (PDF)")}</button>
+				</div>
+				<div id="planning-grid-wrapper" class="mee-planning">${Udshed.UI.show_calendar_hearder()}</div>`);
+			const $cal = $zone.find(".mee-planning");
+			const monthPicker = $cal.find("#month-picker")[0];
+			const weekSelect = $cal.find("#week-select")[0];
+			const charger = () => {
+				const ws = frappe.datetime.obj_to_str(semaine);
+				frappe.xcall(C + "mon_planning", { week_start: ws }).then((p) => {
+					const classe = p.classe || {};
+					if (!mois_annee.length && (p.mois || []).length) {
+						mois_annee = p.mois;
+						DU.initMonthPicker(monthPicker, mois_annee);
 					}
-					const lieu = s.mode === "En ligne" ? __("En ligne") : [s.batiment, s.salle].filter(Boolean).join(" · ") || __("Salle à préciser");
-					html += `<div class="mee-seance"><div class="mee-heure">${esc(s.debut)} – ${esc(s.fin)}</div>
-						<div><b>${esc(s.cours)}</b> <span class="text-muted">${esc(s.type)}</span><div class="mee-meta">${esc(lieu)}</div></div></div>`;
+					if (mois_annee.length) semaine = DU.syncSelectors(weekSelect, monthPicker, semaine, mois_annee);
+					DU.updateWeekLabel(semaine);
+					$zone.find(".mee-classe-planning").html(`${esc(classe.filiere_label || "")} — ${esc(classe.niveau_label || "")} · ${esc(classe.annee || "")}
+						${p.type === "Examen" ? ` <span class="indicator-pill orange">${__("Session d'examen")}</span>` : ""}`);
+					const zone = $cal.find(".planning-grid");
+					Udshed.UI.show_calendar(zone, Udshed.UI.get_grid_calendar_item(p.items || [], { niveau: classe.niveau }, p.periodes || []),
+						p.periodes || [], false, null, null);
 				});
-			}
-			$zone.html(html);
-			$zone.find(".mee-prec").on("click", () => { lundi = frappe.datetime.add_days(lundi, -7); planning(); });
-			$zone.find(".mee-suiv").on("click", () => { lundi = frappe.datetime.add_days(lundi, 7); planning(); });
+			};
+			const aller = (date) => { semaine = mois_annee.length ? DU.clampWeekStart(date, mois_annee) : date; charger(); };
+			$cal.on("click", "#prev-week", () => aller(DU.addDays(semaine, -7)));
+			$cal.on("click", "#next-week", () => aller(DU.addDays(semaine, 7)));
+			$cal.on("click", "#today-week", () => aller(DU.getMonday(new Date())));
+			$cal.on("change", "#month-picker", function () {
+				const m = DU.parseMonthValue(this.value);
+				if (m) aller(DU.getFirstWeekInsideMonth(m.year, m.month));
+			});
+			$cal.on("change", "#week-select", function () {
+				const v = Number(this.value);
+				if (Number.isFinite(v)) aller(new Date(v));
+			});
+			$zone.find(".mee-pdf-planning").on("click", () =>
+				window.open(`/api/method/${C}telecharger_mon_planning?week_start=${encodeURIComponent(frappe.datetime.obj_to_str(semaine))}`));
+			charger();
 		});
 	}
 

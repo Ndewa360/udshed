@@ -170,8 +170,13 @@ def get_all_periods():
 
 @frappe.whitelist()
 def get_default_period():
+    planning_permission.assert_can_view_planning(require_filters=False)
+    return periodes_par_defaut()
+
+
+def periodes_par_defaut():
+    """Créneaux du calendrier par défaut (SANS contrôle d'accès : l'appelant l'a fait)."""
     try:
-        planning_permission.assert_can_view_planning(require_filters=False)
         periods = []
         fuseau = None
         # Repli identique a `_calendriers_candidats` : si « Defaut » a été

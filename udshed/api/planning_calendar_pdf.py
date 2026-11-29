@@ -67,7 +67,7 @@ def _pdf(html):
 
 
 @frappe.whitelist(allow_guest=False)
-def generate_planning_pdf(filters):
+def generate_planning_pdf(filters, controle=True):
 	if isinstance(filters, str):
 		filters = frappe.parse_json(filters)
 	if not isinstance(filters, dict):
@@ -77,21 +77,24 @@ def generate_planning_pdf(filters):
 	if not academic_year or not week_start:
 		frappe.throw(_("Année académique et semaine sont requises."), frappe.ValidationError)
 
-	scope = planning_permission.assert_can_view_planning(
-		academic_year,
-		filters.get("faculty"),
-		filters.get("filiere"),
-		filters.get("niveau"),
-		filters.get("teacher"),
-	)
-	resolved = scope["filters"]
+	if controle:
+		resolved = planning_permission.assert_can_view_planning(
+			academic_year,
+			filters.get("faculty"),
+			filters.get("filiere"),
+			filters.get("niveau"),
+			filters.get("teacher"),
+		)["filters"]
+	else:
+		# Appel interne (espace étudiant : sa propre classe, vérifiée par l'appelant).
+		resolved = {c: filters.get(c) for c in ("faculty", "filiere", "niveau", "teacher")}
 	filiere_filter = resolved["filiere"]
 	niveau_filter = resolved["niveau"]
 	teacher_filter = resolved["teacher"]
 
-	items = planning_calendar.get_week_planning(
-		academic_year=academic_year,
-		week_start=week_start,
+	items = planning_calendar.semaine_planning(
+		academic_year,
+		week_start,
 		filiere=filiere_filter,
 		niveau=niveau_filter,
 		teacher=teacher_filter,
@@ -111,12 +114,12 @@ def generate_planning_pdf(filters):
 	period = []
 	if niveau_filiere:
 		try:
-			period = planning_period.get_period(niveau_filiere.name, week_start, academic_year) or []
+			period = planning_period._get_period_impl(niveau_filiere.name, week_start, academic_year) or []
 		except Exception:
 			period = []
 	if not period:
 		try:
-			period = planning_period.get_default_period() or []
+			period = planning_period.periodes_par_defaut() or []
 		except Exception:
 			period = []
 
@@ -193,7 +196,7 @@ def generate_planning_pdf(filters):
 		"app_logo": file_utils.get_app_logo(),
 		"generated_on": datetime.now().strftime("%d/%m/%Y à %H:%M"),
 		"fuseau_horaire": (period[0].get("fuseau_horaire") if period else "") or "GMT +1",
-		"type_planning": planning_calendar.get_planning_type(
+		"type_planning": planning_calendar.type_planning(
 			niveau_filiere.name if niveau_filiere else None, week_start, academic_year
 		),
 		"period": [

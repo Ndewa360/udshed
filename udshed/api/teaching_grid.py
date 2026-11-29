@@ -98,6 +98,12 @@ def get_academic_teaching_unit(academic_year,faculty,filiere,niveau,semestre):
 
 def _get_academic_teaching_unit_impl(academic_year,faculty,filiere,niveau,semestre):
     planning_permission.assert_can_manage_grid(academic_year, faculty, filiere, niveau)
+    return grille_classe(academic_year, faculty, filiere, niveau, semestre)
+
+
+def grille_classe(academic_year, faculty, filiere, niveau, semestre):
+    """Grille d'une classe pour un semestre, au format de la page d'édition. SANS contrôle d'accès :
+    l'appelant l'a fait (page d'édition, ou udshed.api.consultation pour l'étudiant et sa seule classe)."""
     if not (academic_year and filiere and niveau and semestre):
         return {
             "stats": {"ue_count": 0, "course_count": 0, "total_credits": 0, "total_hours": 0},

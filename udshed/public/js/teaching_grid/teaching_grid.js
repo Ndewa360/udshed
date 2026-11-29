@@ -2,9 +2,12 @@ window.Udshed = window.Udshed || {};
 window.Udshed.TeachingGrid = window.Udshed.TeachingGrid || {};
 
 window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
-    constructor(wrapper, canEdit = true) {
+    // options.container : élément où dessiner la grille (plusieurs grilles par page : semestres 1 et 2) ;
+    // options.titre : titre fixe du panneau. Chaque instance ne touche que les éléments de son conteneur.
+    constructor(wrapper, canEdit = true, options = {}) {
         this.wrapper = wrapper;
         this.page = wrapper.page;
+        this.options = options || {};
         this.canEdit = Boolean(canEdit);
         this.datatable = null;
         this.initData()
@@ -21,14 +24,19 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
             course_count: 0,
             ue_count: 0
         }
-        $('#stat-ue').text(0);
-        $('#stat-courses').text(0);
-        $('#stat-credits').text(0);
-        $('#stat-hours').text(0);
+        this.$el('[data-stat="ue"]').text(0);
+        this.$el('[data-stat="courses"]').text(0);
+        this.$el('[data-stat="credits"]').text(0);
+        this.$el('[data-stat="hours"]').text(0);
         this.update_title()
         this.update_totals([]);
     }
     
+    // Éléments de CETTE grille uniquement.
+    $el(selecteur) {
+        return this.$root ? this.$root.find(selecteur) : $();
+    }
+
     refresh() {
         this.load_data(this.filters);
     }
@@ -40,27 +48,42 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
         this.update_title()
         
         // $('#semester-title').text(this.filters.semester);
-        $('.table-area').html('<div class="text-center text-muted loading"><i class="fa fa-spinner fa-spin"></i> Chargement...</div>');
+        this.$el('.table-area').html('<div class="text-center text-muted loading"><i class="fa fa-spinner fa-spin"></i> Chargement...</div>');
         
         Udshed.TeachingGrid.UtilsQueries.load_data(me.filters,(data)=>{
             if (data) {
                     me.data = data.grid
                     me.stat = data.stats
-                    $('#stat-ue').text(data.stats.ue_count || 0);
-                    $('#stat-courses').text(data.stats.course_count || 0);
-                    $('#stat-credits').text(data.stats.total_credits || 0);
-                    $('#stat-hours').text(data.stats.total_hours || 0);
-                    me.render_datatable(true);
-                    me.update_totals(data);
+                    me.show_data(data);
                 } else {
-                    $('.table-area').html('<div class="text-center text-muted">Aucune donnée disponible</div>');
+                    me.$el('.table-area').html('<div class="text-center text-muted">Aucune donnée disponible</div>');
                 }
         });
     }
+    // Données déjà chargées (consultation : les deux semestres arrivent en un seul appel).
+    show_data(data) {
+        this.data = data.grid || [];
+        this.stat = data.stats || this.stat;
+        this.$el('[data-stat="ue"]').text(this.stat.ue_count || 0);
+        this.$el('[data-stat="courses"]').text(this.stat.course_count || 0);
+        this.$el('[data-stat="credits"]').text(this.stat.total_credits || 0);
+        this.$el('[data-stat="hours"]').text(this.stat.total_hours || 0);
+        if (!this.data.length) {
+            this.$el('.table-area').html(`<div class="text-center text-muted" style="padding:40px">${__("Aucun cours dans cette grille.")}</div>`);
+            this.datatable = null;
+            this.update_totals(data);
+            return;
+        }
+        this.render_datatable(true);
+        this.update_totals(data);
+    }
+
     update_title()
     {
-        const title = $('.panel-title');
-        if (this.filters?.semestre) {
+        const title = this.$el('.panel-title');
+        if (this.options.titre) {
+            title.text(this.options.titre);
+        } else if (this.filters?.semestre) {
             title.html(`Grille d'enseignement - Semestre <span id="semester-title">${this.filters.semestre.split(" ")[1]}</span>`);
         } else {
             title.text("Grille d'enseignement");
@@ -201,7 +224,8 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
         if (me.datatable && !is_new) {
             me.datatable.refresh(rows, columns);
         } else {			
-            me.datatable = new frappe.DataTable($('.table-area')[0],{
+            me.$el('.table-area').empty();
+            me.datatable = new frappe.DataTable(me.$el('.table-area')[0],{
                 columns: columns,
                 data: rows,
                 layout: 'fluid',
@@ -522,12 +546,12 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
             });
         });
         
-        $('#total-cm').text(totals.cm);
-        $('#total-td').text(totals.td);
-        $('#total-tp').text(totals.tp);
-        $('#total-tpe').text(totals.tpe);
-        $('#total-hours').text(totals.total);
-        $('.totals-row').show();
+        this.$el('[data-total="cm"]').text(totals.cm);
+        this.$el('[data-total="td"]').text(totals.td);
+        this.$el('[data-total="tp"]').text(totals.tp);
+        this.$el('[data-total="tpe"]').text(totals.tpe);
+        this.$el('[data-total="hours"]').text(totals.total);
+        this.$el('.totals-row').show();
     }
     
 
@@ -535,23 +559,24 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
         var me = this;
         
         // Container pour les statistiques
-        $(this.wrapper).find('.page-content').append(`
-            <div class="teaching-grid-container">
+        const $cible = this.options.container ? $(this.options.container) : $(this.wrapper).find('.page-content');
+        this.$root = $(`<div class="teaching-grid-container"></div>`).appendTo($cible);
+        this.$root.append(`
                 <div class="stats-container">
                     <div class="stat-card">
-                        <div class="stat-value" id="stat-ue">0</div>
+                        <div class="stat-value" data-stat="ue">0</div>
                         <div class="stat-label">UE</div>
                     </div>
                     <div class="stat-card">
-                        <div class="stat-value" id="stat-courses">0</div>
+                        <div class="stat-value" data-stat="courses">0</div>
                         <div class="stat-label">Cours</div>
                     </div>
                     <div class="stat-card">
-                        <div class="stat-value" id="stat-credits">0</div>
+                        <div class="stat-value" data-stat="credits">0</div>
                         <div class="stat-label">Crédits</div>
                     </div>
                     <div class="stat-card">
-                        <div class="stat-value" id="stat-hours">0</div>
+                        <div class="stat-value" data-stat="hours">0</div>
                         <div class="stat-label">Heures</div>
                     </div>
                 </div>
@@ -571,13 +596,12 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
                 </div>
                 
                 <div class="totals-row" style="display: none;">
-                    <span><strong>Total CM:</strong> <span id="total-cm">0</span>h</span>
-                    <span><strong>Total TD:</strong> <span id="total-td">0</span>h</span>
-                    <span><strong>Total TP:</strong> <span id="total-tp">0</span>h</span>
-                    <span><strong>Total TPE:</strong> <span id="total-tpe">0</span>h</span>
-                    <span><strong>Total heures:</strong> <span id="total-hours">0</span>h</span>
+                    <span><strong>Total CM:</strong> <span data-total="cm">0</span>h</span>
+                    <span><strong>Total TD:</strong> <span data-total="td">0</span>h</span>
+                    <span><strong>Total TP:</strong> <span data-total="tp">0</span>h</span>
+                    <span><strong>Total TPE:</strong> <span data-total="tpe">0</span>h</span>
+                    <span><strong>Total heures:</strong> <span data-total="hours">0</span>h</span>
                 </div>
-            </div>
 			<style>
 .teaching-grid-container {
     padding: 15px;
@@ -787,13 +811,14 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
 </style>
         `);
         
+        this.update_title();
         // Fiches d'édition (délégation : le tableau est redessiné à chaque chargement).
-        $(this.wrapper).on('click', '.tg-edit-cours', (e) => {
+        this.$root.on('click', '.tg-edit-cours', (e) => {
             e.preventDefault();
             e.stopPropagation();
             me.ouvrir_fiche_cours($(e.currentTarget).attr('data-code'));
         });
-        $(this.wrapper).on('click', '.tg-edit-ue', (e) => {
+        this.$root.on('click', '.tg-edit-ue', (e) => {
             e.preventDefault();
             e.stopPropagation();
             me.ouvrir_fiche_ue($(e.currentTarget).attr('data-ue'));
