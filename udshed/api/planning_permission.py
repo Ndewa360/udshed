@@ -6,6 +6,29 @@ from frappe import _
 ADMIN_ROLES = {"Administrator", "System Manager"}
 PLANNING_ROLES = {"Planning Manager", "Coordonateur"}
 TEACHER_ROLES = {"Teacher"}
+# Consultation (lecture seule) de la grille et du planning, dans le périmètre de l'utilisateur.
+LECTURE_ROLES = {"Registration Manager", "Agent de scolarité", "Doyen", "Vice-Doyen", "Directeur des Affaires Académiques",
+				 "Responsable des stages", "Recteur", "Vice-Recteur"}
+
+
+def _scope_lecture(scope, user):
+	from udshed.utils import perimetre
+
+	filieres = perimetre.filieres(user)
+	if filieres is None:
+		filieres = frappe.get_all("Field of study", pluck="name")
+	niveaux = frappe.get_all("Field of study Level", filters={"parent": ["in", filieres or [""]], "parenttype": "Field of study"},
+							 fields=["name", "level"])
+	scope.update(
+		lecteur=True,
+		academic_years=frappe.get_all("Academic Year", pluck="name"),
+		filieres=list(filieres),
+		faculties=sorted({f for f in frappe.get_all("Field of study", filters={"name": ["in", filieres or [""]]},
+													  pluck="faculte") if f}),
+		niveaux=[n.name for n in niveaux],
+		level_labels=sorted({n.level for n in niveaux if n.level}),
+	)
+	return scope
 DOCTYPES_WITH_PLANNING_PERMISSION = ("Planning Item", "Teaching Unit")
 
 
@@ -129,6 +152,11 @@ def get_scope(user=None):
 	if scope["is_admin"]:
 		return scope
 
+	# Personnel (scolarité, décanat, DAA, Rectorat…) : CONSULTATION de la grille et du planning des classes
+	# de son périmètre, sans aucune modification (can_plan reste faux).
+	if roles & LECTURE_ROLES and not roles & PLANNING_ROLES:
+		return _scope_lecture(scope, user)
+
 	if roles & PLANNING_ROLES:
 		if not teacher_name:
 			scope["can_plan"] = False
@@ -250,7 +278,9 @@ def _normalize_filters(scope, academic_year, faculty, filiere, niveau, teacher, 
 		if parent and str(parent) != str(filters["filiere"]):
 			frappe.throw(_("Accès refusé : ce niveau n'appartient pas à la filière sélectionnée."), frappe.PermissionError)
 
-	if not scope["can_plan"]:
+	if scope.get("lecteur"):
+		pass  # consultation : planning d'une classe du périmètre, ou d'un enseignant
+	elif not scope["can_plan"]:
 		if filters["teacher"] and filters["teacher"] != scope["teacher"]:
 			frappe.throw(_("Accès refusé : vous ne pouvez consulter que votre propre planning."), frappe.PermissionError)
 		if not filters["teacher"] and scope["teacher"]:
@@ -279,9 +309,18 @@ def assert_can_view_planning(academic_year=None, faculty=None, filiere=None, niv
 	scope = get_scope(user)
 	if scope["is_admin"]:
 		return _normalize_filters(scope, academic_year, faculty, filiere, niveau, teacher, require_filters)
-	if not (scope["can_plan"] or scope["teacher"]):
+	if not (scope["can_plan"] or scope["teacher"] or scope.get("lecteur")):
 		frappe.throw(_("Accès refusé : vous n'avez pas accès au planning."), frappe.PermissionError)
 	return _normalize_filters(scope, academic_year, faculty, filiere, niveau, teacher, require_filters)
+
+
+def assert_can_view_grid(academic_year=None, faculty=None, filiere=None, niveau=None, semestre=None, user=None):
+	"""Consultation d'une grille : les planificateurs (comme pour la modifier) et le personnel de son périmètre.
+	L'enseignant consulte ses propres cours (udshed.api.consultation.mes_cours)."""
+	scope = get_scope(user)
+	if scope.get("lecteur"):
+		return _normalize_filters(scope, academic_year, faculty, filiere, niveau, None, require_filters=False)
+	return assert_can_manage_grid(academic_year, faculty, filiere, niveau, semestre, user=user)
 
 
 def assert_can_plan(academic_year=None, faculty=None, filiere=None, niveau=None, teaching_unit=None, user=None, require_filters=True):

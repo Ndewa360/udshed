@@ -240,15 +240,15 @@ class TestFormuleDansSaisie(IntegrationTestCase):
         html = mock_pdf.call_args[0][0]
         # PV rendu par le modèle de document « Procès-verbal de matière » (éditeur de modèles).
         for fragment in [
-            "Année académique",
+            "Année Académique",  # libellés du PV d'origine
             self.academic_year.name,
             self.fos.name_of_field,
             self.student.matricule,
             (self.student.nom or "").upper(),
             self.student.prenom,
-            "PROCÈS-VERBAL DE LA MATIÈRE",
+            "PROCES VERBAL DE LA MATIERE",
             "Matricule",
-            "Nom et prénoms",
+            "Nom et Prénoms",
             "CC",
             "CCTP",
             "EXAMTP",

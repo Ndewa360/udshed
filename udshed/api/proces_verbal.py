@@ -389,7 +389,7 @@ def download_proces_verbal_pdf(academic_year, filiere, niveau, semestre):
         "semestre": semestre,
         "stats": frappe._dict(total=stats.get("total_etudiants"), admis=stats.get("admis"),
                               ajournes=stats.get("ajournes"), taux="{0} %".format(stats.get("taux_reussite", 0))),
-        "tableaux": {"etudiants": documents.pv_recap_tableau(data["ues"], data["etudiants"])},
+        "tableaux": {"etudiants": documents.pv_recap_tableau(data["ues"], data["etudiants"], semestre)},
     }
     nom = "PV_{0}_{1}_{2}_{3}.pdf".format(
         filiere.replace("/", "-"),
@@ -568,22 +568,6 @@ def contexte_pv_ue(data, filiere, niveau, semestre, academic_year):
 
     ue, matieres, stats = data["ue"], data["matieres"], data.get("statistiques") or {}
     credits_ue = flt(ue.get("credits"))
-    colonnes = [{"cle": "num", "titre": "N°"}, {"cle": "matricule", "titre": "Matricule"}, {"cle": "nom", "titre": "Nom et prénoms"}]
-    colonnes += [{"cle": "m:" + m["teaching_unit"], "groupe": "Matières",
-                  "titre": "{0} ({1:g} cr)".format(m.get("code") or m["teaching_unit"], flt(m.get("credits")))} for m in matieres]
-    colonnes += [{"cle": "note_ue", "titre": "Note UE"}, {"cle": "grade", "titre": "Grade"}, {"cle": "points", "titre": "Points"}]
-    lignes = []
-    for i, et in enumerate(data["etudiants"], start=1):
-        lg = {"num": i, "matricule": et.get("matricule"), "nom": "{0} {1}".format((et.get("nom") or "").upper(), et.get("prenom") or "").strip(),
-              "note_ue": documents.fmt(et.get("note_ue_pct")), "grade": et.get("grade") or "",
-              "points": documents.fmt(et.get("point")), "_marques": {}}
-        for m in matieres:
-            n = (et.get("notes") or {}).get(m["teaching_unit"]) or {}
-            if n.get("note_pct") is not None:
-                lg["m:" + m["teaching_unit"]] = documents.fmt(n["note_pct"]) + (" R" if n.get("est_rattrapage") else "")
-                if not n.get("valide"):
-                    lg["_marques"]["m:" + m["teaching_unit"]] = "echec"
-        lignes.append(lg)
     seuils = [s for s in (stats.get("seuils") or []) if isinstance(s, (int, float))]
     return {
         "classe": documents.libelle_classe(filiere, niveau),
@@ -594,7 +578,11 @@ def contexte_pv_ue(data, filiere, niveau, semestre, academic_year):
                               en_attente=stats.get("en_attente"), taux="{0} %".format(stats.get("taux_reussite", 0)),
                               seuil=" / ".join("{0:.0f} %".format(s) for s in seuils) or "selon le cycle"),
         "tableaux": {
-            "notes": {"colonnes": colonnes, "lignes": lignes, "vide": "Aucun étudiant inscrit dans cette UE."},
+            "notes": documents.pv_ue_tableau(matieres, data["etudiants"]),
+            "statistiques": {"colonnes": documents.TYPES["Procès-verbal d'UE"]["tableaux"]["statistiques"][1],
+                             "lignes": [{"inscrits": stats.get("inscrits"), "admis": stats.get("admis"),
+                                         "echecs": stats.get("echecs"), "en_attente": stats.get("en_attente"),
+                                         "taux": "{0:.2f} %".format(flt(stats.get("taux_reussite")))}]},
             "matieres": {"colonnes": documents.TYPES["Procès-verbal d'UE"]["tableaux"]["matieres"][1],
                          "lignes": [{"code": m.get("code"), "intitule": m.get("intitule"), "credits": m.get("credits"),
                                      "poids": "{0:.1f} %".format(flt(m.get("credits")) / credits_ue * 100) if credits_ue else ""}

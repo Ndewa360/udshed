@@ -307,7 +307,8 @@ class TestSaisieParType(IntegrationTestCase):
             )
         self.assertEqual(frappe.response["filecontent"], b"%PDF")
         html = mock_pdf.call_args[0][0]
-        self.assertIn("PROCÈS-VERBAL DE LA MATIÈRE", html)
+        self.assertIn("PROCES VERBAL DE LA MATIERE", html)  # titre du PV d'origine
+        self.assertIn("pv-notes", html)
         self.assertIn("12.0", html, "le CC saisi doit apparaître dans le PV")
         self.assertIn("15.0", html, "l'examen saisi doit apparaître dans le PV")
 

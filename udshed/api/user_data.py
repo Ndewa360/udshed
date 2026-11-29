@@ -99,6 +99,25 @@ def get_user_context():
 
 			data_result.append(coordo_data.copy())
 
+	# PERSONNEL EN CONSULTATION (scolarité, décanat, DAA, Rectorat) : grille et planning de son périmètre, sans modification.
+	if role is None and set(roles) & planning_permission.LECTURE_ROLES:
+		perimetre_lecture = planning_permission.get_scope(user)
+		facs = perimetre_lecture.get("faculties") or []
+		fils = perimetre_lecture.get("filieres") or []
+		data_result.append({
+			"role": "Lecture",
+			"faculty": [{"name": f, "faculte": frappe.db.get_value("Faculty", f, "faculty_name") or f} for f in facs],
+			"filiere": [{"name": f, "filiere": frappe.db.get_value("Field of study", f, "name_of_field") or f,
+						 "faculte": frappe.db.get_value("Field of study", f, "faculte")} for f in fils],
+			"niveau": [{"name": n.name, "level": n.level} for n in frappe.get_all(
+				"Field of study Level", filters={"parent": ["in", fils or [""]], "parenttype": "Field of study"},
+				fields=["name", "level"])],
+			"lock_faculty": len(facs) <= 1, "lock_filiere": len(fils) <= 1, "lock_niveau": False,
+			"can_create_course": False, "can_edit_course": False,
+			"default_academic_year": default_academic_year,
+			"academic_year_list": academic_year_list,
+		})
+
 	if "Teacher" in roles:
 		# ENSEIGNANT
 		Teacher = DocType("Teacher")

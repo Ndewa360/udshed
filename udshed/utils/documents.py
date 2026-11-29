@@ -61,11 +61,17 @@ TYPES = {
 							("stats.inscrits", "Inscrits"), ("stats.admis", "Admis"), ("stats.echecs", "Échecs"),
 							("stats.taux", "Taux de réussite")],
 		tableaux={
-			"notes": ("Notes des étudiants", _cols(("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom et prénoms"),
-												  ("cc", "CC"), ("cctp", "CCTP"), ("examtp", "EXAMTP"), ("exam", "EXAM"),
-												  ("moy", "MOY"), ("grade", "GRD"), ("points", "PTS"))),
+			# Largeurs du PV d'origine (mm) ; modifiables dans l'éditeur.
+			"notes": ("Notes des étudiants", _cols(
+				("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom et Prénoms"), ("cc", "CC"), ("cctp", "CCTP"),
+				("examtp", "EXAMTP"), ("exam", "EXAM"), ("moy", "MOY"), ("grade", "GRD"), ("points", "PTS"),
+				num={"largeur": 11}, matricule={"largeur": 22.5}, nom={"largeur": 90}, cc={"largeur": 14},
+				cctp={"largeur": 14}, examtp={"largeur": 14}, exam={"largeur": 14}, moy={"largeur": 15.5},
+				grade={"largeur": 13}, points={"largeur": 13.5})),
 			"evaluations": ("Évaluations effectuées", _cols(("type", "Type"), ("code", "Code"), ("matiere", "Matière"),
 															 ("date", "Date"))),
+			"statistiques": ("Statistiques de la matière", _cols(("inscrits", "Inscrits"), ("admis", "Admis"),
+																  ("echecs", "Echecs"), ("taux", "Taux de réussite"))),
 		}),
 	"Procès-verbal d'UE": dict(
 		sujet="Examens et résultats", format="A4 paysage",
@@ -74,22 +80,33 @@ TYPES = {
 							("stats.en_attente", "En attente"), ("stats.taux", "Taux de réussite"),
 							("stats.seuil", "Seuil de validation")],
 		tableaux={
-			"notes": ("Notes par matière de l'UE (une colonne par matière)",
-					  _cols(("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom et prénoms"), ("note_ue", "Note UE"),
-							("grade", "Grade"), ("points", "Points"))),
+			"notes": ("Notes par matière de l'UE (une colonne par matière : code, puis ses crédits)",
+					  _cols(("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom et Prénoms"), ("note_ue", "Note UE"),
+							("grade", "Grade"), ("points", "Points"),
+							num={"largeur": 10}, matricule={"largeur": 26}, nom={"largeur": 78},
+							note_ue={"classe": "ue-note"}, grade={"largeur": 20}, points={"largeur": 20})),
 			"matieres": ("Matières de l'UE", _cols(("code", "Code"), ("intitule", "Matière"), ("credits", "Crédits"),
-												  ("poids", "Poids"))),
+												  ("poids", "Poids"), code={"largeur": 18}, credits={"largeur": 15},
+												  poids={"largeur": 15})),
+			"statistiques": ("Statistiques de l'UE", _cols(("inscrits", "Inscrits"), ("admis", "Admis"), ("echecs", "Echecs"),
+															("en_attente", "En attente"), ("taux", "Taux de réussite"))),
 		}),
 	"Procès-verbal récapitulatif": dict(
 		sujet="Examens et résultats", format="A3 paysage",
 		variables=CLASSE + [("stats.total", "Étudiants"), ("stats.admis", "Admis"), ("stats.ajournes", "Ajournés"),
 							("stats.taux", "Taux de réussite")],
 		tableaux={
-			"etudiants": ("Récapitulatif par étudiant (une colonne par UE)",
-						  _cols(("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom"), ("sem_ant_mpc", "MPC (sem. N-1)"),
-								("sem_ant_tcc", "TCC (sem. N-1)"), ("tci", "TCI (semestre)"), ("tcc", "TCC (semestre)"),
-								("cycle_tci", "TCI (cycle)"), ("cycle_tcc", "TCC (cycle)"), ("cycle_pct", "% validé (cycle)"),
-								("mps", "MPS"), ("mpc", "MPC"), ("mention", "Mention"))),
+			# Plusieurs UE par étudiant : une colonne par UE (code vertical, crédits dessous), ajoutée à l'impression.
+			"etudiants": ("Récapitulatif par étudiant (une colonne par UE : code vertical, crédits dessous)",
+						  _cols(("num", "Num"), ("matricule", "Matricule"), ("nom", "Nom"), ("sem_ant_mpc", "MPC"),
+								("sem_ant_tcc", "TCC"), ("tci", "TCI"), ("tcc", "TCC"), ("cycle_tci", "TCI"),
+								("cycle_tcc", "TCC"), ("cycle_pct", "%val"), ("mps", "MPS"), ("mpc", "MPC"),
+								("mention", "MENTION"),
+								num={"largeur": 10, "vertical": 1}, matricule={"largeur": 24}, nom={"largeur": 96},
+								sem_ant_mpc={"largeur": 14.5}, sem_ant_tcc={"largeur": 14.5}, tci={"largeur": 14.5},
+								tcc={"largeur": 14.5}, cycle_tci={"largeur": 14.5}, cycle_tcc={"largeur": 14.5},
+								cycle_pct={"largeur": 14.5}, mps={"largeur": 14.5, "vertical": 1},
+								mpc={"largeur": 14.5, "vertical": 1}, mention={"largeur": 24, "vertical": 1})),
 		}),
 	"Résultats académiques": dict(
 		sujet="Examens et résultats", format="A4 paysage",
@@ -399,7 +416,13 @@ def colonnes_effectives(table, el):
 		vues.add(c["cle"])
 		if r.get("masquer"):
 			continue
-		choisies.append({**c, "titre": r.get("titre") or c["titre"]})
+		col = {**c, "titre": r.get("titre") or c["titre"]}
+		# Réglages de mise en page de l'éditeur : largeur (mm) et en-tête vertical.
+		if flt(r.get("largeur")):
+			col["largeur"] = flt(r["largeur"])
+		if r.get("vertical") is not None and r.get("vertical") != "":
+			col["vertical"] = 1 if str(r["vertical"]) in ("1", "true", "True") else 0
+		choisies.append(col)
 	# Colonnes absentes des réglages (calculées à l'impression) : insérées à leur position d'origine.
 	resultat = []
 	for c in colonnes:
@@ -478,9 +501,14 @@ def tableau_html(el, ctx):
 			for x in table["legende"]) + "</div>"
 	texte_vide = el.get("texte_vide") if el.get("texte_vide") is not None else table.get("cellule_vide")
 
+	def libelle(texte, vertical):
+		# En-tête vertical (codes d'UE du PV récapitulatif…) : texte tourné de 90°, la case garde sa largeur.
+		return f"<div class='vt-box'><span class='vt'>{escape_html(texte)}</span></div>" if vertical else escape_html(texte)
+
 	def th(c, extra=""):
-		classe = f" class='{escape_html(c['classe'])}'" if c.get("classe") else ""
-		return f"<th{classe}{extra}>{escape_html(c['titre'])}</th>"
+		classes = " ".join(x for x in [c.get("classe") or "", "vertical" if c.get("vertical") else ""] if x)
+		classe = f" class='{escape_html(classes)}'" if classes else ""
+		return f"<th{classe}{extra}>{libelle(c['titre'], c.get('vertical'))}</th>"
 
 	if any(c.get("groupe") for c in colonnes):
 		ligne1, ligne2, i = [], [], 0
@@ -491,14 +519,25 @@ def tableau_html(el, ctx):
 				while j < len(colonnes) and colonnes[j].get("groupe") == c["groupe"]:
 					ligne2.append(th(colonnes[j]))
 					j += 1
-				ligne1.append(f"<th colspan='{j - i}'>{escape_html(c['groupe'])}</th>")
+				vertical = any(colonnes[k].get("groupe_vertical") for k in range(i, j))
+				classe = " class='groupe vertical'" if vertical else " class='groupe'"
+				ligne1.append(f"<th colspan='{j - i}'{classe}>{libelle(c['groupe'], vertical)}</th>")
 				i = j
 			else:
 				ligne1.append(th(c, " rowspan='2'"))
 				i += 1
-		entete = f"<tr>{''.join(ligne1)}</tr><tr>{''.join(ligne2)}</tr>"
+		entete = f"<tr class='entete-1'>{''.join(ligne1)}</tr><tr class='entete-2'>{''.join(ligne2)}</tr>"
 	else:
-		entete = "<tr>" + "".join(th(c) for c in colonnes) + "</tr>"
+		entete = "<tr class='entete-1'>" + "".join(th(c) for c in colonnes) + "</tr>"
+	# Ligne de titre dans le tableau (ex. « Évaluations effectuées : »), réglable dans l'éditeur.
+	titre_tableau = el.get("titre_tableau") if el.get("titre_tableau") is not None else table.get("titre")
+	if titre_tableau:
+		entete = f"<tr class='titre-tableau'><th colspan='{len(colonnes)}'>{escape_html(titre_tableau)}</th></tr>" + entete
+	# Largeurs (mm) : colonnes réglées dans l'éditeur ou fixées par le document ; les autres se partagent le reste.
+	colgroup = ""
+	if any(flt(c.get("largeur")) for c in colonnes):
+		colgroup = "<colgroup>" + "".join(
+			f"<col style='width:{flt(c['largeur']):g}mm'>" if flt(c.get("largeur")) else "<col>" for c in colonnes) + "</colgroup>"
 	corps = []
 	for lg in lignes:
 		if lg.get("_section"):
@@ -524,8 +563,10 @@ def tableau_html(el, ctx):
 		corps.append(f"<tr><td colspan='{len(colonnes)}'>{escape_html(table.get('vide') or _('Aucune ligne.'))}</td></tr>")
 	hauteur = flt(el.get("hauteur_ligne"))
 	style_ligne = f"<style>table.donnees td {{ height: {hauteur}mm; }}</style>" if hauteur else ""
-	return (f"{style_ligne}{legende}<table class='donnees {escape_html(table.get('classe') or '')}' "
-			f"style='font-size:{taille}pt'><thead>{entete}</thead><tbody>{''.join(corps)}</tbody></table>")
+	classes = " ".join(x for x in ["donnees", "largeurs" if colgroup else "", table.get("classe") or "",
+								   el.get("classe_css") or ""] if x)
+	return (f"{style_ligne}{legende}<table class='{escape_html(classes)}' "
+			f"style='font-size:{taille}pt'>{colgroup}<thead>{entete}</thead><tbody>{''.join(corps)}</tbody></table>")
 
 
 # ---------------------------------------------------------------------- #
@@ -546,24 +587,32 @@ def exemple(type_acte):
 		t["evaluations"] = {"colonnes": TYPES[type_acte]["tableaux"]["evaluations"][1],
 							"lignes": [{"type": "CC", "code": "", "matiere": "INF111", "date": "15-11-2026"},
 									   {"type": "EXAM", "code": "", "matiere": "INF111", "date": "20-01-2027"}]}
+		t["statistiques"] = {"colonnes": TYPES[type_acte]["tableaux"]["statistiques"][1],
+							 "lignes": [{"inscrits": 4, "admis": 3, "echecs": 1, "taux": "75,00 %"}]}
 	elif type_acte == "Procès-verbal d'UE":
 		base.update(ue=frappe._dict(code="UE11", intitule="Programmation", credits=6),
 					stats=frappe._dict(inscrits=4, admis=3, echecs=1, en_attente=0, taux="75 %", seuil="50 %"))
-		cols = TYPES[type_acte]["tableaux"]["notes"][1]
-		t["notes"] = {"colonnes": cols[:3] + [{"cle": "m1", "titre": "INF111 (3 cr)", "groupe": "Matières"},
-											  {"cle": "m2", "titre": "INF112 (3 cr)", "groupe": "Matières"}] + cols[3:],
-					  "lignes": [{"num": i + 1, "matricule": m, "nom": n, "m1": 55.0, "m2": 62.5, "note_ue": 58.75,
-								  "grade": "C+", "points": 2.3} for i, (m, n) in enumerate(etudiants)]}
+		matieres = [{"teaching_unit": "m1", "code": "INF111", "credits": 3}, {"teaching_unit": "m2", "code": "INF112", "credits": 3}]
+		t["notes"] = pv_ue_tableau(matieres, [
+			{"matricule": m, "nom": n, "note_ue_pct": 58.75 if i != 3 else 42.5, "grade": "C+" if i != 3 else "D",
+			 "point": 2.3 if i != 3 else 1.0,
+			 "notes": {"m1": {"note_pct": 55.0, "valide": 1}, "m2": {"note_pct": 62.5 if i != 3 else 30.0, "valide": i != 3,
+																	"est_rattrapage": i == 3}}}
+			for i, (m, n) in enumerate(etudiants)])
 		t["matieres"] = {"colonnes": TYPES[type_acte]["tableaux"]["matieres"][1],
 						 "lignes": [{"code": "INF111", "intitule": "Algorithmique", "credits": 3, "poids": "50,0 %"},
 									{"code": "INF112", "intitule": "Langage C", "credits": 3, "poids": "50,0 %"}]}
+		t["statistiques"] = {"colonnes": TYPES[type_acte]["tableaux"]["statistiques"][1],
+							 "lignes": [{"inscrits": 4, "admis": 3, "echecs": 1, "en_attente": 0, "taux": "75,00 %"}]}
 	elif type_acte == "Procès-verbal récapitulatif":
 		base.update(stats=frappe._dict(total=4, admis=3, ajournes=1, taux="75 %"))
-		t["etudiants"] = pv_recap_tableau([{"code": "UE11", "credits": 6, "name": "u1"}, {"code": "UE12", "credits": 6, "name": "u2"}],
-										  [frappe._dict(matricule=m, nom=n, prenom="", sem_ant_mpc=None, sem_ant_tcc=None,
-														resultats={"u1": {"grade": "B", "valide": 1}, "u2": {"grade": "D", "valide": 0}},
-														total_credits=12, credits_obtenus=6, cycle_tci=12, cycle_tcc=6, cycle_pct=50,
-														mps=2.4, mpc=None, mention_short="P") for m, n in etudiants])
+		ues = [{"code": f"INF11{i}", "credits": 6 if i < 3 else 4, "name": f"u{i}"} for i in range(1, 7)]
+		t["etudiants"] = pv_recap_tableau(ues, [
+			frappe._dict(matricule=m, nom=n.split()[0], prenom=n.split()[1], sem_ant_mpc=None, sem_ant_tcc=None,
+						 resultats={u["name"]: {"grade": "D" if (k + j) % 4 == 0 else "B", "valide": (k + j) % 4 != 0}
+									for j, u in enumerate(ues)},
+						 total_credits=30, credits_obtenus=24, cycle_tci=30, cycle_tcc=24, cycle_pct=80,
+						 mps=2.4, mpc=2.4, mention_short="AB") for k, (m, n) in enumerate(etudiants)], semestre="Semestre 1")
 	elif type_acte == "Résultats académiques":
 		base.update(session="Session normale", stats=frappe._dict(total=4, admis=3, echecs=1, moyenne="11,25", taux="75"))
 		t["resultats"] = {"colonnes": TYPES[type_acte]["tableaux"]["resultats"][1],
@@ -752,16 +801,29 @@ def fmt(v, decimales=2):
 		return str(v)
 
 
-def pv_recap_tableau(ues, etudiants):
-	"""Tableau du PV récapitulatif (en-têtes groupés : semestre N-1, UE, semestre, cycle)."""
-	colonnes = [{"cle": "num", "titre": "N°"}, {"cle": "matricule", "titre": "Matricule"}, {"cle": "nom", "titre": "Nom"},
-				{"cle": "sem_ant_mpc", "titre": "MPC", "groupe": "SEM N-1"}, {"cle": "sem_ant_tcc", "titre": "TCC", "groupe": "SEM N-1"}]
-	colonnes += [{"cle": f"ue:{u['name']}", "titre": f"{u['code']} ({u['credits']})", "groupe": "Unités d'enseignement"}
-				 for u in ues]
-	colonnes += [{"cle": "tci", "titre": "TCI", "groupe": "Semestre"}, {"cle": "tcc", "titre": "TCC", "groupe": "Semestre"},
-				 {"cle": "cycle_tci", "titre": "TCI", "groupe": "Cycle"}, {"cle": "cycle_tcc", "titre": "TCC", "groupe": "Cycle"},
-				 {"cle": "cycle_pct", "titre": "%val", "groupe": "Cycle"},
-				 {"cle": "mps", "titre": "MPS"}, {"cle": "mpc", "titre": "MPC"}, {"cle": "mention", "titre": "Mention"}]
+def pv_recap_tableau(ues, etudiants, semestre=None):
+	"""Tableau du PV récapitulatif, structure du PV d'origine : plusieurs UE par étudiant, chaque UE en
+	colonne (code vertical en en-tête, crédits dessous), groupes verticaux « SEM N-1 », « Semestre n » et
+	« Cycle », puis MPS, MPC et mention ; une UE non validée est marquée (classe « echec »)."""
+	base = {c["cle"]: c for c in TYPES["Procès-verbal récapitulatif"]["tableaux"]["etudiants"][1]}
+	numero = (str(semestre or "").split() or [""])[-1]
+	libelle_semestre = f"Semestre {numero}".strip() if numero else "Semestre"
+
+	def col(cle, groupe=None):
+		c = dict(base[cle])
+		if groupe:
+			c.update(groupe=groupe, groupe_vertical=1)
+		if cle in ("tci", "tcc", "mps", "mpc"):  # en gras sur le PV d'origine
+			c["classe"] = " ".join(x for x in [c.get("classe"), "gras"] if x)
+		if cle == "cycle_pct":
+			c["classe"] = "pct"
+		return c
+
+	colonnes = [col("num"), col("matricule"), col("nom"), col("sem_ant_mpc", "SEM N-1"), col("sem_ant_tcc", "SEM N-1")]
+	colonnes += [{"cle": f"ue:{u['name']}", "titre": f"{flt(u['credits']):g}", "groupe": u["code"], "groupe_vertical": 1,
+				  "classe": "ue"} for u in ues]
+	colonnes += [col("tci", libelle_semestre), col("tcc", libelle_semestre), col("cycle_tci", "Cycle"),
+				 col("cycle_tcc", "Cycle"), col("cycle_pct", "Cycle"), col("mps"), col("mpc"), col("mention")]
 	lignes = []
 	for i, et in enumerate(etudiants, start=1):
 		lg = {"num": i, "matricule": et.get("matricule"), "nom": " ".join(x for x in [(et.get("nom") or "").upper(), et.get("prenom")] if x),
@@ -775,7 +837,33 @@ def pv_recap_tableau(ues, etudiants):
 			if r.get("grade") and not r.get("valide"):
 				lg["_marques"][f"ue:{u['name']}"] = "echec"
 		lignes.append(lg)
-	return {"colonnes": colonnes, "lignes": lignes, "vide": "Aucun étudiant inscrit pour cette classe."}
+	return {"colonnes": colonnes, "lignes": lignes, "vide": "Aucun étudiant inscrit pour cette classe.", "classe": "pv-recap"}
+
+
+def pv_ue_tableau(matieres, etudiants):
+	"""Tableau du PV d'UE, structure du PV d'origine : une colonne par matière de l'UE (code en en-tête,
+	crédits dessous « 3 Cr »), puis note de l'UE, grade et points. Note non validée : classe « echec » ;
+	note de rattrapage : « R »."""
+	base = TYPES["Procès-verbal d'UE"]["tableaux"]["notes"][1]
+	colonnes = base[:3] + [{"cle": "m:" + m["teaching_unit"], "groupe": m.get("code") or m["teaching_unit"],
+							"titre": "{0:g} Cr".format(flt(m.get("credits"))), "classe": "matiere"} for m in matieres] + base[3:]
+	lignes = []
+	for i, et in enumerate(etudiants, start=1):
+		lg = {"num": i, "matricule": et.get("matricule"),
+			  "nom": "{0} {1}".format((et.get("nom") or "").upper(), et.get("prenom") or "").strip(),
+			  "note_ue": fmt(et.get("note_ue_pct")), "grade": et.get("grade") or "", "points": fmt(et.get("point")),
+			  "_marques": {}}
+		for m in matieres:
+			n = (et.get("notes") or {}).get(m["teaching_unit"]) or {}
+			if n.get("note_pct") is None:
+				continue
+			cle = "m:" + m["teaching_unit"]
+			lg[cle] = fmt(n["note_pct"]) + (" R" if n.get("est_rattrapage") else "")
+			marques = [x for x in ("echec" if not n.get("valide") else "", "rattrapage" if n.get("est_rattrapage") else "") if x]
+			if marques:
+				lg["_marques"][cle] = " ".join(marques)
+		lignes.append(lg)
+	return {"colonnes": colonnes, "lignes": lignes, "vide": "Aucun étudiant inscrit dans cette UE.", "classe": "pv-ue"}
 
 
 JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]

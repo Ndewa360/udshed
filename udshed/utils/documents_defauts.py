@@ -44,35 +44,113 @@ PV_SIGN = ["VICE-DOYEN", "COORDONNATEUR", "RESPONSABLE ACADÉMIQUE", "CHEF D'UNI
 CLASSE_LIGNE = "Classe {{ classe.code }} — {{ classe.filiere }} {{ classe.niveau }} · Année académique {{ annee }} · {{ semestre }}"
 
 
+# ---------------------------------------------------------------------- #
+#  Procès-verbaux : mise en page des PV d'origine (tout reste modifiable dans l'éditeur)
+# ---------------------------------------------------------------------- #
+PV_BLEU = "#071c9d"
+
+
+def _entete_pv(L):
+	"""Établissement, faculté et filière à gauche (bleu), logo à droite, filet gris (PV de matière et d'UE d'origine)."""
+	return [
+		_t(10, 7, L - 60, 8, "{{ etablissement.nom }}", 15, gras=True, couleur=PV_BLEU, police="Arial"),
+		_t(10, 15, L - 60, 6, "{{ classe.faculte }}", 10.5, couleur=PV_BLEU, police="Arial"),
+		_t(10, 21, L - 60, 6, "{{ classe.filiere }}", 10, couleur=PV_BLEU, police="Arial"),
+		{"type": "logo", "x": L - 40, "y": 4, "w": 29, "h": 25},
+		{"type": "cadre", "x": 10, "y": 30.5, "w": L - 20, "h": 0.7, "bordure": 0.35, "couleur": "#999999", "fond": "#999999"},
+	]
+
+
+def _cases_pv(L, y, h, cases, fond="#dce2e8", bordure=0.55, couleur="#222222", taille=14, police=None):
+	"""Rangée de cases encadrées (code de la classe | année académique | semestre)."""
+	x, res = 10.0, []
+	for largeur, texte, taille_case in cases:
+		res.append({"type": "cadre", "x": x, "y": y, "w": largeur, "h": h, "bordure": bordure, "couleur": couleur,
+					"fond": fond})
+		lignes = texte.count("\n") + 1
+		hauteur_texte = (taille_case or taille) * 0.42 * lignes
+		res.append(_t(x + 1, y + max((h - hauteur_texte) / 2 - 0.5, 0.5), largeur - 2, h - 1, texte, taille_case or taille,
+					  gras=True, align="center", **({"police": police} if police else {})))
+		x += largeur
+	return res
+
+
+def _signatures_pv(L, y, libelles, fond=None, couleur="#222222", bordure=0.55):
+	"""Cases de signature encadrées (PV d'origine)."""
+	n = len(libelles)
+	ecart = 6
+	w = (L - 20 - ecart * (n - 1)) / n
+	res = []
+	for i, lib in enumerate(libelles):
+		x = 10 + i * (w + ecart)
+		res.append({"type": "cadre", "x": x, "y": y, "w": w, "h": 9, "bordure": bordure, "couleur": couleur,
+					**({"fond": fond} if fond else {})})
+		res.append(_t(x, y + 2, w, 6, lib, 10, gras=True, align="center"))
+	return res
+
+
+def _pv_matiere(L):
+	tiers = (L - 20) / 3
+	return _entete_pv(L) + _cases_pv(L, 34, 14, [(tiers, "{{ classe.code }}", 14),
+												  (tiers, "Année Académique\n{{ annee }}", 12),
+												  (tiers, "{{ semestre }}", 14)]) + [
+		{"type": "cadre", "x": 10, "y": 48, "w": L - 20, "h": 9, "bordure": 0.55, "couleur": "#222222"},
+		_t(12, 50, L - 24, 6, "PROCES VERBAL DE LA MATIERE: {{ matiere.intitule }}({{ matiere.code }})", 10.5,
+		   gras=True, align="center"),
+		# « Credits: » (rouge) puis statistiques ; évaluations à droite : tableaux fixes, côte à côte.
+		{"type": "cadre", "x": 10, "y": 62, "w": 38, "h": 5.5, "bordure": 0.3, "couleur": "#333333", "fond": "#eef1f3"},
+		_t(10, 62.6, 38, 5, "Credits:", 8.5, gras=True, align="center", couleur="#d00000"),
+		_tableau(L, 67.5, "statistiques", 14, 8.5, w=150, position_fixe=1, classe_css="pv-stats"),
+		_tableau(L, 60, "evaluations", 25, 7.5, x=166, w=L - 176, position_fixe=1, classe_css="pv-eval",
+				 titre_tableau="Evaluations effectuées:"),
+		_tableau(L, 88, "notes", 100, 9, classe_css="pv-notes"),
+	] + _signatures_pv(L, 192, ["VICE DOYEN", "COORDONATEUR", "RESP ACADEMIQUE", "CHEF UNITE"])
+
+
+def _pv_ue(L):
+	tiers = (L - 20) / 3
+	return _entete_pv(L) + _cases_pv(L, 34, 13, [(tiers, "{{ classe.code }}", 13),
+												  (tiers, "Année Académique\n{{ annee }}", 12),
+												  (tiers, "{{ semestre }}", 13)], fond="#e6e6e6", bordure=0.3,
+										 couleur="#999999") + [
+		{"type": "cadre", "x": 10, "y": 47, "w": L - 20, "h": 8, "bordure": 0.3, "couleur": "#999999", "fond": "#f5f5f5"},
+		_t(12, 48.5, L - 24, 6, "PROCES VERBAL DE L'UE : {{ ue.intitule }} ({{ ue.code }})", 11, gras=True, align="center"),
+		{"type": "cadre", "x": 10, "y": 59, "w": 34, "h": 5.5, "bordure": 0.3, "couleur": "#999999", "fond": "#f0f0f0"},
+		_t(10, 59.6, 34, 5, "Crédits: {{ ue.credits }}", 9, gras=True, align="center", couleur="#ff0000"),
+		_tableau(L, 64.5, "statistiques", 15, 9, w=142, position_fixe=1, classe_css="pv-stats"),
+		_tableau(L, 59, "matieres", 26, 8, x=158, w=L - 168, position_fixe=1, classe_css="pv-eval",
+				 titre_tableau="Matières de l'UE (grille d'enseignement) :"),
+		_tableau(L, 88, "notes", 96, 9, classe_css="pv-ue",
+				 texte_apres="Moyenne de l'UE pondérée par les crédits des matières — seuil de validation : {{ stats.seuil }}"
+							 " — la meilleure note entre session normale et rattrapage est retenue (R : rattrapage).",
+				 taille_apres=7.5),
+	] + _signatures_pv(L, 190, ["VICE DOYEN", "COORDONATEUR", "RESP ACADEMIQUE", "CHEF UNITE"], fond="#f0f0f0",
+					   couleur="#999999", bordure=0.3)
+
+
+def _pv_recap(L):
+	larg = L - 20
+	return _cases_pv(L, 8, 28, [(larg * 0.22, "{{ classe.code_filiere }}", 20),
+								 (larg * 0.43, "Année Académique\n{{ annee }}", 18),
+								 (larg * 0.35, "{{ semestre }}", 20)], fond="#ffffff", bordure=0.3, couleur="#aaaaaa",
+					 police="Times New Roman") + [
+		_t(10, 39, L - 20, 9, "PROCES VERBAL RECAPITULATIF", 14, gras=True, align="center", police="Times New Roman"),
+		_tableau(L, 50, "etudiants", 200, 9, classe_css="pv-recap"),
+		_t(10, 254, L - 20, 6, "ESPACE SIGNATURE", 8, gras=True, align="center", couleur="#1a5276"),
+		{"type": "cadre", "x": 10, "y": 259.5, "w": L - 20, "h": 0.4, "bordure": 0.2, "couleur": "#1a5276", "fond": "#1a5276"},
+	] + [x for i, lib in enumerate(["Le Coordonnateur", "Le Responsable Académique", "Le Chef d'Établissement"])
+		 for x in ({"type": "cadre", "x": 10 + i * (L - 20) / 3 + ((L - 20) / 3 - 55) / 2, "y": 274, "w": 55, "h": 0.3,
+					"bordure": 0.2, "couleur": "#1c2333", "fond": "#1c2333"},
+				   _t(10 + i * (L - 20) / 3, 275.5, (L - 20) / 3, 5, lib, 7, align="center", couleur="#34495e"))]
+
+
 def _elements(type_acte, L):
 	if type_acte == "Procès-verbal de matière":
-		return _entete(L) + [
-			_titre(L, 35, "PROCÈS-VERBAL DE LA MATIÈRE : {{ matiere.intitule }} ({{ matiere.code }})", 14),
-			_t(10, 45, L - 20, 6, CLASSE_LIGNE, 9, align="center"),
-			_t(10, 51, L - 20, 6, "Inscrits : {{ stats.inscrits }} · Admis : {{ stats.admis }} · Échecs : {{ stats.echecs }} · "
-								  "Taux de réussite : {{ stats.taux }}", 9, align="center", gras=True),
-			_tableau(L, 59, "evaluations", 18, 7.5, w=140),
-			_tableau(L, 80, "notes", 100, 8),
-		] + _signatures(L, 184, PV_SIGN)
+		return _pv_matiere(L)
 	if type_acte == "Procès-verbal d'UE":
-		return _entete(L) + [
-			_titre(L, 35, "PROCÈS-VERBAL DE L'UE : {{ ue.intitule }} ({{ ue.code }}) — {{ ue.credits }} crédits", 14),
-			_t(10, 45, L - 20, 6, CLASSE_LIGNE, 9, align="center"),
-			_t(10, 51, L - 20, 6, "Inscrits : {{ stats.inscrits }} · Admis : {{ stats.admis }} · Échecs : {{ stats.echecs }} · "
-								  "En attente : {{ stats.en_attente }} · Taux de réussite : {{ stats.taux }}", 9, align="center", gras=True),
-			_tableau(L, 59, "matieres", 18, 7.5, w=150),
-			_tableau(L, 80, "notes", 100, 8, texte_apres="Moyenne de l'UE pondérée par les crédits des matières — seuil de "
-														 "validation : {{ stats.seuil }} — la meilleure note entre session "
-														 "normale et rattrapage est retenue.", taille_apres=7),
-		] + _signatures(L, 184, PV_SIGN)
+		return _pv_ue(L)
 	if type_acte == "Procès-verbal récapitulatif":
-		return _entete(L) + [
-			_titre(L, 35, "PROCÈS-VERBAL RÉCAPITULATIF", 18),
-			_t(10, 46, L - 20, 7, CLASSE_LIGNE, 11, align="center"),
-			_t(10, 53, L - 20, 6, "Étudiants : {{ stats.total }} · Admis : {{ stats.admis }} · Ajournés : {{ stats.ajournes }} · "
-								  "Taux de réussite : {{ stats.taux }}", 10, align="center", gras=True),
-			_tableau(L, 62, "etudiants", 180, 7.5),
-		] + _signatures(L, 246, ["Le Coordonnateur", "Le Responsable académique", "Le Chef d'établissement"])
+		return _pv_recap(L)
 	if type_acte == "Résultats académiques":
 		return _entete(L) + [
 			_titre(L, 35, "RÉSULTATS ACADÉMIQUES"),

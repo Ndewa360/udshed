@@ -14,12 +14,23 @@ frappe.pages['grille-denseignement'].on_page_load = function(wrapper) {
         const rawUserContext = await Udshed.UtilsQueries.get_data_of_user();
         const userContext = Udshed.Perms.normalizeUserContext(rawUserContext);
         const canManageGrid = userContext.can_plan;
+        const lecteur = (userContext.roles || []).includes("Lecture");
 
         var page = frappe.ui.make_app_page({
             parent: wrapper,
             title: 'Grilles d\'enseignements',
             single_column: true
         });
+
+        // Enseignant : la grille de ses classes (semestre 1 puis semestre 2), réduite aux cours qui lui sont
+        // affectés, en lecture seule ; même tableau et même design que la grille d'édition.
+        if (!canManageGrid && !lecteur && frappe.user.has_role("Teacher")) {
+            mes_cours(page, wrapper);
+            return;
+        }
+        if (lecteur && !canManageGrid) {
+            page.set_indicator(__("Consultation"), "blue");
+        }
 
         let filters = {
             academic_year: userContext.default_academic_year || null,
@@ -193,5 +204,33 @@ frappe.pages['grille-denseignement'].on_page_load = function(wrapper) {
         applyRestrictions();
         // Année de la session, filtres à valeur unique choisis et verrouillés.
         if (Udshed.Filtres) await Udshed.Filtres.verrouiller(page);
+    });
+}
+
+// Vue de l'enseignant : ses cours, classe par classe (udshed/api/consultation.py : mes_cours).
+function mes_cours(page, wrapper) {
+    const esc = (v) => frappe.utils.escape_html(v === null || v === undefined ? "" : String(v));
+    const API = "udshed.api.consultation.";
+    page.set_title(__("Mes cours — grille d'enseignement"));
+    let annee = (window.Udshed && Udshed.Session && Udshed.Session.annee()) || null;
+    page.set_secondary_action(__("Télécharger (Excel)"), () =>
+        window.open(`/api/method/${API}exporter_mes_cours?academic_year=${encodeURIComponent(annee || "")}`), "download");
+    const $zone = $(`<div class="mes-cours-grille" style="padding:0 15px 30px"></div>`).appendTo($(wrapper).find(".page-content"));
+    frappe.xcall(API + "mes_cours", annee ? { academic_year: annee } : {}).then((d) => {
+        annee = d.annee;
+        page.set_indicator(__("Année {0}", [annee]), "gray");
+        if (!(d.classes || []).length) {
+            $zone.html(`<div class="text-muted text-center" style="padding:40px">${__("Aucun cours ne vous est affecté pour {0}.", [esc(annee)])}</div>`);
+            return;
+        }
+        d.classes.forEach((c) => {
+            $zone.append(`<h4 style="margin:22px 15px 0;font-weight:600">${esc(c.classe.filiere_label)} — ${esc(c.classe.niveau_label)}</h4>`);
+            c.semestres.forEach((s) => {
+                const $cont = $(`<div></div>`).appendTo($zone);
+                new Udshed.TeachingGrid.DataGrid(wrapper, false, {
+                    container: $cont, titre: __("Grille d'enseignement - {0}", [s.semestre]),
+                }).show_data(s);
+            });
+        });
     });
 }

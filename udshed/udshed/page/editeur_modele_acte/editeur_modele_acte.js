@@ -226,8 +226,14 @@ class EditeurActe {
 		const src = (this.sources || {})[el.source] || { colonnes: [] };
 		const reglages = el.colonnes || [];
 		const parCle = Object.fromEntries(src.colonnes.map((c) => [c.cle, c]));
-		const liste = reglages.filter((r) => parCle[r.cle]).map((r) => ({ cle: r.cle, titre: r.titre || parCle[r.cle].titre, defaut: parCle[r.cle].titre, masquer: !!r.masquer }));
-		src.colonnes.forEach((c) => { if (!liste.some((l) => l.cle === c.cle)) liste.push({ cle: c.cle, titre: c.titre, defaut: c.titre, masquer: false }); });
+		// Largeur (mm) et en-tête vertical : réglage de l'élément, sinon valeur par défaut de la source.
+		const mise = (r, c) => ({
+			largeur: r && r.largeur !== undefined && r.largeur !== "" ? r.largeur : (c.largeur || ""),
+			vertical: r && r.vertical !== undefined && r.vertical !== "" ? !!Number(r.vertical) : !!c.vertical,
+		});
+		const liste = reglages.filter((r) => parCle[r.cle]).map((r) => ({ cle: r.cle, titre: r.titre || parCle[r.cle].titre,
+			defaut: parCle[r.cle].titre, masquer: !!r.masquer, ...mise(r, parCle[r.cle]) }));
+		src.colonnes.forEach((c) => { if (!liste.some((l) => l.cle === c.cle)) liste.push({ cle: c.cle, titre: c.titre, defaut: c.titre, masquer: false, ...mise(null, c) }); });
 		return liste;
 	}
 
@@ -256,10 +262,17 @@ class EditeurActe {
 			<div class="form-group"><label class="small">${__("Texte des cases vides (ex. « Pas de cours »)")}</label>
 			<input class="form-control input-sm" data-cle="texte_vide" type="text" value="${esc(el.texte_vide ?? "")}"></div>
 			<label class="small"><input type="checkbox" data-cle="afficher_legende" ${el.afficher_legende === false ? "" : "checked"}> ${__("Afficher la légende (types de cours…)")}</label>
-			${cols.length ? `<div class="small mb-1"><b>${__("Colonnes")}</b> <span class="text-muted">${__("(cocher = affichée ; intitulé modifiable ; flèches = ordre)")}</span></div>
+			<div class="form-group"><label class="small">${__("Ligne de titre dans le tableau (ex. « Évaluations effectuées : »)")}</label>
+			<input class="form-control input-sm" data-cle="titre_tableau" type="text" value="${esc(el.titre_tableau ?? "")}"></div>
+			<div class="form-group"><label class="small">${__("Classe de style (pour le style du document, ex. pv-notes)")}</label>
+			<input class="form-control input-sm" data-cle="classe_css" type="text" value="${esc(el.classe_css ?? "")}"></div>
+			<label class="small"><input type="checkbox" data-cle="position_fixe" ${el.position_fixe ? "checked" : ""}> ${__("Tableau fixe : reste à sa place (petit tableau à côté d'un autre), sans s'étendre sur plusieurs pages")}</label>
+			${cols.length ? `<div class="small mb-1"><b>${__("Colonnes")}</b> <span class="text-muted">${__("(cocher = affichée ; intitulé modifiable ; largeur en mm, vide = automatique ; V = en-tête vertical ; flèches = ordre)")}</span></div>
 			<div class="ea-cols">${cols.map((c, i) => `<div class="d-flex align-items-center mb-1" data-col="${esc(c.cle)}">
 				<input type="checkbox" class="ea-col-vis mr-1" ${c.masquer ? "" : "checked"}>
 				<input class="form-control input-xs ea-col-titre" style="height:24px;font-size:12px" value="${esc(c.titre)}" placeholder="${esc(c.defaut)}">
+				<input class="form-control input-xs ea-col-largeur ml-1" type="number" step="0.5" min="0" title="${__("Largeur (mm)")}" style="height:24px;font-size:12px;width:56px" value="${esc(c.largeur)}" placeholder="mm">
+				<label class="small mb-0 ml-1" title="${__("En-tête vertical")}"><input type="checkbox" class="ea-col-vertical"${c.vertical ? " checked" : ""}> V</label>
 				<button class="btn btn-xs btn-default ml-1 ea-col-haut" ${i === 0 ? "disabled" : ""}>↑</button>
 				<button class="btn btn-xs btn-default ea-col-bas" ${i === cols.length - 1 ? "disabled" : ""}>↓</button></div>`).join("")}</div>` : ""}`;
 	}
@@ -267,9 +280,10 @@ class EditeurActe {
 	brancherColonnes($p, el) {
 		const lire = () => $p.find("[data-col]").map(function () {
 			const $l = $(this);
-			return { cle: $l.data("col"), titre: $l.find(".ea-col-titre").val(), masquer: !$l.find(".ea-col-vis").is(":checked") };
+			return { cle: $l.data("col"), titre: $l.find(".ea-col-titre").val(), masquer: !$l.find(".ea-col-vis").is(":checked"),
+				largeur: $l.find(".ea-col-largeur").val(), vertical: $l.find(".ea-col-vertical").is(":checked") ? 1 : 0 };
 		}).get();
-		$p.find(".ea-col-vis, .ea-col-titre").on("input change", () => { el.colonnes = lire(); this.rendreSansProps(); });
+		$p.find(".ea-col-vis, .ea-col-titre, .ea-col-largeur, .ea-col-vertical").on("input change", () => { el.colonnes = lire(); this.rendreSansProps(); });
 		$p.find(".ea-col-haut, .ea-col-bas").on("click", (e) => {
 			const liste = lire();
 			const i = $(e.target).closest("[data-col]").index();

@@ -22,6 +22,59 @@ table.donnees td.echec { background: #fdecea; color: #b3261e; font-weight: bold;
 table.donnees tr.section td { background: #dbe9f5; color: #1a3fa0; }
 """
 
+# Styles d'origine des trois PV (public/print_templates, api/saisie_notes : PV de matière). Chaque tableau a sa
+# classe (réglable dans l'éditeur) : pv-stats (statistiques), pv-eval (évaluations / matières), pv-notes, pv-ue,
+# pv-recap. td.echec = UE ou matière non validée.
+PV_CENTRE = """
+table.pv-stats td.n, table.pv-eval td.n, table.pv-notes td.n, table.pv-ue td.n, table.pv-recap td.n { text-align: center; }
+"""
+
+PV_MATIERE = BASE + PV_CENTRE + """
+.bloc, .flux { font-family: "Times New Roman", Times, serif; }
+table.pv-stats th, table.pv-stats td { border: 1px solid #555; text-align: center; height: 5.5mm; font-size: 8.5pt; padding: 0; }
+table.pv-stats th { background: #eef1f3; color: #174a8b; font-weight: bold; }
+table.pv-stats td { color: #174a8b; font-weight: bold; }
+table.pv-eval th, table.pv-eval td { border: 1px solid #444; text-align: center; height: 5mm; font-size: 7.5pt; padding: 0 1px; }
+table.pv-eval th { background: #eef1f3; color: #174a8b; font-weight: bold; }
+table.pv-eval td { color: #174a8b; }
+table.pv-notes th, table.pv-notes td { border: 1px solid #222; text-align: center; vertical-align: middle; padding: 0.5mm 1mm; }
+table.pv-notes th { height: 7mm; color: #15519b; font-weight: bold; background: #fff; }
+table.pv-notes td { height: 7mm; }
+table.pv-notes td.nom { text-align: left; padding-left: 2mm; white-space: nowrap; overflow: hidden; }
+table.pv-notes td.echec { color: #b3261e; font-weight: bold; }
+"""
+
+PV_UE = BASE + PV_CENTRE + """
+table.pv-stats th, table.pv-stats td { border: 1px solid #999; text-align: center; padding: 1mm 0.5mm; font-size: 9pt; }
+table.pv-stats th { background: #dbe9f5; color: #1a3fa0; font-weight: bold; }
+table.pv-eval th, table.pv-eval td { border: 1px solid #999; text-align: center; padding: 0.6mm 0.5mm; font-size: 8pt; }
+table.pv-eval th { background: #dbe9f5; color: #1a3fa0; font-weight: bold; }
+table.pv-eval td.nom { text-align: left; padding-left: 1.5mm; }
+table.pv-ue th, table.pv-ue td { border: 1px solid #999; text-align: center; padding: 1mm 0.5mm; font-size: 9pt; }
+table.pv-ue thead th { background: #dbe9f5; color: #1a3fa0; font-weight: bold; font-size: 8.5pt; }
+table.pv-ue thead th.ue-note, table.pv-ue tr.entete-2 th { background: #cfe0f2; }
+table.pv-ue td { height: 6mm; }
+table.pv-ue td.nom { text-align: left; padding-left: 1.5mm; }
+table.pv-ue td.echec { background: #fdecea; color: #b3261e; font-weight: bold; }
+table.pv-ue td.rattrapage { color: #7b1fa2; }
+"""
+
+PV_RECAP = BASE + PV_CENTRE + """
+table.pv-recap { font-family: Arial, Helvetica, sans-serif; }
+table.pv-recap th, table.pv-recap td { border: 0.3mm solid #777; padding: 0; text-align: center; vertical-align: middle; }
+table.pv-recap thead th { background: #3d9db7; color: #fff; font-weight: bold; }
+table.pv-recap tr.entete-1 th { height: 28mm; font-size: 9pt; }
+table.pv-recap tr.entete-2 th { height: 7.5mm; font-size: 8pt; }
+table.pv-recap .vt-box { height: 26mm; }
+table.pv-recap th.groupe .vt { font-family: "Times New Roman", serif; font-size: 8pt; }
+table.pv-recap tbody td { font-size: 9pt; height: 6.5mm; background: #fff; }
+table.pv-recap tbody tr:nth-child(even) td { background: #f4f4f4; }
+table.pv-recap td.nom { text-align: left; padding-left: 2mm; white-space: nowrap; overflow: hidden; }
+table.pv-recap td.gras { font-weight: bold; }
+table.pv-recap td.pct { font-size: 8pt; }
+table.pv-recap td.echec { background: #d62852 !important; color: #fff !important; font-weight: bold; }
+"""
+
 RESULTATS = BASE + """
 table.donnees thead th { background: #1a5276; color: #fff; text-transform: uppercase; font-size: 0.9em;
 	border: 1px solid #1a5276; }
@@ -117,7 +170,7 @@ table.donnees td.tpe-cell { background-color: #f0fdfa;
 """
 
 PAR_TYPE = {
-	"Procès-verbal de matière": PV, "Procès-verbal d'UE": PV, "Procès-verbal récapitulatif": PV,
+	"Procès-verbal de matière": PV_MATIERE, "Procès-verbal d'UE": PV_UE, "Procès-verbal récapitulatif": PV_RECAP,
 	"Résultats académiques": RESULTATS, "Résultat individuel": RESULTATS,
 	"Fiche de report": FICHES, "Feuille de saisie des notes": FICHES, "Notes de contrôle continu": FICHES,
 	"Fiche d'anonymat": FICHES,

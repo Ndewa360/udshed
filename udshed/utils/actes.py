@@ -29,7 +29,7 @@ import os
 
 import frappe
 from frappe import _
-from frappe.utils import escape_html, flt, format_date, getdate, today
+from frappe.utils import cint, escape_html, flt, format_date, getdate, today
 
 SUJET_ETUDIANT = "Étudiant"
 SUJET_ENSEIGNANT = "Enseignant"
@@ -567,6 +567,11 @@ table.notes tr.sem td {{ background: #f6f8fb; font-weight: 700; }}
 table.donnees thead {{ display: table-header-group; }}
 table.donnees tr {{ page-break-inside: avoid; }}
 .apres {{ margin-top: 3mm; line-height: 1.45; text-align: left; }}
+table.donnees.largeurs {{ table-layout: fixed; }}
+table.donnees tr.titre-tableau th {{ text-align: center; }}
+.vt-box {{ position: relative; height: 22mm; }}
+.vt {{ position: absolute; left: 50%; bottom: 1mm; margin-left: 0.55em; transform-origin: left bottom;
+	transform: rotate(-90deg); white-space: nowrap; line-height: 1.1; }}
 """
 
 
@@ -575,12 +580,15 @@ def _html_flux(modele, ctx, layout, largeur, hauteur, signer):
 	occupe le haut de la première page ; chaque tableau s'écoule de page en page (en-tête répété) ;
 	ce qui est dessiné sous un tableau le suit (signatures après la fin réelle du tableau)."""
 	elements = sorted(layout.get("elements") or [], key=lambda e: flt(e.get("y")))
-	tableaux = [e for e in elements if e.get("type") == "tableau_donnees"]
+	# Un tableau « fixe » (statistiques, évaluations…) reste à sa place comme un cadre, à côté d'un autre ;
+	# les autres tableaux s'écoulent de page en page.
+	coulants = lambda e: e.get("type") == "tableau_donnees" and not cint(e.get("position_fixe"))  # noqa: E731
+	tableaux = [e for e in elements if coulants(e)]
 	morceaux = []
 	if modele.image_fond:
 		morceaux.append(f"<img class='fond-page' src='{data_uri(modele.image_fond)}'>")
 	debut = 0.0
-	restants = [e for e in elements if e.get("type") != "tableau_donnees"]
+	restants = [e for e in elements if not coulants(e)]
 	for tab in tableaux + [None]:
 		limite = flt(tab.get("y")) if tab else None
 		bloc = [e for e in restants if limite is None or flt(e.get("y")) < limite]

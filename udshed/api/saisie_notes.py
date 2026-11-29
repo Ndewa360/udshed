@@ -2602,7 +2602,9 @@ def generer_pdf(academic_year, filiere, niveau, semestre, teaching_unit, session
             "num": i, "matricule": l.get("matricule") or l.get("student"),
             "nom": "{0} {1}".format((l.get("nom") or "").upper(), l.get("prenom") or "").strip(),
             "cc": _fmt(l.get("cc")), "cctp": _fmt(l.get("cctp")), "examtp": _fmt(l.get("examtp")),
-            "exam": _fmt(l.get("examen")), "moy": _fmt(l.get("note_pct")), "grade": l.get("grade") or "",
+            # MOY en pourcentage, comme sur le PV d'origine.
+            "exam": _fmt(l.get("examen")), "moy": "{0:.2f}%".format(flt(l["note_pct"])) if evalue else "",
+            "grade": l.get("grade") or "",
             "points": _fmt(l.get("point")),
             "_marques": {"moy": "echec"} if evalue and flt(l["note_pct"]) < seuil else {},
         })
@@ -2614,6 +2616,8 @@ def generer_pdf(academic_year, filiere, niveau, semestre, teaching_unit, session
             "notes": {"colonnes": documents.TYPES["Procès-verbal de matière"]["tableaux"]["notes"][1], "lignes": lignes_doc},
             "evaluations": {"colonnes": documents.TYPES["Procès-verbal de matière"]["tableaux"]["evaluations"][1],
                             "lignes": evaluations},
+            "statistiques": {"colonnes": documents.TYPES["Procès-verbal de matière"]["tableaux"]["statistiques"][1],
+                             "lignes": [{"inscrits": len(lignes), "admis": admis, "echecs": echecs, "taux": taux}]},
         },
     }
     documents.imprimer("Procès-verbal de matière", ctx, "PV_{0}_{1}.pdf".format(

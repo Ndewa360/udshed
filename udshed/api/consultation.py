@@ -13,7 +13,7 @@ import io
 
 import frappe
 from frappe import _
-from frappe.utils import getdate
+from frappe.utils import flt, getdate
 
 SEMESTRES = ("Semestre 1", "Semestre 2")
 
@@ -94,13 +94,20 @@ def exporter_ma_grille(academic_year=None):
 def classeur_grille(classe, grilles):
 	"""Classeur Excel : en-tête de la classe, puis un bloc par semestre (UE surlignées, totaux)."""
 	from openpyxl import Workbook
+
+	wb = Workbook()
+	_feuille_grille(wb.active, classe, grilles)
+	flux = io.BytesIO()
+	wb.save(flux)
+	return flux.getvalue()
+
+
+def _feuille_grille(ws, classe, grilles, titre="Grille"):
 	from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 	from udshed.utils.etablissement import etablissement
 
-	wb = Workbook()
-	ws = wb.active
-	ws.title = "Grille"
+	ws.title = titre[:31]
 	colonnes = ["Code UE", "Code Cours", "Intitulés", "Crédits", "Type", "CM", "TD", "TP", "TPE", "Total", "Enseignants"]
 	largeurs = [12, 14, 46, 9, 9, 7, 7, 7, 7, 8, 44]
 	for i, l in enumerate(largeurs):
@@ -156,9 +163,92 @@ def classeur_grille(classe, grilles):
 		for j, cle in enumerate(("cm", "td", "tp", "tpe", "total"), start=6):
 			ws.cell(row=ligne, column=j, value=totaux[cle]).font = Font(bold=True)
 		ligne += 1
+
+
+# ---------------------------------------------------------------------- #
+#  Enseignant : grille de ses cours (lecture seule)
+# ---------------------------------------------------------------------- #
+def _enseignant():
+	from udshed import perimetre_hooks
+
+	teacher = perimetre_hooks._teacher_de(frappe.session.user)
+	if not teacher:
+		frappe.throw(_("Aucune fiche enseignant n'est liée à votre compte."), frappe.PermissionError)
+	return teacher
+
+
+def _filtrer(grille, mes_cours):
+	"""Grille d'une classe réduite aux cours de l'enseignant (UE sans aucun de ses cours retirées), totaux recalculés."""
+	ues = []
+	for ue in grille.get("grid") or []:
+		cours = [c for c in ue.get("courses") or [] if c.get("teaching_unit") in mes_cours]
+		if cours:
+			ues.append({**ue, "courses": cours, "ue_credits": sum(flt(c.get("credits")) for c in cours)})
+	tous = [c for ue in ues for c in ue["courses"]]
+	stats = {"ue_count": sum(1 for ue in ues if ue.get("ue_code") != "UNKNOW"), "course_count": len(tous),
+			 "total_credits": sum(flt(c.get("credits")) for c in tous),
+			 "total_hours": sum(flt(c.get("total_hours")) for c in tous)}
+	return {"grid": ues, "stats": stats}
+
+
+def grilles_enseignant(teacher, academic_year):
+	"""[{classe, semestres: [{semestre, grid, stats}]}] : une entrée par classe où l'enseignant a des cours."""
+	from udshed.api.teaching_grid import grille_classe
+
+	mes_cours = set(frappe.get_all("Course Teacher Item", filters={"enseignant": teacher, "parenttype": "Teaching Unit"},
+								   pluck="parent"))
+	mes_cours = set(frappe.get_all("Teaching Unit", filters={"name": ["in", list(mes_cours) or [""]],
+															  "academic_year": academic_year}, pluck="name"))
+	classes = sorted({(r.filiere, r.niveau) for r in frappe.get_all(
+		"Course Field of study level item", filters={"parent": ["in", list(mes_cours) or [""]]}, fields=["filiere", "niveau"])
+					  if r.filiere and r.niveau})
+	res = []
+	for filiere, niveau in classes:
+		label = frappe.db.get_value("Field of study Level", niveau, "level") or niveau
+		classe = frappe._dict(annee=academic_year, filiere=filiere, niveau=niveau, niveau_label=label,
+							  filiere_label=frappe.db.get_value("Field of study", filiere, "name_of_field") or filiere,
+							  faculte=frappe.db.get_value("Field of study", filiere, "faculte"))
+		semestres = []
+		for s in SEMESTRES:
+			g = _filtrer(grille_classe(academic_year, classe.faculte, filiere, niveau, s), mes_cours)
+			if g["grid"]:
+				semestres.append({"semestre": s, **g})
+		if semestres:
+			res.append({"classe": classe, "semestres": semestres})
+	return res
+
+
+@frappe.whitelist()
+def mes_cours(academic_year=None):
+	"""Enseignant : grille de chacune de ses classes (semestres 1 et 2), réduite aux cours qui lui sont affectés."""
+	from udshed.utils.session_academique import annee_session
+
+	annee = academic_year or annee_session()
+	return {"annee": annee, "classes": grilles_enseignant(_enseignant(), annee)}
+
+
+@frappe.whitelist()
+def exporter_mes_cours(academic_year=None):
+	"""Excel des cours de l'enseignant : une feuille par classe (semestre 1 puis semestre 2)."""
+	from openpyxl import Workbook
+
+	from udshed.utils.session_academique import annee_session
+
+	annee = academic_year or annee_session()
+	teacher = _enseignant()
+	classes = grilles_enseignant(teacher, annee)
+	if not classes:
+		frappe.throw(_("Aucun cours ne vous est affecté pour {0}.").format(annee))
+	wb = Workbook()
+	for i, c in enumerate(classes):
+		ws = wb.active if i == 0 else wb.create_sheet()
+		_feuille_grille(ws, c["classe"], c["semestres"],
+						titre=f"{c['classe'].filiere} {c['classe'].niveau_label}".replace("/", "-"))
 	flux = io.BytesIO()
 	wb.save(flux)
-	return flux.getvalue()
+	frappe.response["filename"] = f"Mes-cours-{annee}.xlsx"
+	frappe.response["filecontent"] = flux.getvalue()
+	frappe.response["type"] = "binary"
 
 
 # ---------------------------------------------------------------------- #

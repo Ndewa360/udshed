@@ -104,3 +104,57 @@ class TestConsultationEtudiant(IntegrationTestCase):
 
 		with self.assertRaises(frappe.PermissionError):
 			self.en_tant_que_etudiant(get_week_planning, self.annee.name, lundi, self.filiere.name, self.l2.name)
+
+	# ------------------------------------------------------------------ enseignant et personnel
+	def test_enseignant_voit_la_grille_de_ses_seuls_cours(self):
+		prof = make_teacher()
+		user = make_user_with_role("Teacher")
+		frappe.db.set_value("Teacher", prof.name, {"user": user.name, "email": user.name})
+		tu = frappe.get_doc("Teaching Unit", self.tu_s1.name)
+		tu.append("table_enseignant", {"enseignant": prof.name, "type_de_cours": "Cours Magistral (CM)"})
+		tu.save(ignore_permissions=True)
+		frappe.set_user(user.name)
+		try:
+			d = consultation.mes_cours(self.annee.name)
+			consultation.exporter_mes_cours(self.annee.name)
+		finally:
+			frappe.set_user("Administrator")
+		self.assertEqual(len(d["classes"]), 1)
+		cours = [c["teaching_unit"] for s in d["classes"][0]["semestres"] for ue in s["grid"] for c in ue["courses"]]
+		self.assertEqual(cours, [self.tu_s1.name])  # ni le cours du semestre 2, ni ceux des autres classes
+		self.assertTrue(frappe.response["filecontent"])
+
+	def test_personnel_consulte_grille_et_planning_de_son_perimetre_sans_modifier(self):
+		from udshed.api.planning_calendar import get_week_planning
+		from udshed.api.teaching_grid import get_academic_teaching_unit, modifier_ue
+		from udshed.udshed._fixture_factory import make_agent_scolarite
+
+		agent = make_agent_scolarite(self.filiere)
+		autre = make_field_of_study(make_faculty(), self.cal, make_teacher())
+		autre_niveau = make_level(autre)
+		faculte = frappe.db.get_value("Field of study", self.filiere.name, "faculte")
+		frappe.set_user(agent.name)
+		try:
+			g = get_academic_teaching_unit(self.annee.name, faculte, self.filiere.name, self.l1.name, "Semestre 1")
+			self.assertTrue(g["grid"])
+			get_week_planning(self.annee.name, nowdate(), self.filiere.name, self.l1.name)
+			with self.assertRaises(frappe.PermissionError):
+				get_academic_teaching_unit(self.annee.name, autre.faculte, autre.name, autre_niveau.name, "Semestre 1")
+			with self.assertRaises(frappe.PermissionError):
+				modifier_ue("UE", "Nouvel intitulé", self.annee.name, faculte, self.filiere.name, self.l1.name, "Semestre 1")
+		finally:
+			frappe.set_user("Administrator")
+
+	# ------------------------------------------------------------------ procès-verbaux
+	def test_pv_recapitulatif_plusieurs_ue_par_etudiant(self):
+		from udshed.utils import actes as moteur
+		from udshed.utils import documents
+
+		ctx = documents.exemple("Procès-verbal récapitulatif")
+		html = moteur.html(documents.modele_actif("Procès-verbal récapitulatif"), None, None, params={"contexte": ctx})
+		self.assertIn("pv-recap", html)
+		self.assertIn("<span class='vt'>INF111</span>", html)  # code d'UE vertical, crédits dessous
+		self.assertIn("td class='ue echec'", html.replace('"', "'"))  # UE non validée marquée
+		table = ctx["tableaux"]["etudiants"]
+		self.assertEqual([c["groupe"] for c in table["colonnes"] if c.get("groupe", "").startswith("INF")][:2],
+						 ["INF111", "INF112"])

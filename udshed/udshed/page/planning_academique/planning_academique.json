@@ -5,7 +5,7 @@
  "doctype": "Page",
  "icon": "",
  "idx": 0,
- "modified": "2026-11-25 21:00:00.000000",
+ "modified": "2026-11-30 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "planning-academique",
@@ -23,6 +23,30 @@
   },
   {
    "role": "Teacher"
+  },
+  {
+   "role": "Registration Manager"
+  },
+  {
+   "role": "Agent de scolarité"
+  },
+  {
+   "role": "Doyen"
+  },
+  {
+   "role": "Vice-Doyen"
+  },
+  {
+   "role": "Directeur des Affaires Académiques"
+  },
+  {
+   "role": "Responsable des stages"
+  },
+  {
+   "role": "Recteur"
+  },
+  {
+   "role": "Vice-Recteur"
   }
  ],
  "script": null,

@@ -97,7 +97,9 @@ def get_academic_teaching_unit(academic_year,faculty,filiere,niveau,semestre):
 
 
 def _get_academic_teaching_unit_impl(academic_year,faculty,filiere,niveau,semestre):
-    planning_permission.assert_can_manage_grid(academic_year, faculty, filiere, niveau)
+    # Lecture : planificateurs et personnel du périmètre (consultation) ; la modification reste contrôlée
+    # par assert_can_manage_grid dans chaque action d'édition.
+    planning_permission.assert_can_view_grid(academic_year, faculty, filiere, niveau, semestre)
     return grille_classe(academic_year, faculty, filiere, niveau, semestre)
 
 

@@ -138,7 +138,8 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
                 filterHint.empty();
                 return;
             }
-            const message = canPlan
+            const lecteur = (userContext.roles || []).includes("Lecture");
+            const message = (canPlan || lecteur)
                 ? "Sélectionnez un enseignant, ou une filière et un niveau, pour afficher le planning."
                 : "Sélectionnez un enseignant pour afficher votre planning.";
             filterHint.html(`<div class="planning-filter-hint-text">${message}</div>`);
