@@ -5,8 +5,12 @@
 frappe.ui.form.on("Udshed Setting", {
 	refresh: (frm) => {
 		apercu_matricule(frm);
-		if (frappe.user.has_role("System Manager") && window.Udshed && Udshed.Envois) {
-			frm.add_custom_button(__("Diagnostic des e-mails"), () => Udshed.Envois.diagnostic());
+		if (frappe.user.has_role("System Manager")) {
+			// Module du paquet udshed.bundle.js, chargé à la demande s'il manque (paquet pas encore recompilé).
+			frm.add_custom_button(__("Diagnostic des e-mails"), () => {
+				if (window.Udshed && Udshed.Envois) return Udshed.Envois.diagnostic();
+				frappe.require("/assets/udshed/js/udshed/envois.js", () => Udshed.Envois && Udshed.Envois.diagnostic());
+			});
 		}
 	},
 	format_matricule: (frm) => apercu_matricule(frm),

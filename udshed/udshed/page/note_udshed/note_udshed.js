@@ -1527,7 +1527,9 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		const session = active_session_info();
 		if (!session || !session.name) return;
 		// Aperçu des notes non saisies, puis confirmation (Udshed.Notes, public/js/udshed/notes.js).
-		Udshed.Notes.valider(session.name, () => load_data());
+		const valider = () => Udshed.Notes.valider(session.name, () => load_data());
+		if (window.Udshed && Udshed.Notes) valider();
+		else frappe.require("/assets/udshed/js/udshed/notes.js", valider);
 	});
 	toolbar.on("click", ".sn-btn-publier", () => {
 		const session = active_session_info();

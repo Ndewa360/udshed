@@ -83,6 +83,15 @@ frappe.pages["accueil-udshed"].on_page_load = function (wrapper) {
 	</style>`).appendTo(page.main);
 	// Administrateur : alerte si quelque chose empêche les e-mails de partir (notifications/envois.py).
 	const $alerte_envois = $(`<div></div>`).appendTo($racine);
+	// Diagnostic des e-mails : module du paquet udshed.bundle.js ; s'il manque (paquet pas encore recompilé
+	// après une mise à jour), il est chargé à la demande au lieu de provoquer une erreur.
+	function ouvrir_diagnostic() {
+		if (window.Udshed && Udshed.Envois) return Udshed.Envois.diagnostic();
+		frappe.require("/assets/udshed/js/udshed/envois.js", () => {
+			if (window.Udshed && Udshed.Envois) Udshed.Envois.diagnostic();
+			else frappe.msgprint(__("Le module de diagnostic n'est pas disponible : recompilez l'application (bench build --app udshed)."));
+		});
+	}
 	function verifier_envois() {
 		if (!frappe.user.has_role("System Manager")) return;
 		frappe.xcall("udshed.notifications.envois.diagnostic").then((e) => {
@@ -92,7 +101,7 @@ frappe.pages["accueil-udshed"].on_page_load = function (wrapper) {
 				<div><b>${__("Des e-mails ne partent pas")}</b><br><span style="font-size:13px">${e.problemes.map(esc).join("<br>")}</span></div>
 				<button class="btn btn-sm btn-default">${__("Diagnostic")}</button></div>`)
 				.appendTo($alerte_envois)
-				.find("button").on("click", () => Udshed.Envois.diagnostic());
+				.find("button").on("click", ouvrir_diagnostic);
 		});
 	}
 	verifier_envois();

@@ -36,7 +36,10 @@ frappe.ui.form.on("Session Examen", {
 			d.show();
 		});
 		frm.add_custom_button(__("Valider les notes"), function() {
-			Udshed.Notes.valider(frm.doc.name, () => frm.reload_doc());
+			// Module du paquet udshed.bundle.js, chargé à la demande s'il manque (paquet pas encore recompilé).
+			const valider = () => Udshed.Notes.valider(frm.doc.name, () => frm.reload_doc());
+			if (window.Udshed && Udshed.Notes) valider();
+			else frappe.require("/assets/udshed/js/udshed/notes.js", valider);
 		});
 		frm.add_custom_button(__("Publier"), function() {
 			frappe.confirm(
