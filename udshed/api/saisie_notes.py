@@ -2012,6 +2012,9 @@ def _html_en_pdf(html):
     n'est pas installé, repli sur WeasyPrint (dépendance de Frappe, déjà
     utilisée par les autres PDF de l'app) avec la même page A4 paysage.
     """
+    from udshed.utils.licence import avec_filigrane
+
+    html = avec_filigrane(html)  # fiches d'anonymat, feuilles de saisie, notes de CC… : filigrane Udshed
     try:
         from frappe.utils.pdf import get_pdf
 

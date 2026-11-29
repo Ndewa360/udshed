@@ -170,7 +170,7 @@ class EditeurActe {
 		this.$page.empty();
 		// Filigrane Udshed : présent sur tous les documents (retiré seulement avec une clé d'activation).
 		this.$page.append(`<img src="/assets/udshed/images/logo1.png" alt="" style="position:absolute;left:50%;top:50%;width:45%;transform:translate(-50%,-50%);opacity:.08;z-index:1000;pointer-events:none">
-			<div style="position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:10px;color:#667085;z-index:1000;pointer-events:none">${__("Document généré par Udshed — contact@ndewa360.com")}</div>`);
+			<div style="position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:10px;color:#667085;z-index:1000;pointer-events:none">${__("Document généré par Udshed — contact@ndewa-360.com")}</div>`);
 		this.elements.forEach((el) => {
 			const $el = $(`<div class="ea-el" data-id="${el.id}"></div>`).css({
 				left: this.px(el.x), top: this.px(el.y), width: this.px(el.w), height: this.px(el.h),

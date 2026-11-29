@@ -1312,7 +1312,9 @@ def telecharger_fiche_reinscription(reregistration_name):
 		if not pdf:
 			from weasyprint import HTML
 
-			pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+			from udshed.utils.licence import avec_filigrane
+
+			pdf = HTML(string=avec_filigrane(html), base_url=frappe.utils.get_url()).write_pdf()
 	except Exception:
 		frappe.log_error("reregistration telecharger_fiche_reinscription pdf")
 		frappe.throw("Erreur lors de la génération du PDF. Veuillez réessayer.")

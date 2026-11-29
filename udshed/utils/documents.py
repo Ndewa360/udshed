@@ -351,7 +351,9 @@ def imprimer(type_acte, ctx, nom_fichier, ancien=None):
 	if modele:
 		contenu = _vers_pdf(moteur.html(modele, None, None, signer=True, params={"contexte": ctx}))
 	elif ancien:
-		contenu = HTML(string=ancien(), base_url=frappe.utils.get_url()).write_pdf()
+		from udshed.utils.licence import avec_filigrane
+
+		contenu = HTML(string=avec_filigrane(ancien()), base_url=frappe.utils.get_url()).write_pdf()
 	else:
 		frappe.throw(_("Aucun modèle actif pour « {0} » (Configuration › Modèles de documents).").format(type_acte))
 	frappe.response["filename"] = nom_fichier
@@ -373,7 +375,9 @@ def _vers_pdf(html):
 	"""HTML → PDF (point unique, remplaçable dans les tests pour lire le HTML produit)."""
 	from weasyprint import HTML
 
-	return HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+	from udshed.utils.licence import avec_filigrane
+
+	return HTML(string=avec_filigrane(html), base_url=frappe.utils.get_url()).write_pdf()
 
 
 # ---------------------------------------------------------------------- #

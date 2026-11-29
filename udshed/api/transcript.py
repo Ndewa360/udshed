@@ -15,7 +15,10 @@ def pdf_body_html(template, args, **kwargs):
     if print_format and print_format.name == "Releve Notes" and doc:
         args = dict(args)
         args["data"] = get_transcript_data(doc)
-    return _default_pdf_body_html(template, args, **kwargs)
+    # Toute impression ou PDF passant par Frappe (formats d'impression) porte le filigrane Udshed.
+    from udshed.utils.licence import avec_filigrane
+
+    return avec_filigrane(_default_pdf_body_html(template, args, **kwargs))
 
 
 @frappe.whitelist()
@@ -57,7 +60,9 @@ def download_releve_pdf(student):
 
         from weasyprint import HTML
 
-        pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+        from udshed.utils.licence import avec_filigrane
+
+        pdf = HTML(string=avec_filigrane(html), base_url=frappe.utils.get_url()).write_pdf()
     except Exception:
         frappe.log_error(" transcript download_releve_pdf")
         frappe.throw(_("Erreur lors de la génération du relevé de notes."))

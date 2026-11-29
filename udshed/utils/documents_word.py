@@ -19,6 +19,7 @@ import frappe
 from frappe.utils import flt
 
 from udshed.utils import actes as moteur
+from udshed.utils.licence import filigrane_docx
 
 BANDE_MM = 3.5  # éléments dont le haut est à moins de 3,5 mm : même ligne
 
@@ -235,8 +236,8 @@ def docx(modele, sujet, acte=None, signer=None, params=None):
 			gabarit.render(_en_dict(ctx), autoescape=True)
 			out = io.BytesIO()
 			gabarit.save(out)
-			return out.getvalue()
-	return _construire(modele, sujet, ctx, signer, gabarit=False)
+			return filigrane_docx(out.getvalue())
+	return filigrane_docx(_construire(modele, sujet, ctx, signer, gabarit=False))
 
 
 def modele_vierge(modele):

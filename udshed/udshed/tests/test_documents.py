@@ -100,7 +100,7 @@ class TestDocumentsListe(IntegrationTestCase):
 		for type_acte in ("Planning hebdomadaire", "Reçu de paiement"):  # plusieurs pages / une page
 			html = moteur.html(documents.modele_actif(type_acte), None, None, params={"contexte": documents.exemple(type_acte)})
 			self.assertIn("filigrane-udshed", html, type_acte)
-			self.assertIn("contact@ndewa360.com", html, type_acte)
+			self.assertIn("contact@ndewa-360.com", html, type_acte)
 		# Un style de modèle ne peut pas cacher le filigrane : celui d'Udshed vient après, au-dessus du contenu.
 		modele = documents.modele_actif("Planning hebdomadaire")
 		modele.css = (modele.css or "") + "\n.filigrane-udshed { display: none; } td { background: #000; }"
@@ -110,6 +110,35 @@ class TestDocumentsListe(IntegrationTestCase):
 		with patch.object(licence, "filigrane_retire", return_value=True):
 			html = moteur.html(documents.modele_actif("Reçu de paiement"), None, None, params={"contexte": documents.exemple("Reçu de paiement")})
 			self.assertNotIn("<img class='filigrane-udshed'", html)
+
+	def test_filigrane_sur_les_documents_hors_modele_et_word(self):
+		"""Rendus d'origine, formats d'impression Frappe, fiches générées en HTML et documents Word : logo Udshed."""
+		from docx import Document
+
+		from udshed.api.transcript import pdf_body_html
+		from udshed.utils import documents_word, licence
+
+		html = "<html><body><table><tr><td>x</td></tr></table></body></html>"
+		marque = licence.avec_filigrane(html)
+		self.assertIn("<img class='filigrane-udshed'", marque)
+		self.assertIn("contact@ndewa-360.com", marque)
+		self.assertEqual(licence.avec_filigrane(marque), marque)  # jamais deux fois
+
+		class Gabarit:
+			def render(self, *a, **k):
+				return "<html><body>Fiche</body></html>"
+
+		self.assertIn("filigrane-udshed", pdf_body_html(Gabarit(), {}, print_format=None))
+
+		modele = documents.modele_actif("Reçu de paiement")
+		contenu = documents_word.docx(modele, None, params={"contexte": documents.exemple("Reçu de paiement")})
+		doc = Document(io.BytesIO(contenu))
+		self.assertIn("filigrane-udshed", doc.sections[0].header._element.xml)
+		self.assertIn("Udshed", "".join(p.text for p in doc.sections[0].footer.paragraphs))
+		relu = Document(io.BytesIO(licence.filigrane_docx(contenu)))  # déjà marqué : pas de second filigrane
+		self.assertEqual(relu.sections[0].header._element.xml.count('name="filigrane-udshed"'), 1)
+		with patch.object(licence, "filigrane_retire", return_value=True):
+			self.assertEqual(licence.avec_filigrane(html), html)
 
 	def test_planning_cartes_par_type_et_cases_vides(self):
 		html = moteur.html(documents.modele_actif("Planning hebdomadaire"), None, None,

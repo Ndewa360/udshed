@@ -247,7 +247,9 @@ def recu(paiement):
 		"echeance": frappe._dict(libelle=e.libelle, annee=e.academic_year, reste=montant(e.reste, devise)),
 		"enregistre_par": frappe.utils.get_fullname(p.enregistre_par) if p.get("enregistre_par") else "",
 	}
-	contenu = documents.pdf("Reçu de paiement", ctx) or get_pdf(html)
+	from udshed.utils.licence import avec_filigrane
+
+	contenu = documents.pdf("Reçu de paiement", ctx) or get_pdf(avec_filigrane(html))
 	frappe.local.response.filename = f"recu-{p.name}.pdf"
 	frappe.local.response.filecontent = contenu
 	frappe.local.response.type = "pdf"

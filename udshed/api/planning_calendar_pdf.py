@@ -45,10 +45,16 @@ def _hhmm(valeur):
 def _pdf_weasyprint(html):
 	from weasyprint import HTML
 
-	return HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+	from udshed.utils.licence import avec_filigrane
+
+	return HTML(string=avec_filigrane(html), base_url=frappe.utils.get_url()).write_pdf()
 
 
 def _pdf(html):
+	# Planning d'origine (sans modèle actif) : filigrane Udshed comme sur tous les documents.
+	from udshed.utils.licence import avec_filigrane
+
+	html = avec_filigrane(html)
 	try:
 		return get_pdf(
 			html,

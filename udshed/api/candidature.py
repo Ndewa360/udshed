@@ -211,7 +211,10 @@ def telecharger_fiche_pdf(dossier=None, jeton=None):
             },
         )
         from weasyprint import HTML
-        pdf_bytes = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+
+        from udshed.utils.licence import avec_filigrane
+
+        pdf_bytes = HTML(string=avec_filigrane(html), base_url=frappe.utils.get_url()).write_pdf()
 
     frappe.response["filename"] = f"Fiche-Candidature-{doc.name}.pdf"
     frappe.response["filecontent"] = pdf_bytes

@@ -48,7 +48,9 @@ def download_contract_to_signed():
         tpl.save(output)
         output.seek(0)
 
-        file_content = output.getvalue()
+        from udshed.utils.licence import filigrane_docx
+
+        file_content = filigrane_docx(output.getvalue())
         return base64.b64encode(file_content).decode()
     except Exception:
         frappe.log_error(" generate_teacher_doc download_contract_to_signed")
@@ -121,7 +123,9 @@ def download_progression_cours(teaching_unit,teacher,nbre_heure,total_heure):
         doc.save(output)
         output.seek(0)
 
-        file_content = output.getvalue()
+        from udshed.utils.licence import filigrane_docx
+
+        file_content = filigrane_docx(output.getvalue())
         return base64.b64encode(file_content).decode()
     except Exception:
         frappe.log_error(" generate_teacher_doc download_progression_cours")
