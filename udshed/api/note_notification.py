@@ -113,7 +113,7 @@ def _journaliser(session, teaching_unit, student, email, statut, erreur=None):
 # ------------------------------------------------------------------ #
 #  Envoi / traitement
 # ------------------------------------------------------------------ #
-def _envoyer(email, nom_etudiant, matiere, babillard_url, student=None):
+def _envoyer(email, nom_etudiant, matiere, babillard_url, student=None, differe=False):
     from udshed.notifications import emettre, regle
 
     user = frappe.db.get_value("Student", student, "utilisateur") if student else None
@@ -131,14 +131,15 @@ def _envoyer(email, nom_etudiant, matiere, babillard_url, student=None):
             "base_url": frappe.utils.get_url(),
             "logo_url": get_school_logo_url(),
         },
-        now=True,
+        now=not differe,
+        differe=differe,
     )
     r = regle("notes_publiees")
     if r and r.actif and not envoyes:
         raise Exception(_("Aucun envoi effectué (voir le journal des notifications)."))
 
 
-def _traiter_etudiant(session_doc, student, teaching_unit):
+def _traiter_etudiant(session_doc, student, teaching_unit, differe=False):
     """Envoie (si nécessaire) l'e-mail de publication à un étudiant.
 
     Adresse absente ou invalide  -> journalisé « Adresse inexistante »
@@ -169,6 +170,7 @@ def _traiter_etudiant(session_doc, student, teaching_unit):
             _libelle_matiere(teaching_unit),
             _lien_babillard(session_doc, student),
             student=student,
+            differe=differe,
         )
         _journaliser(session_doc.name, teaching_unit, student, email, "Envoyé")
         frappe.logger().info(
@@ -188,12 +190,12 @@ def _traiter_etudiant(session_doc, student, teaching_unit):
             )
 
 
-def notifier_publication_matiere(session):
+def notifier_publication_matiere(session, differe=False):
     """Envoie les e-mails de publication aux étudiants concernés.
 
-    S'exécute normalement dans un worker RQ après la validation du commit
-    de publication : les notes sont donc effectivement publiées (statut
-    « Publié ») quand les e-mails partent. Pour chaque matière de la
+    Appelée à la publication avec `differe=True` : chaque e-mail est déposé dans la
+    file d'envoi de Frappe, dans la même transaction que la publication ; il ne part
+    donc qu'une fois les notes effectivement publiées, sans dépendre d'un worker. Pour chaque matière de la
     session, chaque étudiant ayant une note publiée reçoit un e-mail
     unique (déduplication par session × matière × étudiant).
 
@@ -215,19 +217,20 @@ def notifier_publication_matiere(session):
             continue
         traites.add(cle)
         try:
-            _traiter_etudiant(session_doc, note.student, note.teaching_unit)
+            _traiter_etudiant(session_doc, note.student, note.teaching_unit, differe=differe)
         except Exception:
             frappe.log_error(
                 frappe.get_traceback(),
                 "udshed: notification publication {}".format(session),
             )
 
-    frappe.db.commit()
+    if not differe:
+        frappe.db.commit()
 
     return len(traites)
 
 
-def notifier_publication_note(session, student, teaching_unit):
+def notifier_publication_note(session, student, teaching_unit, differe=False):
     """Notifie un étudiant pour une note publiée unitairement.
 
     Utilisé par le DocType Session Examen Note (bouton « Publier ») lorsque
@@ -236,8 +239,9 @@ def notifier_publication_note(session, student, teaching_unit):
     """
     try:
         session_doc = frappe.get_doc("Session Examen", session)
-        _traiter_etudiant(session_doc, student, teaching_unit)
-        frappe.db.commit()
+        _traiter_etudiant(session_doc, student, teaching_unit, differe=differe)
+        if not differe:
+            frappe.db.commit()
     except Exception:
         frappe.log_error(
             frappe.get_traceback(),

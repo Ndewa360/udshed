@@ -437,15 +437,16 @@ body.dense.compact { font-size: 12px; }
         {% if item.course_label and item.course_label != item.subject %}
           <div class="event-meta type_cours">{{ item.course_label }}</div>
         {% endif %}
-        <div class="event-meta">
-          {% if item.mode == "En ligne" %}En ligne{% else %}Bâtiment : {{ item.batiment or "-" }} · Salle : {{ item.salle or "-" }}{% endif %}
-          {% if filters.teacher %}
-            {% if item.classes %} · {{ item.classes | join(", ") }}
-            {% elif item.filiere or item.niveau_label %} · {{ item.filiere or "" }} {{ item.niveau_label or "" }}{% endif %}
-          {% elif item.teachers %}
-             · {{ item.teachers | join(" · ") }}
-          {% endif %}
-        </div>
+        {% if item.mode == "En ligne" %}<div class="event-meta">En ligne</div>{% else %}
+          {% if item.batiment %}<div class="event-meta">Bâtiment : {{ item.batiment }}</div>{% endif %}
+          {% if item.salle %}<div class="event-meta">Salle : {{ item.salle }}</div>{% endif %}
+        {% endif %}
+        {% if filters.teacher %}
+          {% if item.classes %}<div class="event-meta">{{ item.classes | join(", ") }}</div>
+          {% elif item.filiere or item.niveau_label %}<div class="event-meta">{{ item.filiere or "" }} {{ item.niveau_label or "" }}</div>{% endif %}
+        {% elif item.teachers %}
+          <div class="event-meta">{{ item.teachers | join(" · ") }}</div>
+        {% endif %}
         {% if item.progress_label %}
           {% set pct = item.progress_pct or 0 %}
           {% set state_class = "over" if item.progress_state == "depassement" else ("done" if item.progress_is_last else "") %}

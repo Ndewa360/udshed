@@ -7,7 +7,7 @@
 {% set matieres = data.matieres %}
 {% set etudiants = data.etudiants %}
 {% set stats = data.statistiques %}
-{% set logo_file = ctx.logo_file %}
+{% set logo_file = ctx.logo_file if (not p or p.afficher_logo) else None %}
 {% set w_num = 10 %}
 {% set w_matricule = 26 %}
 {% set w_nom = 78 %}
@@ -214,7 +214,7 @@
 </style>
 </head>
 <body>
-    {% if logo_file %}
+    {% if logo_file and (not p or p.filigrane) %}
     <div class="watermark"><img src="{{ logo_file }}" alt=""></div>
     {% endif %}
 
@@ -233,7 +233,7 @@
         </table>
 
         <div class="ue-title">
-            {{ _("PROCES VERBAL DE L'UE :") }}
+            {{ (p and p.titre) or _("PROCES VERBAL DE L'UE :") }}
             {{ ue.intitule }}{% if ue.code %} ({{ ue.code }}){% endif %}
         </div>
 
@@ -348,10 +348,14 @@
         <div class="signatures-title">{{ _("Espace Signature") }}</div>
         <table class="signatures">
             <tr>
+                {% if p and p.signataires %}
+                {% for s in p.signataires %}<td>{{ s.titre }}{% if s.nom %}<br><span style="font-weight:normal">{{ s.nom }}</span>{% endif %}</td>{% endfor %}
+                {% else %}
                 <td>{{ _("VICE DOYEN") }}</td>
                 <td>{{ _("COORDONATEUR") }}</td>
                 <td>{{ _("RESP ACADEMIQUE") }}</td>
                 <td>{{ _("CHEF UNITE") }}</td>
+                {% endif %}
             </tr>
         </table>
 
@@ -367,6 +371,7 @@
             &mdash; {{ _("R") }} = {{ _("note obtenue en rattrapage") }}
         </div>
 
+        {% if p and p.mention_pied %}<div style="margin-top:4mm;font-size:7.5pt;color:#555;white-space:pre-line">{{ p.mention_pied }}</div>{% endif %}
     </div>
 </body>
 </html>

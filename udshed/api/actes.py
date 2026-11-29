@@ -90,7 +90,8 @@ def _figer(acte):
 @frappe.whitelist()
 def mes_documents():
 	s = _mon_etudiant()
-	modeles = frappe.get_all("Modele Acte", filters={"actif": 1, "sujet": ["!=", moteur.SUJET_ENSEIGNANT]},
+	# Seuls les actes des étudiants : ni documents des enseignants, ni documents de liste (PV, résultats…).
+	modeles = frappe.get_all("Modele Acte", filters={"actif": 1, "sujet": ["in", [moteur.SUJET_ETUDIANT, ""]]},
 							 fields=["name", "titre", "type_acte", "libre_service", "mode_signature", "condition"],
 							 order_by="libre_service desc, titre asc")
 	res = []
@@ -111,7 +112,7 @@ def obtenir(modele, motif=None, par_demande=0):
 
 	s = _mon_etudiant()
 	m = frappe.get_doc("Modele Acte", modele)
-	if not m.actif or m.get("sujet") == moteur.SUJET_ENSEIGNANT:
+	if not m.actif or (m.get("sujet") or moteur.SUJET_ETUDIANT) != moteur.SUJET_ETUDIANT:
 		frappe.throw(_("Ce document n'est plus délivré."))
 	possible, message = moteur.verifier_condition(m, s.name)
 	if not possible:
@@ -281,8 +282,17 @@ def verifier(code=None):
 @frappe.whitelist()
 def variables_modele(modele=None):
 	_exiger(ROLES_MODELES)
-	sujet = frappe.db.get_value("Modele Acte", modele, "sujet") if modele else None
-	return [{"cle": c, "libelle": l} for c, l in moteur.catalogue_variables(sujet or moteur.SUJET_ETUDIANT)]
+	sujet, type_acte = (frappe.db.get_value("Modele Acte", modele, ["sujet", "type_acte"]) if modele else (None, None)) or (None, None)
+	return [{"cle": c, "libelle": l} for c, l in moteur.catalogue_variables(sujet or moteur.SUJET_ETUDIANT, type_acte)]
+
+
+@frappe.whitelist()
+def sources_modele(modele):
+	"""Tableaux de données disponibles pour un document de liste, avec leurs colonnes."""
+	from udshed.utils import documents
+
+	_exiger(ROLES_MODELES)
+	return documents.sources(frappe.db.get_value("Modele Acte", modele, "type_acte"))
 
 
 @frappe.whitelist()
@@ -303,6 +313,10 @@ def apercu_modele(modele, student=None, layout=None):
 	m = frappe.get_doc("Modele Acte", modele)
 	if layout:
 		m.layout = layout
+	if moteur.est_document_liste(m):
+		# Document de liste : aperçu sur des données d'exemple (utils/documents.exemple).
+		_repondre_pdf(moteur.pdf(m, None, None, signer=True), f"apercu-{m.name}.pdf".replace(" ", "_"))
+		return
 	if m.get("sujet") == moteur.SUJET_ENSEIGNANT:
 		student = student or frappe.db.get_value("Course Teacher Item", {"parenttype": "Teaching Unit"}, "enseignant",
 												 order_by="creation desc") or frappe.db.get_value("Teacher", {}, "name")

@@ -814,11 +814,27 @@ def telecharger_fiche_inscription(matricule=None, nom=None, jeton=None):
     except Exception:
         logo = ""
 
-    html = frappe.render_template(pf.html, {"doc": doc, "logo": logo})
+    # Modèle de document « Fiche d'inscription » (éditeur de modèles) ; Print Format d'origine en secours.
+    from udshed.utils import documents
+    from udshed.utils.actes import date_longue
 
+    student = frappe.db.get_value("Student", {"matricule": doc.matricule}, ["name", "photo"], as_dict=True) or {}
+    ctx = {
+        "reference": doc.name,
+        "photo": student.get("photo"),
+        "annee": doc.annee_academique,
+        "etudiant": frappe._dict(nom_complet=doc.nom_prenom, matricule=doc.matricule or ""),
+        "inscription": frappe._dict(
+            numero=doc.name, filiere=frappe.db.get_value("Field of study", doc.filiere, "name_of_field") or doc.filiere,
+            classe=doc.classe, date_naissance=date_longue(doc.date_naissance), lieu_naissance=doc.lieu_naissance or "",
+            telephone=doc.telephone or "", email=doc.email or ""),
+        "tableaux": {"informations": documents.informations(doc)},
+    }
     try:
-        from weasyprint import HTML
-        pdf_bytes = HTML(string=html).write_pdf()
+        pdf_bytes = documents.pdf("Fiche d'inscription", ctx)
+        if not pdf_bytes:
+            from weasyprint import HTML
+            pdf_bytes = HTML(string=frappe.render_template(pf.html, {"doc": doc, "logo": logo})).write_pdf()
     except Exception:
         frappe.log_error(frappe.get_traceback(), "telecharger_fiche_inscription")
         frappe.throw(_("La génération de la fiche a échoué. Veuillez réessayer."))

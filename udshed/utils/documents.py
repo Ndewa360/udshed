@@ -1,0 +1,720 @@
+# Copyright (c) 2026, Cédric Nguendap Bedjama and contributors
+# For license information, please see license.txt
+
+"""Documents « de liste » dessinés avec l'éditeur de modèles (Modele Acte).
+
+Les PV, résultats, fiches d'examen, documents de concours, fiches de scolarité, reçus et
+plannings sont des modèles de documents comme les actes : chacun est un « Modele Acte »
+dont le TYPE est l'un de ceux de TYPES ci-dessous et dont le SUJET est la famille du document
+(Examens et résultats, Concours, Scolarité, Finances, Planning). Un modèle par défaut de chaque
+type est créé à l'installation ; il se modifie dans l'éditeur visuel (positions, textes, logo,
+cadres, signature, cachet…) et on peut en créer d'autres (un seul « par défaut » par type).
+
+Ces documents s'étendent sur plusieurs pages : l'élément « Tableau de données » s'écoule de page
+en page (en-tête de colonnes répété) ; ce qui est dessiné au-dessus du tableau apparaît sur la
+première page, ce qui est dessiné en dessous suit la fin du tableau (signatures…).
+
+Chaque écran qui imprime fournit un CONTEXTE :
+  variables Jinja propres au type (voir TYPES[type]["variables"]) ;
+  tableaux : {source: {"colonnes": [{cle, titre, groupe?, align?}], "lignes": [{cle: valeur, ...}]}}
+Le tableau d'un modèle choisit sa source, et peut masquer, renommer ou réordonner les colonnes.
+"""
+
+import json
+
+import frappe
+from frappe import _
+from frappe.utils import escape_html, flt, today
+
+SUJETS = ("Examens et résultats", "Concours", "Scolarité", "Finances", "Planning")
+
+COMMUNES = [
+	("etablissement.nom", "Nom de l'établissement"), ("etablissement.institut", "Institut / école"),
+	("etablissement.adresse", "Adresse"), ("etablissement.telephone", "Téléphone"),
+	("document.date", "Date d'édition"), ("document.lieu", "Lieu"), ("document.numero", "Référence du document"),
+	("signataire.titre", "Titre du signataire"), ("signataire.nom", "Nom du signataire"),
+	("date_du_jour", "Date du jour"),
+]
+CLASSE = [("classe.filiere", "Filière"), ("classe.code_filiere", "Code de la filière"), ("classe.niveau", "Niveau"),
+		  ("classe.code", "Code de la classe"), ("classe.faculte", "Faculté"), ("annee", "Année académique"),
+		  ("semestre", "Semestre")]
+
+
+COLONNES_TEXTE = {"nom", "etudiant", "intitule", "cours", "rubrique", "valeur", "observation", "matiere", "Nom", "Prénom"}
+
+
+def _cols(*paires, **options):
+	"""Colonnes d'un tableau ; les colonnes de texte (noms, intitulés…) reçoivent la classe « nom » (alignées à gauche)."""
+	return [{"cle": c, "titre": t, **({"classe": "nom"} if c in COLONNES_TEXTE else {}), **options.get(c, {})}
+			for c, t in paires]
+
+
+# ---------------------------------------------------------------------- #
+#  Registre des types de documents
+# ---------------------------------------------------------------------- #
+TYPES = {
+	"Procès-verbal de matière": dict(
+		sujet="Examens et résultats", format="A4 paysage",
+		variables=CLASSE + [("matiere.intitule", "Matière"), ("matiere.code", "Code de la matière"),
+							("stats.inscrits", "Inscrits"), ("stats.admis", "Admis"), ("stats.echecs", "Échecs"),
+							("stats.taux", "Taux de réussite")],
+		tableaux={
+			"notes": ("Notes des étudiants", _cols(("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom et prénoms"),
+												  ("cc", "CC"), ("cctp", "CCTP"), ("examtp", "EXAMTP"), ("exam", "EXAM"),
+												  ("moy", "MOY"), ("grade", "GRD"), ("points", "PTS"))),
+			"evaluations": ("Évaluations effectuées", _cols(("type", "Type"), ("code", "Code"), ("matiere", "Matière"),
+															 ("date", "Date"))),
+		}),
+	"Procès-verbal d'UE": dict(
+		sujet="Examens et résultats", format="A4 paysage",
+		variables=CLASSE + [("ue.code", "Code de l'UE"), ("ue.intitule", "Intitulé de l'UE"), ("ue.credits", "Crédits de l'UE"),
+							("stats.inscrits", "Inscrits"), ("stats.admis", "Admis"), ("stats.echecs", "Échecs"),
+							("stats.en_attente", "En attente"), ("stats.taux", "Taux de réussite"),
+							("stats.seuil", "Seuil de validation")],
+		tableaux={
+			"notes": ("Notes par matière de l'UE (une colonne par matière)",
+					  _cols(("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom et prénoms"), ("note_ue", "Note UE"),
+							("grade", "Grade"), ("points", "Points"))),
+			"matieres": ("Matières de l'UE", _cols(("code", "Code"), ("intitule", "Matière"), ("credits", "Crédits"),
+												  ("poids", "Poids"))),
+		}),
+	"Procès-verbal récapitulatif": dict(
+		sujet="Examens et résultats", format="A3 paysage",
+		variables=CLASSE + [("stats.total", "Étudiants"), ("stats.admis", "Admis"), ("stats.ajournes", "Ajournés"),
+							("stats.taux", "Taux de réussite")],
+		tableaux={
+			"etudiants": ("Récapitulatif par étudiant (une colonne par UE)",
+						  _cols(("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom"), ("sem_ant_mpc", "MPC (sem. N-1)"),
+								("sem_ant_tcc", "TCC (sem. N-1)"), ("tci", "TCI (semestre)"), ("tcc", "TCC (semestre)"),
+								("cycle_tci", "TCI (cycle)"), ("cycle_tcc", "TCC (cycle)"), ("cycle_pct", "% validé (cycle)"),
+								("mps", "MPS"), ("mpc", "MPC"), ("mention", "Mention"))),
+		}),
+	"Résultats académiques": dict(
+		sujet="Examens et résultats", format="A4 paysage",
+		variables=CLASSE + [("session", "Session"), ("stats.total", "Étudiants"), ("stats.admis", "Admis"),
+							("stats.echecs", "Échecs"), ("stats.moyenne", "Moyenne de la classe"), ("stats.taux", "Taux de réussite")],
+		tableaux={
+			"resultats": ("Résultats par étudiant et par cours",
+						  _cols(("rang", "Rang"), ("matricule", "Matricule"), ("etudiant", "Étudiant"), ("cours", "Cours"),
+								("cc", "Moy. CC"), ("examen", "Examen"), ("finale", "Moy. finale"), ("statut", "Statut"))),
+		}),
+	"Résultat individuel": dict(
+		sujet="Examens et résultats", format="A4 paysage",
+		variables=[("etudiant.matricule", "Matricule"), ("etudiant.nom_complet", "Nom complet"), ("etudiant.filiere", "Filière"),
+				   ("etudiant.niveau", "Niveau"), ("etudiant.cycle", "Cycle"), ("annee", "Année académique"),
+				   ("semestre", "Semestre"), ("bilan.total_credits", "Total crédits"), ("bilan.credits_obtenus", "Crédits obtenus"),
+				   ("bilan.mps", "MPS"), ("bilan.mpc", "MPC"), ("bilan.decision", "Décision")],
+		tableaux={
+			"ues": ("Notes par cours", _cols(("code", "Code"), ("intitule", "Cours / UE"), ("credits", "Crédits"),
+											 ("cc", "Moy. CC"), ("examen", "Examen"), ("rattrapage", "Rattrapage"),
+											 ("retenue", "Note retenue"), ("finale", "Moy. finale"), ("grade", "Grade"),
+											 ("statut", "Statut"))),
+		}),
+	"Fiche de report": dict(
+		sujet="Examens et résultats", format="A4 portrait",
+		variables=[("annee", "Année académique"), ("semestre", "Semestre"), ("note_bas", "Note de bas de tableau"), ("titre", "Titre"), ("matiere", "Matière"), ("session.type", "Type d'examen"),
+							("session.statut", "Statut de la session")],
+		tableaux={"lignes": ("Étudiants (codes d'anonymat)", _cols(("N°", "N°"), ("Code anonymat", "Code anonymat"),
+																   ("Matricule", "Matricule"), ("Nom", "Nom"),
+																   ("Prénom", "Prénom"), ("Note /20", "Note /20")))}),
+	"Feuille de saisie des notes": dict(
+		sujet="Examens et résultats", format="A4 portrait",
+		variables=[("annee", "Année académique"), ("semestre", "Semestre"), ("note_bas", "Note de bas de tableau"), ("titre", "Titre"), ("matiere", "Matière"), ("session.type", "Type d'examen")],
+		tableaux={"lignes": ("Lignes à remplir (colonnes selon l'évaluation)", [])}),
+	"Notes de contrôle continu": dict(
+		sujet="Examens et résultats", format="A4 portrait",
+		variables=[("annee", "Année académique"), ("semestre", "Semestre"), ("note_bas", "Note de bas de tableau"), ("titre", "Titre"), ("matiere", "Matière")],
+		tableaux={"lignes": ("Notes de CC", [])}),
+	"Fiche d'anonymat": dict(
+		sujet="Examens et résultats", format="A4 portrait",
+		variables=[("annee", "Année académique"), ("semestre", "Semestre"), ("note_bas", "Note de bas de tableau"), ("titre", "Titre"), ("matiere", "Matière"), ("session.type", "Type d'examen"),
+							("mention_confidentiel", "Mention de confidentialité")],
+		tableaux={"lignes": ("Correspondance des codes", [])}),
+	"PV de classement du concours": dict(
+		sujet="Concours", format="A4 paysage",
+		variables=[("concours.titre", "Concours"), ("concours.annee", "Année académique"), ("calcule_le", "Calculé le")],
+		tableaux={"classement": ("Classement (une section par filière)",
+								 _cols(("rang", "Rang"), ("numero_table", "N° de table"), ("nom", "Nom et prénom"),
+									   ("choix", "Choix"), ("moyenne", "Moyenne /20"), ("decision", "Proposition"),
+									   ("observation", "Observation")))}),
+	"PV de délibération du concours": dict(
+		sujet="Concours", format="A4 paysage",
+		variables=[("concours.titre", "Concours"), ("concours.annee", "Année académique"),
+				   ("date_deliberation", "Date de délibération"), ("concours.president_jury", "Président du jury"),
+				   ("membres_jury", "Membres du jury"), ("concours.observations_jury", "Observations du jury")],
+		tableaux={"classement": ("Résultats (une section par filière)",
+								 _cols(("rang", "Rang"), ("numero_table", "N° de table"), ("nom", "Nom et prénom"),
+									   ("choix", "Choix"), ("moyenne", "Moyenne /20"), ("decision", "Décision du jury"),
+									   ("observation", "Observation")))}),
+	"Liste d'émargement du concours": dict(
+		sujet="Concours", format="A4 portrait",
+		variables=[("concours.titre", "Concours"), ("concours.annee", "Année académique"), ("epreuves_periode", "Dates des épreuves")],
+		tableaux={"emargement": ("Candidats par centre (une colonne par épreuve)",
+								 _cols(("num", "N°"), ("numero_table", "N° de table"), ("nom", "Nom et prénom")))}),
+	"Reçu de paiement": dict(
+		sujet="Finances", format="A5 paysage",
+		variables=[("etudiant.nom_complet", "Étudiant"), ("etudiant.matricule", "Matricule"), ("paiement.numero", "N° du reçu"),
+				   ("paiement.date", "Date du paiement"), ("paiement.montant", "Montant"), ("paiement.montant_lettres", "Montant en lettres"),
+				   ("paiement.mode", "Mode"), ("paiement.reference", "Référence"), ("echeance.libelle", "Échéance"),
+				   ("echeance.annee", "Année académique"), ("echeance.reste", "Reste à payer"), ("enregistre_par", "Enregistré par")],
+		tableaux={}),
+	"Planning hebdomadaire": dict(
+		sujet="Planning", format="A4 paysage",
+		variables=[("planning.titre", "Classe ou enseignant"), ("planning.semaine", "Semaine"), ("annee", "Année académique"),
+				   ("planning.infos", "Filière, niveau, enseignant"), ("planning.type", "Type de planning (Examen…)"),
+				   ("planning.coordonnateur", "Coordonnateur du niveau")],
+		tableaux={"planning": ("Créneaux de la semaine (une colonne par jour)", _cols(("creneau", "Créneau")))}),
+	"Fiche de candidature": dict(
+		sujet="Scolarité", format="A4 portrait",
+		variables=[("candidat.numero", "N° de dossier"), ("candidat.nom_complet", "Nom complet"), ("candidat.sexe", "Sexe"),
+				   ("candidat.date_naissance", "Date de naissance"), ("candidat.lieu_naissance", "Lieu de naissance"),
+				   ("candidat.telephone", "Téléphone"), ("candidat.email", "E-mail"), ("candidat.nationalite", "Nationalité"),
+				   ("candidat.filiere", "Filière demandée"), ("candidat.niveau", "Niveau demandé"),
+				   ("candidat.campagne", "Campagne"), ("candidat.statut", "Statut"), ("candidat.date_depot", "Date de dépôt")],
+		tableaux={"informations": ("Toutes les informations du dossier", _cols(("rubrique", "Rubrique"), ("valeur", "Valeur")))}),
+	"Fiche de réinscription": dict(
+		sujet="Scolarité", format="A4 portrait",
+		variables=[("etudiant.nom_complet", "Étudiant"), ("etudiant.matricule", "Matricule"), ("annee", "Année académique"),
+				   ("reinscription.numero", "N° de réinscription"), ("reinscription.filiere", "Filière"),
+				   ("reinscription.niveau", "Niveau"), ("reinscription.semestre", "Semestre"),
+				   ("reinscription.decision", "Décision de l'année précédente")],
+		tableaux={"cours": ("Matières inscrites", _cols(("intitule", "Matière"), ("semestre", "Semestre"),
+														 ("credits", "Crédits"), ("source", "Origine")))}),
+	"Fiche d'inscription": dict(
+		sujet="Scolarité", format="A4 portrait",
+		variables=[("etudiant.nom_complet", "Étudiant"), ("etudiant.matricule", "Matricule"), ("annee", "Année académique"),
+				   ("inscription.numero", "N° d'inscription"), ("inscription.filiere", "Filière"), ("inscription.classe", "Classe"),
+				   ("inscription.date_naissance", "Date de naissance"), ("inscription.lieu_naissance", "Lieu de naissance"),
+				   ("inscription.telephone", "Téléphone"), ("inscription.email", "E-mail")],
+		tableaux={"informations": ("Toutes les informations de l'inscription", _cols(("rubrique", "Rubrique"),
+																					("valeur", "Valeur")))}),
+}
+
+
+def est_document(type_acte):
+	return type_acte in TYPES
+
+
+def variables(type_acte):
+	return COMMUNES + list((TYPES.get(type_acte) or {}).get("variables") or [])
+
+
+def sources(type_acte):
+	"""{source: {"libelle", "colonnes"}} pour l'éditeur (colonnes fixes ; d'autres s'ajoutent à l'impression)."""
+	return {s: {"libelle": lib, "colonnes": cols} for s, (lib, cols) in ((TYPES.get(type_acte) or {}).get("tableaux") or {}).items()}
+
+
+# ---------------------------------------------------------------------- #
+#  Contexte commun et impression
+# ---------------------------------------------------------------------- #
+def contexte(modele, params=None, acte=None):
+	"""Contexte d'un document de liste : celui fourni par l'écran (`params["contexte"]`), complété
+	des variables communes ; à défaut (aperçu dans l'éditeur), des données d'exemple."""
+	from udshed.utils.actes import date_longue
+	from udshed.utils.etablissement import etablissement
+
+	params = params or {}
+	ctx = dict(params.get("contexte") or exemple(modele.type_acte))
+	etab = etablissement()
+	ctx.setdefault("etablissement", etab)
+	numero = ctx.get("reference") or "{0}-{1}".format((modele.type_acte or "DOC")[:3].upper(), today().replace("-", ""))
+	doc = frappe._dict({"numero": numero, "date": date_longue(today()), "lieu": (etab.adresse or "").split(",")[-1].strip(),
+						"code": "", "lien_verification": frappe.utils.get_url(), "type": modele.type_acte})
+	ctx.setdefault("document", doc)
+	ctx.setdefault("acte", doc)
+	ctx.setdefault("signataire", frappe._dict({"titre": modele.signataire_titre or "", "nom": modele.signataire_nom or ""}))
+	ctx.setdefault("date_du_jour", date_longue(today()))
+	ctx.setdefault("tableaux", {})
+	return ctx
+
+
+def modele_actif(type_acte):
+	from udshed.utils.actes import modele_par_defaut
+
+	nom = modele_par_defaut(type_acte)
+	return frappe.get_doc("Modele Acte", nom) if nom else None
+
+
+def imprimer(type_acte, ctx, nom_fichier, ancien=None):
+	"""PDF du document à partir de son modèle (éditeur visuel). Sans modèle actif pour ce type,
+	`ancien()` (rendu d'origine, HTML) est utilisé. Répond directement en téléchargement."""
+	from weasyprint import HTML
+
+	from udshed.utils import actes as moteur
+
+	modele = modele_actif(type_acte)
+	if modele:
+		contenu = _vers_pdf(moteur.html(modele, None, None, signer=True, params={"contexte": ctx}))
+	elif ancien:
+		contenu = HTML(string=ancien(), base_url=frappe.utils.get_url()).write_pdf()
+	else:
+		frappe.throw(_("Aucun modèle actif pour « {0} » (Configuration › Modèles de documents).").format(type_acte))
+	frappe.response["filename"] = nom_fichier
+	frappe.response["filecontent"] = contenu
+	frappe.response["type"] = "download"
+	frappe.response["content_type"] = "application/pdf"
+	return contenu
+
+
+def pdf(type_acte, ctx):
+	"""PDF (octets) d'un document de liste, ou None sans modèle actif."""
+	from udshed.utils import actes as moteur
+
+	modele = modele_actif(type_acte)
+	return _vers_pdf(moteur.html(modele, None, None, signer=True, params={"contexte": ctx})) if modele else None
+
+
+def _vers_pdf(html):
+	"""HTML → PDF (point unique, remplaçable dans les tests pour lire le HTML produit)."""
+	from weasyprint import HTML
+
+	return HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+
+
+# ---------------------------------------------------------------------- #
+#  Tableau de données
+# ---------------------------------------------------------------------- #
+def _texte(v):
+	if v is None:
+		return ""
+	if isinstance(v, dict):  # valeur riche (export Word, recherche) : son texte
+		if "cartes" in v:
+			def details(c):
+				d = c.get("details")
+				return "\n".join(x for x in d if x) if isinstance(d, list) else d
+
+			return "\n".join(" — ".join(x for x in [c.get("etiquette"), c.get("titre")] if x) + (f"\n{details(c)}" if details(c) else "")
+							 for c in v["cartes"] or [])
+		if "badge" in v:
+			return _texte(v["badge"])
+		if "lignes" in v:
+			return "\n".join(_texte(x) for x in v["lignes"] if x not in (None, ""))
+		return _texte(v.get("texte"))
+	if isinstance(v, float):
+		return f"{v:.2f}"
+	return str(v)
+
+
+def colonnes_effectives(table, el):
+	"""Colonnes du tableau après les réglages de l'élément : ordre, intitulés, colonnes masquées.
+	Les colonnes ajoutées à l'impression (une par UE, par matière, par épreuve…) gardent leur place."""
+	colonnes = list(table.get("colonnes") or [])
+	reglages = el.get("colonnes") or []
+	if not reglages:
+		return colonnes
+	par_cle = {c["cle"]: c for c in colonnes}
+	choisies, vues = [], set()
+	for r in reglages:
+		c = par_cle.get(r.get("cle"))
+		if not c:
+			continue
+		vues.add(c["cle"])
+		if r.get("masquer"):
+			continue
+		choisies.append({**c, "titre": r.get("titre") or c["titre"]})
+	# Colonnes absentes des réglages (calculées à l'impression) : insérées à leur position d'origine.
+	resultat = []
+	for c in colonnes:
+		if c["cle"] in vues:
+			continue
+		resultat.append(c)
+	# Fusion : on reconstruit dans l'ordre réglé, en glissant les dynamiques après leur voisin d'origine.
+	ordre = [c["cle"] for c in colonnes]
+	final = list(choisies)
+	for c in resultat:
+		i = ordre.index(c["cle"])
+		precedent = next((ordre[j] for j in range(i - 1, -1, -1) if any(f["cle"] == ordre[j] for f in final)), None)
+		pos = next((k + 1 for k, f in enumerate(final) if f["cle"] == precedent), 0) if precedent else 0
+		final.insert(pos, c)
+	return final
+
+
+def _carte_html(c):
+	"""Carte d'une séance (planning) : étiquette colorée selon le type, titre, détails, avancement."""
+	e = escape_html
+	tete = f"<span class='event-kind'>{e(c.get('etiquette') or '')}</span>"
+	if c.get("mode"):
+		tete += f"<span class='event-mode'>{e(c['mode'])}</span>"
+	html = f"<div class='event {e(c.get('classe') or '')}'><div class='event-head'>{tete}</div>"
+	html += f"<div class='event-title'>{e(c.get('titre') or '')}</div>"
+	if c.get("sous_titre"):
+		html += f"<div class='event-meta type_cours'>{e(c['sous_titre'])}</div>"
+	details = c.get("details")
+	for ligne in (details if isinstance(details, list) else [details]):
+		if ligne:
+			html += f"<div class='event-meta'>{e(ligne)}</div>"
+	prog = c.get("progression") or {}
+	if prog.get("libelle"):
+		etat = e(prog.get("etat") or "")
+		badge = f"<span class='progress-badge {etat}'>{e(prog['badge'])}</span>" if prog.get("badge") else ""
+		html += (f"<div class='event-progress'><div class='progress-track'><div class='progress-fill {etat}' "
+				 f"style='width:{min(flt(prog.get('pct')), 100):g}%'></div></div>"
+				 f"<div class='progress-label {etat}'><span>{e(prog['libelle'])}</span>{badge}</div></div>")
+	return html + "</div>"
+
+
+def cellule_html(v):
+	"""Contenu d'une cellule : texte, ou valeur riche fournie par l'écran :
+	{"cartes": [...]} (séances), {"badge": texte, "classe": ...} (statut), {"lignes": [...]} (texte sur plusieurs lignes)."""
+	if isinstance(v, dict):
+		if "cartes" in v:
+			return "".join(_carte_html(c) for c in v["cartes"] or [])
+		if "badge" in v:
+			return f"<span class='badge {escape_html(v.get('classe') or '')}'>{escape_html(_texte(v['badge']))}</span>"
+		if "lignes" in v:
+			return "".join(f"<div>{escape_html(_texte(x))}</div>" for x in v["lignes"] if x not in (None, ""))
+		return escape_html(_texte(v.get("texte")))
+	return escape_html(_texte(v))
+
+
+def _vide(v):
+	if isinstance(v, dict):
+		return not (v.get("cartes") or v.get("badge") or v.get("lignes") or v.get("texte"))
+	return v in (None, "")
+
+
+def tableau_html(el, ctx):
+	"""HTML d'un « Tableau de données » : légende, en-têtes (groupés si besoin), lignes de section,
+	cellules riches (cartes, pastilles), texte des cases vides, classe CSS par colonne. Le style vient du
+	champ « Style du document (CSS) » du modèle (classes : donnees, section, echec, event, badge, legend…)."""
+	table = (ctx.get("tableaux") or {}).get(el.get("source")) or {}
+	colonnes = colonnes_effectives(table, el)
+	lignes = table.get("lignes") or []
+	taille = flt(el.get("taille")) or 8
+	if not colonnes:
+		return f"<div style='font-size:{taille}pt;color:#667085'>{escape_html(_('Tableau sans colonne'))}</div>"
+	legende = ""
+	if table.get("legende") and el.get("afficher_legende", 1):
+		legende = "<div class='legend'>" + "".join(
+			f"<div class='box {escape_html(x.get('classe') or '')}'>{escape_html(x.get('libelle') or '')}</div>"
+			for x in table["legende"]) + "</div>"
+	texte_vide = el.get("texte_vide") if el.get("texte_vide") is not None else table.get("cellule_vide")
+
+	def th(c, extra=""):
+		classe = f" class='{escape_html(c['classe'])}'" if c.get("classe") else ""
+		return f"<th{classe}{extra}>{escape_html(c['titre'])}</th>"
+
+	if any(c.get("groupe") for c in colonnes):
+		ligne1, ligne2, i = [], [], 0
+		while i < len(colonnes):
+			c = colonnes[i]
+			if c.get("groupe"):
+				j = i
+				while j < len(colonnes) and colonnes[j].get("groupe") == c["groupe"]:
+					ligne2.append(th(colonnes[j]))
+					j += 1
+				ligne1.append(f"<th colspan='{j - i}'>{escape_html(c['groupe'])}</th>")
+				i = j
+			else:
+				ligne1.append(th(c, " rowspan='2'"))
+				i += 1
+		entete = f"<tr>{''.join(ligne1)}</tr><tr>{''.join(ligne2)}</tr>"
+	else:
+		entete = "<tr>" + "".join(th(c) for c in colonnes) + "</tr>"
+	corps = []
+	for lg in lignes:
+		if lg.get("_section"):
+			corps.append(f"<tr class='section'><td colspan='{len(colonnes)}'>{escape_html(lg.get('_section'))}</td></tr>")
+			continue
+		marques = lg.get("_marques") or {}
+		cellules = []
+		for c in colonnes:
+			v = lg.get(c["cle"])
+			classes = [c.get("classe") or "", c.get("align") or ("n" if isinstance(v, (int, float)) else "")]
+			if marques.get(c["cle"]):
+				classes.append(marques[c["cle"]])
+			if _vide(v) and texte_vide and not c.get("sans_vide"):
+				classes.append("empty-cell")
+				contenu = f"<div class='empty'>{escape_html(texte_vide)}</div>"
+			else:
+				contenu = cellule_html(v)
+			cellules.append(f"<td class='{' '.join(x for x in classes if x)}'>{contenu}</td>")
+		classes_ligne = " ".join(x for x in ["gras" if lg.get("_gras") else "", lg.get("_classe") or ""] if x)
+		classe = f" class='{escape_html(classes_ligne)}'" if classes_ligne else ""
+		corps.append(f"<tr{classe}>{''.join(cellules)}</tr>")
+	if not corps:
+		corps.append(f"<tr><td colspan='{len(colonnes)}'>{escape_html(table.get('vide') or _('Aucune ligne.'))}</td></tr>")
+	hauteur = flt(el.get("hauteur_ligne"))
+	style_ligne = f"<style>table.donnees td {{ height: {hauteur}mm; }}</style>" if hauteur else ""
+	return (f"{style_ligne}{legende}<table class='donnees {escape_html(table.get('classe') or '')}' "
+			f"style='font-size:{taille}pt'><thead>{entete}</thead><tbody>{''.join(corps)}</tbody></table>")
+
+
+# ---------------------------------------------------------------------- #
+#  Données d'exemple (aperçu dans l'éditeur)
+# ---------------------------------------------------------------------- #
+def exemple(type_acte):
+	etudiants = [("26A0001", "MBARGA Claire"), ("26A0002", "NGONO Paul"), ("26A0003", "ETOA Brice"), ("26A0004", "FOTSO Aline")]
+	classe = frappe._dict(filiere="Informatique", code_filiere="INF", niveau="Licence 1", code="INF1",
+						  faculte="Faculté des Sciences")
+	base = {"classe": classe, "annee": "2026-2027", "semestre": "Semestre 1", "tableaux": {}}
+	t = base["tableaux"]
+	if type_acte == "Procès-verbal de matière":
+		base.update(matiere=frappe._dict(intitule="Algorithmique", code="INF111"),
+					stats=frappe._dict(inscrits=4, admis=3, echecs=1, taux="75,00 %"))
+		t["notes"] = {"colonnes": TYPES[type_acte]["tableaux"]["notes"][1],
+					  "lignes": [{"num": i + 1, "matricule": m, "nom": n, "cc": 12.5, "cctp": "", "examtp": "", "exam": 11,
+								  "moy": 58.5, "grade": "C", "points": 2.0} for i, (m, n) in enumerate(etudiants)]}
+		t["evaluations"] = {"colonnes": TYPES[type_acte]["tableaux"]["evaluations"][1],
+							"lignes": [{"type": "CC", "code": "", "matiere": "INF111", "date": "15-11-2026"},
+									   {"type": "EXAM", "code": "", "matiere": "INF111", "date": "20-01-2027"}]}
+	elif type_acte == "Procès-verbal d'UE":
+		base.update(ue=frappe._dict(code="UE11", intitule="Programmation", credits=6),
+					stats=frappe._dict(inscrits=4, admis=3, echecs=1, en_attente=0, taux="75 %", seuil="50 %"))
+		cols = TYPES[type_acte]["tableaux"]["notes"][1]
+		t["notes"] = {"colonnes": cols[:3] + [{"cle": "m1", "titre": "INF111 (3 cr)", "groupe": "Matières"},
+											  {"cle": "m2", "titre": "INF112 (3 cr)", "groupe": "Matières"}] + cols[3:],
+					  "lignes": [{"num": i + 1, "matricule": m, "nom": n, "m1": 55.0, "m2": 62.5, "note_ue": 58.75,
+								  "grade": "C+", "points": 2.3} for i, (m, n) in enumerate(etudiants)]}
+		t["matieres"] = {"colonnes": TYPES[type_acte]["tableaux"]["matieres"][1],
+						 "lignes": [{"code": "INF111", "intitule": "Algorithmique", "credits": 3, "poids": "50,0 %"},
+									{"code": "INF112", "intitule": "Langage C", "credits": 3, "poids": "50,0 %"}]}
+	elif type_acte == "Procès-verbal récapitulatif":
+		base.update(stats=frappe._dict(total=4, admis=3, ajournes=1, taux="75 %"))
+		t["etudiants"] = pv_recap_tableau([{"code": "UE11", "credits": 6, "name": "u1"}, {"code": "UE12", "credits": 6, "name": "u2"}],
+										  [frappe._dict(matricule=m, nom=n, prenom="", sem_ant_mpc=None, sem_ant_tcc=None,
+														resultats={"u1": {"grade": "B", "valide": 1}, "u2": {"grade": "D", "valide": 0}},
+														total_credits=12, credits_obtenus=6, cycle_tci=12, cycle_tcc=6, cycle_pct=50,
+														mps=2.4, mpc=None, mention_short="P") for m, n in etudiants])
+	elif type_acte == "Résultats académiques":
+		base.update(session="Session normale", stats=frappe._dict(total=4, admis=3, echecs=1, moyenne="11,25", taux="75"))
+		t["resultats"] = {"colonnes": TYPES[type_acte]["tableaux"]["resultats"][1],
+						  "lignes": [{"rang": i + 1, "matricule": m, "etudiant": n, "cours": "INF111 — Algorithmique",
+									  "cc": 12.0, "examen": 11.0, "finale": 11.4,
+									  "statut": badge_statut("Validé" if i < 3 else "Non Validé")} for i, (m, n) in enumerate(etudiants)]}
+	elif type_acte == "Résultat individuel":
+		base.update(etudiant=frappe._dict(matricule="26A0001", nom_complet="MBARGA Claire", filiere="Informatique",
+										  niveau="Licence 1", cycle="Licence"),
+					bilan=frappe._dict(total_credits=30, credits_obtenus=24, mps="62,50 %", mpc="", decision="Admis"))
+		t["ues"] = {"colonnes": TYPES[type_acte]["tableaux"]["ues"][1],
+					"lignes": [{"code": "INF111", "intitule": "Algorithmique", "credits": 3, "cc": 12.0, "examen": 11.0,
+								"rattrapage": "—", "retenue": 11.0, "finale": 11.4, "grade": "C", "statut": badge_statut("Validé")}]}
+	elif type_acte in ("Fiche de report", "Feuille de saisie des notes", "Notes de contrôle continu", "Fiche d'anonymat"):
+		base.update(titre=type_acte, matiere="INF111 — Algorithmique", mention_confidentiel="CONFIDENTIEL",
+					session=frappe._dict(type="Examen de session normal", statut="Brouillon"))
+		cols = TYPES[type_acte]["tableaux"]["lignes"][1] or _cols(("N°", "N°"), ("Code anonymat", "Code anonymat"),
+																	 ("Note /20", "Note /20"))
+		t["lignes"] = {"colonnes": cols, "lignes": [{"N°": i + 1, "Code anonymat": f"AN000{i + 1}", "Matricule": m,
+														 "Nom": n.split()[0], "Prénom": n.split()[-1], "Note /20": ""}
+														for i, (m, n) in enumerate(etudiants)]}
+	elif type_acte in ("PV de classement du concours", "PV de délibération du concours"):
+		base.update(concours=frappe._dict(titre="Concours d'entrée 2026", annee="2026-2027", president_jury="Pr Ndzana",
+										  observations_jury=""), calcule_le="20/07/2026", date_deliberation="22/07/2026",
+					membres_jury="Dr Fotso, Dr Etoa")
+		cols = TYPES[type_acte]["tableaux"]["classement"][1]
+		t["classement"] = {"colonnes": cols[:4] + [{"cle": "e1", "titre": "Mathématiques (coef. 2)", "groupe": "Épreuves"}] + cols[4:],
+						   "lignes": [{"_section": "Informatique — Licence 1 · 2 places"}] + [
+							   {"rang": i + 1, "numero_table": f"T{i + 1:03d}", "nom": n, "choix": 1, "e1": 14.0,
+								"moyenne": 14.0 - i, "decision": "Admis" if i < 2 else "Liste d'attente", "observation": ""}
+							   for i, (_m, n) in enumerate(etudiants)]}
+	elif type_acte == "Liste d'émargement du concours":
+		base.update(concours=frappe._dict(titre="Concours d'entrée 2026", annee="2026-2027"), epreuves_periode="du 15/07/2026 au 16/07/2026")
+		cols = TYPES[type_acte]["tableaux"]["emargement"][1]
+		t["emargement"] = {"colonnes": cols + [{"cle": "e1", "titre": "Mathématiques", "groupe": "Signatures"},
+											   {"cle": "e2", "titre": "Culture générale", "groupe": "Signatures"}],
+						   "lignes": [{"_section": "Centre : Dschang — 4 candidat(s)"}] + [
+							   {"num": i + 1, "numero_table": f"T{i + 1:03d}", "nom": n, "e1": "", "e2": ""}
+							   for i, (_m, n) in enumerate(etudiants)]}
+	elif type_acte == "Reçu de paiement":
+		base.update(etudiant=frappe._dict(nom_complet="MBARGA Claire", matricule="26A0001"),
+					paiement=frappe._dict(numero="PAI-2026-00001", date="10 novembre 2026", montant="50 000 FCFA",
+										  montant_lettres="cinquante mille francs CFA", mode="Mobile Money", reference="MM123456"),
+					echeance=frappe._dict(libelle="Première tranche", annee="2026-2027", reste="25 000 FCFA"),
+					enregistre_par="Service financier")
+	elif type_acte == "Planning hebdomadaire":
+		base.update(planning=frappe._dict(titre="Informatique — Licence 1", semaine="du 16 au 21 novembre 2026",
+										  type="", annee="2026-2027", infos="Filière : Informatique · Niveau : Licence 1",
+										  coordonnateur="Dr Fotso"))
+
+		def s(type_, css, titre, salle, prof, prog=None):
+			return {"type": type_, "css": css, "subject": titre, "mode": "En présentiel", "batiment": "Bloc A" if salle else "",
+					"salle": salle, "teachers": [prof] if prof else [], "progress_label": prog, "progress_pct": 60 if prog else 0}
+		creneaux = [{"name": "p1", "libelle": "Matin", "debut": "08:00", "fin": "12:00"},
+					{"name": "p2", "libelle": "Soir", "debut": "13:00", "fin": "16:00"}]
+		grille = {0: {"p1": [s("Cours Magistral (CM)", "cm", "Algorithmique", "A1", "Dr Fotso", "12h / 20h")]},
+				  1: {"p2": [s("Travaux Dirigés (TD)", "td", "Analyse", "B2", "Dr Etoa")]},
+				  2: {"p1": [s("Travaux Pratique (TP)", "tp", "Langage C", "Labo 1", "Dr Ngono")]},
+				  3: {"p1": [s("Controlle Continue (CC)", "cc", "Algorithmique", "A1", "Dr Fotso")]},
+				  4: {"p2": [s("Travail Personnel (TPE)", "tpe", "Projet tutoré", "", "")]}}
+		t["planning"] = planning_tableau(creneaux, grille, "GMT +1")
+	elif type_acte == "Fiche de candidature":
+		base.update(candidat=frappe._dict(numero="CAND-2026-0001", nom_complet="MBARGA Claire", sexe="Féminin",
+										  date_naissance="12 avril 2008", lieu_naissance="Yaoundé", telephone="+237 6 99 00 00 01",
+										  email="claire@example.com", nationalite="Cameroun", filiere="Informatique",
+										  niveau="Licence 1", campagne="Admission 2026", statut="Dossier déposé",
+										  date_depot="2 juillet 2026"))
+		t["informations"] = {"colonnes": TYPES[type_acte]["tableaux"]["informations"][1],
+							 "lignes": [{"_section": "Études antérieures"}, {"rubrique": "Diplôme", "valeur": "Baccalauréat C"}]}
+	elif type_acte == "Fiche de réinscription":
+		base.update(etudiant=frappe._dict(nom_complet="MBARGA Claire", matricule="26A0001"),
+					reinscription=frappe._dict(numero="RER-0001", filiere="Informatique", niveau="Licence 2",
+											   semestre="Les deux", decision="Admis"))
+		t["cours"] = {"colonnes": TYPES[type_acte]["tableaux"]["cours"][1],
+					  "lignes": [{"intitule": "Bases de données", "semestre": "Semestre 1", "credits": 4, "source": "Niveau"},
+								 {"intitule": "Algorithmique", "semestre": "Semestre 1", "credits": 3, "source": "Dette"}]}
+	elif type_acte == "Fiche d'inscription":
+		base.update(etudiant=frappe._dict(nom_complet="MBARGA Claire", matricule="26A0001"),
+					inscription=frappe._dict(numero="INS-0001", filiere="Informatique", classe="Licence 1",
+											 date_naissance="12 avril 2008", lieu_naissance="Yaoundé",
+											 telephone="+237 6 99 00 00 01", email="claire@example.com"))
+		t["informations"] = {"colonnes": TYPES[type_acte]["tableaux"]["informations"][1],
+							 "lignes": [{"_section": "Parents"}, {"rubrique": "Père", "valeur": "M. Mbarga"}]}
+	return base
+
+
+# ---------------------------------------------------------------------- #
+#  Constructeurs de tableaux partagés
+# ---------------------------------------------------------------------- #
+def fmt(v, decimales=2):
+	if v is None or v == "":
+		return ""
+	try:
+		return f"{float(v):.{decimales}f}"
+	except (TypeError, ValueError):
+		return str(v)
+
+
+def pv_recap_tableau(ues, etudiants):
+	"""Tableau du PV récapitulatif (en-têtes groupés : semestre N-1, UE, semestre, cycle)."""
+	colonnes = [{"cle": "num", "titre": "N°"}, {"cle": "matricule", "titre": "Matricule"}, {"cle": "nom", "titre": "Nom"},
+				{"cle": "sem_ant_mpc", "titre": "MPC", "groupe": "SEM N-1"}, {"cle": "sem_ant_tcc", "titre": "TCC", "groupe": "SEM N-1"}]
+	colonnes += [{"cle": f"ue:{u['name']}", "titre": f"{u['code']} ({u['credits']})", "groupe": "Unités d'enseignement"}
+				 for u in ues]
+	colonnes += [{"cle": "tci", "titre": "TCI", "groupe": "Semestre"}, {"cle": "tcc", "titre": "TCC", "groupe": "Semestre"},
+				 {"cle": "cycle_tci", "titre": "TCI", "groupe": "Cycle"}, {"cle": "cycle_tcc", "titre": "TCC", "groupe": "Cycle"},
+				 {"cle": "cycle_pct", "titre": "%val", "groupe": "Cycle"},
+				 {"cle": "mps", "titre": "MPS"}, {"cle": "mpc", "titre": "MPC"}, {"cle": "mention", "titre": "Mention"}]
+	lignes = []
+	for i, et in enumerate(etudiants, start=1):
+		lg = {"num": i, "matricule": et.get("matricule"), "nom": " ".join(x for x in [(et.get("nom") or "").upper(), et.get("prenom")] if x),
+			  "sem_ant_mpc": fmt(et.get("sem_ant_mpc")), "sem_ant_tcc": et.get("sem_ant_tcc") if et.get("sem_ant_tcc") is not None else "",
+			  "tci": et.get("total_credits"), "tcc": et.get("credits_obtenus"), "cycle_tci": et.get("cycle_tci"),
+			  "cycle_tcc": et.get("cycle_tcc"), "cycle_pct": f"{flt(et.get('cycle_pct')):.0f}%", "mps": fmt(et.get("mps")),
+			  "mpc": fmt(et.get("mpc")), "mention": et.get("mention_short") or "", "_marques": {}}
+		for u in ues:
+			r = (et.get("resultats") or {}).get(u["name"]) or {}
+			lg[f"ue:{u['name']}"] = r.get("grade") or ""
+			if r.get("grade") and not r.get("valide"):
+				lg["_marques"][f"ue:{u['name']}"] = "echec"
+		lignes.append(lg)
+	return {"colonnes": colonnes, "lignes": lignes, "vide": "Aucun étudiant inscrit pour cette classe."}
+
+
+JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
+LEGENDE_PLANNING = [{"classe": "cm", "libelle": "CM"}, {"classe": "tp", "libelle": "TP"}, {"classe": "td", "libelle": "TD"},
+					{"classe": "cc", "libelle": "CC"}, {"classe": "exam", "libelle": "Examen"},
+					{"classe": "tpe", "libelle": "TPE"}]
+
+
+def carte_seance(item, vue_enseignant=False):
+	"""Carte d'une séance du planning (même contenu que le planning d'origine). Bâtiment et salle chacun sur
+	sa ligne, et seulement s'ils sont renseignés."""
+	mode = item.get("mode")
+	details = []
+	if mode == "En ligne":
+		details.append("En ligne")
+	else:
+		if item.get("batiment"):
+			details.append("Bâtiment : {0}".format(item["batiment"]))
+		if item.get("salle"):
+			details.append("Salle : {0}".format(item["salle"]))
+	if vue_enseignant:
+		classes = item.get("classes") or []
+		suite = ", ".join(classes) if classes else " ".join(x for x in [item.get("filiere"), item.get("niveau_label")] if x)
+	else:
+		suite = " · ".join(item.get("teachers") or [])
+	if suite:
+		details.append(suite)
+	carte = {"classe": item.get("css") or "cm", "etiquette": item.get("type") or "",
+			 "mode": mode if mode and mode != "En présentiel" else "", "titre": item.get("subject") or "",
+			 "sous_titre": item.get("course_label") if item.get("course_label") and item.get("course_label") != item.get("subject") else "",
+			 "details": details}
+	if item.get("progress_label"):
+		depasse = item.get("progress_state") == "depassement"
+		carte["progression"] = {
+			"pct": item.get("progress_pct") or 0, "libelle": item.get("progress_label"),
+			"etat": "over" if depasse else ("done" if item.get("progress_is_last") else ""),
+			"badge": ("Dépassement +{0}h".format(item.get("progress_extra_label")) if depasse
+					  else ("Séance de fin" if item.get("progress_is_last") else "")),
+		}
+	return carte
+
+
+def planning_tableau(creneaux, grille, fuseau="", vue_enseignant=False):
+	"""Tableau du planning : une ligne par créneau ({name, libelle, debut, fin}), une colonne par jour ;
+	`grille` : {jour (0 = lundi): {nom du créneau: [séances]}}. Cases vides : « Pas de cours » (modifiable),
+	hachurées comme le calendrier ; une case qui ne contient que du TPE est hachurée de sa couleur (classe tpe-cell)."""
+	lignes = []
+	for cr in creneaux:
+		ligne = {"creneau": {"lignes": [cr.get("libelle"), "{0} - {1}".format(cr.get("debut") or "", cr.get("fin") or ""), fuseau]},
+				 "_marques": {}}
+		for i, jour in enumerate(JOURS):
+			seances = (grille.get(i) or {}).get(cr.get("name")) or []
+			if seances:
+				cartes = [carte_seance(s, vue_enseignant) for s in seances]
+				ligne[jour] = {"cartes": cartes}
+				if all(c["classe"] == "tpe" for c in cartes):
+					ligne["_marques"][jour] = "tpe-cell"
+		lignes.append(ligne)
+	colonnes = [{"cle": "creneau", "titre": "", "classe": "time", "sans_vide": 1}] + [
+		{"cle": j, "titre": j, "classe": "cell"} for j in JOURS]
+	return {"colonnes": colonnes, "lignes": lignes, "legende": LEGENDE_PLANNING, "cellule_vide": "Pas de cours",
+			"vide": "Aucun créneau."}
+
+
+def badge_statut(statut):
+	"""Pastille de statut (Validé / Non validé / En attente) des documents de résultats."""
+	classe = "valide" if statut == "Validé" else ("echec" if statut in ("Non Validé", "Non validé", "Ajourné") else "attente")
+	return {"badge": statut or "—", "classe": classe}
+
+
+def libelle_classe(filiere, niveau_label):
+	fos = frappe.db.get_value("Field of study", filiere, ["name_of_field", "field_of_study_code", "faculte"], as_dict=True) or {}
+	return frappe._dict(
+		filiere=fos.get("name_of_field") or filiere or "", code_filiere=fos.get("field_of_study_code") or filiere or "",
+		niveau=niveau_label or "", code="{0}{1}".format(fos.get("field_of_study_code") or "", "".join(ch for ch in (niveau_label or "") if ch.isdigit())),
+		faculte=(frappe.db.get_value("Faculty", fos.get("faculte"), "faculty_name") if fos.get("faculte") else "") or "")
+
+
+TYPES_IGNORES = {"Section Break", "Column Break", "Tab Break", "HTML", "Table", "Table MultiSelect", "Attach",
+				 "Attach Image", "Button", "Image", "Fold", "Heading", "Password", "Signature", "Code", "Text Editor", "JSON"}
+
+
+def informations(doc, exclure=()):
+	"""Tableau « rubrique / valeur » de tous les champs renseignés d'un document, par section du formulaire."""
+	from udshed.utils.actes import date_longue
+
+	lignes, section, section_vide = [], None, True
+	for f in doc.meta.fields:
+		if f.fieldtype in ("Section Break", "Tab Break"):
+			section = f.label or section
+			section_vide = True
+			continue
+		if f.fieldtype in TYPES_IGNORES or f.fieldname in exclure or f.hidden:
+			continue
+		v = doc.get(f.fieldname)
+		if v in (None, "", 0) and f.fieldtype != "Check":
+			continue
+		if f.fieldtype == "Check":
+			if not v:
+				continue
+			v = "Oui"
+		elif f.fieldtype == "Date":
+			v = date_longue(v)
+		if section and section_vide:
+			lignes.append({"_section": section})
+			section_vide = False
+		lignes.append({"rubrique": f.label or f.fieldname, "valeur": str(v)})
+	return {"colonnes": [{"cle": "rubrique", "titre": "Rubrique"}, {"cle": "valeur", "titre": "Valeur"}], "lignes": lignes}
+
+
+def ancien(fichier, donnees):
+	"""Rendu d'origine (gabarit HTML de public/print_templates), utilisé seulement sans modèle actif."""
+	def rendre():
+		with open(frappe.get_app_path("udshed", "public", "print_templates", fichier), encoding="utf-8") as f:
+			return frappe.render_template(f.read(), donnees)
+	return rendre
+
+
+def json_safe(ctx):
+	return json.loads(json.dumps(ctx, default=str))

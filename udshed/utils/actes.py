@@ -35,11 +35,13 @@ SUJET_ETUDIANT = "Étudiant"
 SUJET_ENSEIGNANT = "Enseignant"
 TYPES_ENSEIGNANT = ("Fiche de progression des cours", "Fiche de règlement des vacations",
 					"Convention de vacation", "Attestation d'enseignement")
-TABLEAUX = ("tableau_notes", "tableau_progression", "tableau_vacations", "tableau_enseignements")
+TABLEAUX = ("tableau_notes", "tableau_progression", "tableau_vacations", "tableau_enseignements", "tableau_donnees")
 
 FORMATS = {
 	"A4 portrait": (210, 297),
 	"A4 paysage": (297, 210),
+	"A3 portrait": (297, 420),
+	"A3 paysage": (420, 297),
 	"A5 paysage": (210, 148),
 	"Carte (85,6 × 54 mm)": (85.6, 54),
 }
@@ -321,8 +323,19 @@ def contexte_enseignant(teacher, modele, acte=None, params=None):
 	}
 
 
+def est_document_liste(modele):
+	"""PV, résultats, fiches, documents de concours… (utils/documents.py) : plusieurs pages possibles."""
+	from udshed.utils import documents
+
+	return (modele.get("sujet") or SUJET_ETUDIANT) in documents.SUJETS or documents.est_document(modele.type_acte)
+
+
 def contexte_pour(modele, sujet, acte=None, params=None):
-	"""Contexte selon le sujet du modèle (`sujet` = Student ou Teacher)."""
+	"""Contexte selon le sujet du modèle (`sujet` = Student ou Teacher ; données fournies pour un document de liste)."""
+	if est_document_liste(modele):
+		from udshed.utils import documents
+
+		return documents.contexte(modele, params, acte)
 	if (modele.get("sujet") or SUJET_ETUDIANT) == SUJET_ENSEIGNANT:
 		return contexte_enseignant(sujet, modele, acte, params)
 	return contexte(sujet, modele, acte)
@@ -358,7 +371,11 @@ def lignes_tableau(t, ctx, sujet):
 	return lignes
 
 
-def _tableau_html(t, ctx, sujet, taille):
+def _tableau_html(t, ctx, sujet, taille, el=None):
+	if t == "tableau_donnees":
+		from udshed.utils import documents
+
+		return documents.tableau_html({**(el or {}), "taille": taille}, ctx)
 	if t == "tableau_notes":
 		return _tableau_notes(sujet, taille)
 	entetes, cles, _source = colonnes_tableau(t)
@@ -372,7 +389,11 @@ def _tableau_html(t, ctx, sujet, taille):
 			+ "".join(f"<th>{escape_html(h)}</th>" for h in entetes) + f"</tr></thead><tbody>{corps}</tbody></table>")
 
 
-def catalogue_variables(sujet=SUJET_ETUDIANT):
+def catalogue_variables(sujet=SUJET_ETUDIANT, type_acte=None):
+	from udshed.utils import documents
+
+	if sujet in documents.SUJETS or documents.est_document(type_acte):
+		return documents.variables(type_acte)
 	if sujet == SUJET_ENSEIGNANT:
 		return [
 			("etablissement.nom", "Nom de l'établissement"), ("etablissement.adresse", "Adresse"),
@@ -481,76 +502,163 @@ def _tableau_notes(student, taille):
 			f"<th>Crédits</th><th>Note /20</th><th>Grade · statut</th></tr></thead><tbody>{''.join(lignes)}{pied}</tbody></table>")
 
 
+def _element_html(el, ctx, modele, student, signer, enseignant, style):
+	"""HTML d'un élément dessiné (positionné par `style`)."""
+	t = el.get("type")
+	if t == "texte":
+		try:
+			texte = frappe.render_template(el.get("contenu") or "", ctx)
+		except Exception:
+			texte = el.get("contenu") or ""
+		texte = escape_html(texte).replace("\n", "<br>")
+		return f"<div class='el' style='{style}'>{texte}</div>"
+	if t == "image" and el.get("src"):
+		return f"<img class='el' style='{style};object-fit:contain' src='{data_uri(el['src'])}'>"
+	if t == "logo":
+		from udshed.api.school_setting import get_logo_data_uri
+
+		return f"<img class='el' style='{style};object-fit:contain' src='{get_logo_data_uri()}'>"
+	if t == "photo":
+		if student and not enseignant:
+			src = data_uri(frappe.db.get_value("Student", student, "photo"))
+		else:
+			src = data_uri(ctx.get("photo")) if ctx.get("photo") else ""  # document de liste (fiche d'inscription…)
+		return (f"<img class='el' style='{style};object-fit:cover' src='{src}'>" if src
+				else f"<div class='el photo-vide' style='{style}'>Photo</div>")
+	if t == "qr":
+		return f"<img class='el' style='{style}' src='{qr_data_uri(ctx['acte'].lien_verification)}'>"
+	if t in ("signature", "cachet"):
+		image = modele.image_signature if t == "signature" else modele.image_cachet
+		return f"<img class='el' style='{style};object-fit:contain' src='{data_uri(image)}'>" if (signer and image) else ""
+	if t == "cadre":
+		bordure = flt(el.get("bordure") if el.get("bordure") is not None else 0.5)
+		fond = escape_html(el.get("fond") or "transparent")
+		couleur = escape_html(el.get("couleur") or "#1f3c88")
+		return (f"<div class='el' style='{style};border:{bordure}mm solid {couleur};background:{fond};"
+				f"border-radius:{flt(el.get('arrondi'))}mm'></div>")
+	if t in TABLEAUX:
+		apres = ""
+		if el.get("texte_apres"):
+			try:
+				texte_apres = frappe.render_template(el["texte_apres"], ctx)
+			except Exception:
+				texte_apres = el["texte_apres"]
+			apres = (f"<div class='apres' style='font-size:{flt(el.get('taille_apres')) or 10}pt'>"
+					 f"{escape_html(texte_apres).replace(chr(10), '<br>')}</div>")
+		return (f"<div class='el' style='{style};overflow:hidden'>"
+				f"{_tableau_html(t, ctx, student, el.get('taille'), el)}{apres}</div>")
+	return ""
+
+
+CSS_COMMUN = """
+.fond {{ position: absolute; left: 0; top: 0; width: {largeur}mm; height: {hauteur}mm; object-fit: cover; }}
+.el {{ position: absolute; box-sizing: border-box; line-height: 1.35; }}
+.photo-vide {{ border: 0.3mm dashed #98a2b3; color: #98a2b3; display: flex; align-items: center; justify-content: center; }}
+table.notes, table.donnees {{ width: 100%; border-collapse: collapse; }}
+table.notes th, table.notes td, table.donnees th, table.donnees td {{ border: 0.2mm solid #c9ced8; padding: 0.6mm 1mm; text-align: left; }}
+table.notes th, table.donnees th {{ background: #eef2f8; text-align: center; }}
+table.notes td.n, table.donnees td.n {{ text-align: right; }}
+table.donnees td.c {{ text-align: center; }}
+table.donnees td {{ white-space: pre-line; }}
+table.donnees td.echec {{ color: #b42318; font-weight: 700; }}
+table.donnees tr.section td {{ background: #e8eef5; font-weight: 700; }}
+table.donnees tr.gras td {{ font-weight: 700; background: #f6f8fb; }}
+table.notes tr.sem td {{ background: #f6f8fb; font-weight: 700; }}
+table.donnees thead {{ display: table-header-group; }}
+table.donnees tr {{ page-break-inside: avoid; }}
+.apres {{ margin-top: 3mm; line-height: 1.45; text-align: left; }}
+"""
+
+
+def _html_flux(modele, ctx, layout, largeur, hauteur, signer):
+	"""Document de liste sur plusieurs pages : ce qui est au-dessus du premier tableau de données
+	occupe le haut de la première page ; chaque tableau s'écoule de page en page (en-tête répété) ;
+	ce qui est dessiné sous un tableau le suit (signatures après la fin réelle du tableau)."""
+	elements = sorted(layout.get("elements") or [], key=lambda e: flt(e.get("y")))
+	tableaux = [e for e in elements if e.get("type") == "tableau_donnees"]
+	morceaux = []
+	if modele.image_fond:
+		morceaux.append(f"<img class='fond-page' src='{data_uri(modele.image_fond)}'>")
+	debut = 0.0
+	restants = [e for e in elements if e.get("type") != "tableau_donnees"]
+	for tab in tableaux + [None]:
+		limite = flt(tab.get("y")) if tab else None
+		bloc = [e for e in restants if limite is None or flt(e.get("y")) < limite]
+		restants = [e for e in restants if e not in bloc]
+		bas = max([flt(e.get("y")) + flt(e.get("h")) for e in bloc] + [limite if limite is not None else debut])
+		if bloc or (limite is not None and limite > debut):
+			contenu = "".join(_element_html(e, ctx, modele, None, signer, False,
+											_style({**e, "y": flt(e.get("y")) - debut})) for e in bloc)
+			morceaux.append(f"<div class='bloc' style='height:{max(bas - debut, 0)}mm'>{contenu}</div>")
+		if not tab:
+			break
+		apres = ""
+		if tab.get("texte_apres"):
+			try:
+				apres = frappe.render_template(tab["texte_apres"], ctx)
+			except Exception:
+				apres = tab["texte_apres"]
+			apres = (f"<div class='apres' style='font-size:{flt(tab.get('taille_apres')) or 10}pt'>"
+					 f"{escape_html(apres).replace(chr(10), '<br>')}</div>")
+		morceaux.append(f"<div class='flux' style='margin-left:{flt(tab.get('x'))}mm;width:{flt(tab.get('w'))}mm'>"
+						f"{_tableau_html('tableau_donnees', ctx, None, tab.get('taille'), tab)}{apres}</div>")
+		debut = flt(tab.get("y")) + flt(tab.get("h"))
+	# Texte d'une règle CSS (pas du HTML) : seuls guillemets et barres obliques inverses sont neutralisés.
+	pied = (ctx.get("pied_de_page") or "{0} — {1}".format(
+		(ctx.get("etablissement") or {}).get("nom") or "", modele.type_acte or ""))
+	from udshed.utils import licence
+
+	if not licence.filigrane_retire():
+		pied = "{0} · {1}".format(pied, licence.MENTION)
+	pied = str(pied).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+	morceaux.insert(0, licence.marques_html())
+	return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@page {{ size: {largeur}mm {hauteur}mm; margin: 10mm 0 10mm 0;
+	@bottom-center {{ content: "{pied} — page " counter(page) " / " counter(pages); font-size: 6.5pt; color: #667085; }} }}
+@page :first {{ margin-top: 0; }}
+html, body {{ margin: 0; padding: 0; }}
+body {{ width: {largeur}mm; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 11pt; color: #1b1f2a; }}
+.fond-page {{ position: fixed; left: 0; top: 0; width: {largeur}mm; height: {hauteur}mm; object-fit: cover; z-index: -1; }}
+.bloc {{ position: relative; width: {largeur}mm; }}
+.flux {{ position: relative; z-index: 1; }}
+.bloc {{ z-index: 1; }}
+{CSS_COMMUN.format(largeur=largeur, hauteur=hauteur)}
+{modele.get("css") or ""}
+{licence.css()}
+</style></head><body>{''.join(morceaux)}</body></html>"""
+
+
 def html(modele, student, acte=None, signer=None, params=None):
 	"""HTML complet du document (positions absolues en mm, images embarquées).
 
-	`student` est le sujet du document : un Student, ou un Teacher pour un modèle « Enseignant »."""
+	`student` est le sujet du document : un Student, ou un Teacher pour un modèle « Enseignant » ;
+	None pour un document de liste (PV, résultats…), dont les données viennent de `params["contexte"]`."""
 	largeur, hauteur = FORMATS.get(modele.format, FORMATS["A4 portrait"])
 	ctx = contexte_pour(modele, student, acte, params)
 	enseignant = (modele.get("sujet") or SUJET_ETUDIANT) == SUJET_ENSEIGNANT
 	if signer is None:
 		signer = bool(acte and acte.signe_electroniquement)
 	layout = json.loads(modele.layout or "{}") if isinstance(modele.layout, str) else (modele.layout or {})
+	if any(e.get("type") == "tableau_donnees" for e in layout.get("elements") or []):
+		return _html_flux(modele, ctx, layout, largeur, hauteur, signer)
 	morceaux = []
 	if modele.image_fond:
 		morceaux.append(f"<img class='fond' src='{data_uri(modele.image_fond)}'>")
 	for el in layout.get("elements") or []:
-		t = el.get("type")
-		style = _style(el)
-		if t == "texte":
-			try:
-				texte = frappe.render_template(el.get("contenu") or "", ctx)
-			except Exception:
-				texte = el.get("contenu") or ""
-			texte = escape_html(texte).replace("\n", "<br>")
-			morceaux.append(f"<div class='el' style='{style}'>{texte}</div>")
-		elif t == "image" and el.get("src"):
-			morceaux.append(f"<img class='el' style='{style};object-fit:contain' src='{data_uri(el['src'])}'>")
-		elif t == "logo":
-			from udshed.api.school_setting import get_logo_data_uri
+		morceaux.append(_element_html(el, ctx, modele, student, signer, enseignant, _style(el)))
+	from udshed.utils import licence
 
-			morceaux.append(f"<img class='el' style='{style};object-fit:contain' src='{get_logo_data_uri()}'>")
-		elif t == "photo":
-			src = "" if enseignant else data_uri(frappe.db.get_value("Student", student, "photo"))
-			morceaux.append(f"<img class='el' style='{style};object-fit:cover' src='{src}'>" if src
-							else f"<div class='el photo-vide' style='{style}'>Photo</div>")
-		elif t == "qr":
-			morceaux.append(f"<img class='el' style='{style}' src='{qr_data_uri(ctx['acte'].lien_verification)}'>")
-		elif t in ("signature", "cachet"):
-			image = modele.image_signature if t == "signature" else modele.image_cachet
-			if signer and image:
-				morceaux.append(f"<img class='el' style='{style};object-fit:contain' src='{data_uri(image)}'>")
-		elif t == "cadre":
-			bordure = flt(el.get("bordure") if el.get("bordure") is not None else 0.5)
-			fond = escape_html(el.get("fond") or "transparent")
-			couleur = escape_html(el.get("couleur") or "#1f3c88")
-			morceaux.append(f"<div class='el' style='{style};border:{bordure}mm solid {couleur};background:{fond};"
-							f"border-radius:{flt(el.get('arrondi'))}mm'></div>")
-		elif t in TABLEAUX:
-			apres = ""
-			if el.get("texte_apres"):
-				try:
-					texte_apres = frappe.render_template(el["texte_apres"], ctx)
-				except Exception:
-					texte_apres = el["texte_apres"]
-				apres = (f"<div class='apres' style='font-size:{flt(el.get('taille_apres')) or 10}pt'>"
-						 f"{escape_html(texte_apres).replace(chr(10), '<br>')}</div>")
-			morceaux.append(f"<div class='el' style='{style};overflow:hidden'>"
-							f"{_tableau_html(t, ctx, student, el.get('taille'))}{apres}</div>")
+	if not licence.filigrane_retire():
+		morceaux.insert(1 if modele.image_fond else 0, licence.marques_html())
+		morceaux.append(f"<div class='mention-udshed'>{escape_html(licence.MENTION)}</div>")
 	return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 @page {{ size: {largeur}mm {hauteur}mm; margin: 0; }}
 html, body {{ margin: 0; padding: 0; }}
 body {{ width: {largeur}mm; height: {hauteur}mm; position: relative; overflow: hidden;
 	font-family: "DejaVu Sans", Arial, sans-serif; font-size: 11pt; color: #1b1f2a; }}
-.fond {{ position: absolute; left: 0; top: 0; width: {largeur}mm; height: {hauteur}mm; object-fit: cover; }}
-.el {{ position: absolute; box-sizing: border-box; line-height: 1.35; }}
-.photo-vide {{ border: 0.3mm dashed #98a2b3; color: #98a2b3; display: flex; align-items: center; justify-content: center; }}
-table.notes {{ width: 100%; border-collapse: collapse; }}
-table.notes th, table.notes td {{ border: 0.2mm solid #c9ced8; padding: 0.6mm 1mm; text-align: left; }}
-table.notes th {{ background: #eef2f8; }}
-table.notes td.n {{ text-align: right; }}
-table.notes tr.sem td {{ background: #f6f8fb; font-weight: 700; }}
-.apres {{ margin-top: 3mm; line-height: 1.45; }}
+{CSS_COMMUN.format(largeur=largeur, hauteur=hauteur)}
+{modele.get("css") or ""}
+{licence.css(une_page=True)}
 </style></head><body>{''.join(morceaux)}</body></html>"""
 
 
@@ -827,7 +935,9 @@ MODELES_ENSEIGNANT = [
 
 def creer_modeles_defaut():
 	"""Crée les modèles absents (installation, migration). Ne modifie jamais un modèle existant."""
-	for m in MODELES_DEFAUT + MODELES_ENSEIGNANT:
+	from udshed.utils.documents_defauts import modeles as modeles_documents
+
+	for m in MODELES_DEFAUT + MODELES_ENSEIGNANT + modeles_documents():
 		if frappe.db.exists("Modele Acte", m["titre"]):
 			continue
 		# Premier modèle de son type : il devient le modèle par défaut.

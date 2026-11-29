@@ -1,4 +1,5 @@
-// Éditeur visuel des modèles de documents (actes des étudiants, documents des enseignants).
+// Éditeur visuel des modèles de documents (actes des étudiants, documents des enseignants, et
+// documents de liste : PV, résultats, fiches d'examen, concours, fiches de scolarité, reçus, planning).
 // La page dessine le document à l'échelle (positions en mm) ; chaque élément
 // se déplace, se redimensionne et se règle dans le panneau de propriétés.
 // Le rendu final (PDF) est fait côté serveur : udshed/utils/actes.py.
@@ -9,7 +10,11 @@ frappe.pages["editeur-modele-acte"].on_page_load = function (wrapper) {
 
 const FORMATS = {
 	"A4 portrait": [210, 297], "A4 paysage": [297, 210], "A5 paysage": [210, 148], "Carte (85,6 × 54 mm)": [85.6, 54],
+	"A3 portrait": [297, 420], "A3 paysage": [420, 297],
 };
+// Documents de liste (PV, résultats, fiches, concours, scolarité, reçus, planning) : utils/documents.py.
+const SUJETS_LISTE = ["Examens et résultats", "Concours", "Scolarité", "Finances", "Planning"];
+const TABLEAU_DONNEES = ["tableau_donnees", __("Tableau de données"), { w: 180, h: 80, taille: 8 }];
 const OUTILS_COMMUNS = [
 	["texte", __("Texte"), { w: 120, h: 10, contenu: __("Nouveau texte"), taille: 11 }],
 	["logo", __("Logo"), { w: 25, h: 25 }],
@@ -30,11 +35,17 @@ const OUTILS_SUJET = {
 		["tableau_vacations", __("Tableau des vacations"), { w: 180, h: 110, taille: 8 }],
 		["tableau_enseignements", __("Tableau des enseignements"), { w: 180, h: 60, taille: 8 }],
 	],
+	"Examens et résultats": [TABLEAU_DONNEES],
+	"Concours": [TABLEAU_DONNEES],
+	"Scolarité": [["photo", __("Photo"), { w: 25, h: 32 }], TABLEAU_DONNEES],
+	"Finances": [TABLEAU_DONNEES],
+	"Planning": [TABLEAU_DONNEES],
 };
 const NOMS_ELEMENTS = {
 	photo: __("Photo"), qr: "QR", image: __("Image"), logo: __("Logo"), signature: __("Signature"), cachet: __("Cachet"),
 	tableau_notes: __("Tableau des notes"), tableau_progression: __("Tableau de progression"),
 	tableau_vacations: __("Tableau des vacations"), tableau_enseignements: __("Tableau des enseignements"),
+	tableau_donnees: __("Tableau de données"),
 };
 
 class EditeurActe {
@@ -55,6 +66,8 @@ class EditeurActe {
 		p.set_primary_action(__("Enregistrer"), () => this.enregistrer());
 		p.add_button(__("Aperçu PDF"), () => this.apercu());
 		p.add_button(__("Ouvrir un autre modèle"), () => this.choisirModele());
+		// Couleurs et mise en forme (CSS) : design d'origine par défaut (cartes par type de cours, pastilles…).
+		p.add_button(__("Style (couleurs)"), () => this.editerStyle());
 		// Point de départ Word (variables {{ … }}) à retoucher puis déposer sur le modèle.
 		p.add_button(__("Modèle Word"), () => {
 			if (this.modele) open_url_post("/api/method/udshed.api.documents_enseignant.modele_vierge", { modele: this.modele }, true);
@@ -118,6 +131,16 @@ class EditeurActe {
 				this.variables = r.message || [];
 				this.proprietes();
 			});
+			this.sources = {};
+			if (SUJETS_LISTE.includes(doc.sujet)) {
+				frappe.call("udshed.api.actes.sources_modele", { modele: nom }).then((r) => {
+					this.sources = r.message || {};
+					this.rendre();
+				});
+				this.page.set_indicator(__("Document sur plusieurs pages : le tableau de données s'étend ; ce qui est dessiné dessous le suit."), "blue");
+			} else {
+				this.page.clear_indicator();
+			}
 			const [l, h] = FORMATS[doc.format] || FORMATS["A4 portrait"];
 			this.echelle = l < 100 ? 7 : 3;
 			this.largeur = l; this.hauteur = h;
@@ -145,6 +168,9 @@ class EditeurActe {
 
 	rendre() {
 		this.$page.empty();
+		// Filigrane Udshed : présent sur tous les documents (retiré seulement avec une clé d'activation).
+		this.$page.append(`<img src="/assets/udshed/images/logo1.png" alt="" style="position:absolute;left:50%;top:50%;width:45%;transform:translate(-50%,-50%);opacity:.08;z-index:1000;pointer-events:none">
+			<div style="position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:10px;color:#667085;z-index:1000;pointer-events:none">${__("Document généré par Udshed — contact@ndewa360.com")}</div>`);
 		this.elements.forEach((el) => {
 			const $el = $(`<div class="ea-el" data-id="${el.id}"></div>`).css({
 				left: this.px(el.x), top: this.px(el.y), width: this.px(el.w), height: this.px(el.h),
@@ -160,6 +186,7 @@ class EditeurActe {
 			else if (el.type === "logo" && frappe.boot.app_logo_url) $el.append(`<img src="${frappe.boot.app_logo_url}">`);
 			else if (el.type === "signature" && this.doc.image_signature) $el.append(`<img src="${this.doc.image_signature}">`);
 			else if (el.type === "cachet" && this.doc.image_cachet) $el.append(`<img src="${this.doc.image_cachet}">`);
+			else if (el.type === "tableau_donnees") $el.append(this.apercuTableau(el));
 			else {
 				$el.append(`<div class="ea-ph">${NOMS_ELEMENTS[el.type] || el.type}</div>`);
 			}
@@ -194,6 +221,65 @@ class EditeurActe {
 
 	courant() { return this.elements.find((e) => e.id === this.selection); }
 
+	// Colonnes du tableau dans l'ordre réglé (réglages de l'élément, sinon colonnes de la source).
+	colonnesTableau(el) {
+		const src = (this.sources || {})[el.source] || { colonnes: [] };
+		const reglages = el.colonnes || [];
+		const parCle = Object.fromEntries(src.colonnes.map((c) => [c.cle, c]));
+		const liste = reglages.filter((r) => parCle[r.cle]).map((r) => ({ cle: r.cle, titre: r.titre || parCle[r.cle].titre, defaut: parCle[r.cle].titre, masquer: !!r.masquer }));
+		src.colonnes.forEach((c) => { if (!liste.some((l) => l.cle === c.cle)) liste.push({ cle: c.cle, titre: c.titre, defaut: c.titre, masquer: false }); });
+		return liste;
+	}
+
+	apercuTableau(el) {
+		const esc = frappe.utils.escape_html;
+		const src = (this.sources || {})[el.source];
+		if (!src) return `<div class="ea-ph">${__("Tableau de données")} — ${__("choisissez la source")}</div>`;
+		const cols = this.colonnesTableau(el).filter((c) => !c.masquer);
+		const taille = (el.taille || 8) * this.echelle * 0.3528;
+		return `<div style="width:100%;height:100%;background:#fff;font-size:${taille}px">
+			<div style="font-size:11px;color:#667085;padding:1px 3px">${esc(src.libelle)}</div>
+			<table style="width:100%;border-collapse:collapse"><tr>${cols.map((c) => `<th style="border:1px solid #c9ced8;background:#eef2f8;padding:1px 2px">${esc(c.titre)}</th>`).join("")}</tr>
+			${[1, 2, 3].map(() => `<tr>${cols.map(() => `<td style="border:1px solid #e4e7ec;height:${(el.hauteur_ligne || 4) * this.echelle}px"></td>`).join("")}</tr>`).join("")}</table>
+			<div style="font-size:10px;color:#98a2b3;padding:1px 3px">${__("… s'étend sur les pages suivantes ; les colonnes calculées (UE, matières, épreuves, jours) s'ajoutent à l'impression.")}</div></div>`;
+	}
+
+	proprietesTableau(el) {
+		const esc = frappe.utils.escape_html;
+		const options = Object.entries(this.sources || {}).map(([cle, s]) =>
+			`<option value="${esc(cle)}" ${el.source === cle ? "selected" : ""}>${esc(s.libelle)}</option>`).join("");
+		const cols = el.source ? this.colonnesTableau(el) : [];
+		return `<div class="form-group"><label class="small">${__("Données du tableau")}</label>
+			<select class="form-control input-sm" data-cle="source"><option value="">${__("Choisir…")}</option>${options}</select></div>
+			<div class="form-group"><label class="small">${__("Hauteur minimale des lignes (mm, 0 = automatique)")}</label>
+			<input class="form-control input-sm" data-cle="hauteur_ligne" type="number" step="0.5" value="${esc(el.hauteur_ligne ?? "")}"></div>
+			<div class="form-group"><label class="small">${__("Texte des cases vides (ex. « Pas de cours »)")}</label>
+			<input class="form-control input-sm" data-cle="texte_vide" type="text" value="${esc(el.texte_vide ?? "")}"></div>
+			<label class="small"><input type="checkbox" data-cle="afficher_legende" ${el.afficher_legende === false ? "" : "checked"}> ${__("Afficher la légende (types de cours…)")}</label>
+			${cols.length ? `<div class="small mb-1"><b>${__("Colonnes")}</b> <span class="text-muted">${__("(cocher = affichée ; intitulé modifiable ; flèches = ordre)")}</span></div>
+			<div class="ea-cols">${cols.map((c, i) => `<div class="d-flex align-items-center mb-1" data-col="${esc(c.cle)}">
+				<input type="checkbox" class="ea-col-vis mr-1" ${c.masquer ? "" : "checked"}>
+				<input class="form-control input-xs ea-col-titre" style="height:24px;font-size:12px" value="${esc(c.titre)}" placeholder="${esc(c.defaut)}">
+				<button class="btn btn-xs btn-default ml-1 ea-col-haut" ${i === 0 ? "disabled" : ""}>↑</button>
+				<button class="btn btn-xs btn-default ea-col-bas" ${i === cols.length - 1 ? "disabled" : ""}>↓</button></div>`).join("")}</div>` : ""}`;
+	}
+
+	brancherColonnes($p, el) {
+		const lire = () => $p.find("[data-col]").map(function () {
+			const $l = $(this);
+			return { cle: $l.data("col"), titre: $l.find(".ea-col-titre").val(), masquer: !$l.find(".ea-col-vis").is(":checked") };
+		}).get();
+		$p.find(".ea-col-vis, .ea-col-titre").on("input change", () => { el.colonnes = lire(); this.rendreSansProps(); });
+		$p.find(".ea-col-haut, .ea-col-bas").on("click", (e) => {
+			const liste = lire();
+			const i = $(e.target).closest("[data-col]").index();
+			const j = $(e.target).hasClass("ea-col-haut") ? i - 1 : i + 1;
+			[liste[i], liste[j]] = [liste[j], liste[i]];
+			el.colonnes = liste;
+			this.rendre();
+		});
+	}
+
 	proprietes() {
 		const el = this.courant();
 		const $p = this.$racine.find(".ea-props").empty();
@@ -209,6 +295,7 @@ class EditeurActe {
 				<div class="ea-vars border rounded p-2 mb-2">${(this.variables || []).map((v) =>
 					`<a href="#" data-var="${v.cle}">+ ${frappe.utils.escape_html(v.libelle)}</a>`).join("")}</div>`;
 		}
+		if (el.type === "tableau_donnees") html += this.proprietesTableau(el);
 		if (el.type === "texte" || el.type.startsWith("tableau_")) html += champ("taille", __("Taille du texte (pt)"));
 		if (el.type.startsWith("tableau_")) {
 			html += `<div class="form-group"><label class="small">${__("Texte après le tableau (suit sa longueur réelle)")}</label>
@@ -236,8 +323,10 @@ class EditeurActe {
 		$p.find("[data-cle]").on("input change", (e) => {
 			const $i = $(e.target), cle = $i.data("cle");
 			el[cle] = $i.attr("type") === "checkbox" ? $i.is(":checked") : ($i.attr("type") === "number" ? parseFloat($i.val()) || 0 : $i.val());
+			if (cle === "source") { el.colonnes = []; this.rendre(); return; }
 			this.rendreSansProps();
 		});
+		if (el.type === "tableau_donnees") this.brancherColonnes($p, el);
 		$p.find("[data-var]").on("click", (e) => {
 			e.preventDefault();
 			const $t = $p.find("textarea[data-cle=contenu]")[0];
@@ -289,6 +378,25 @@ class EditeurActe {
 		if (!this.modele) return;
 		frappe.call("udshed.api.actes.enregistrer_layout", { modele: this.modele, layout: this.layout() })
 			.then(() => frappe.show_alert({ message: __("Modèle enregistré"), indicator: "green" }));
+	}
+
+	editerStyle() {
+		if (!this.doc) return;
+		const d = new frappe.ui.Dialog({
+			title: __("Style du document (CSS)"),
+			size: "extra-large",
+			fields: [
+				{ fieldtype: "HTML", options: `<p class="text-muted small">${__("Classes utiles : table.donnees th / td, td.nom, td.echec, tr.section, .badge.valide / .echec, .legend .box, et pour le planning .event.cm / .td / .tp / .cc / .exam / .tpe, .event-kind, .empty.")}</p>` },
+				{ fieldtype: "Code", fieldname: "css", options: "CSS", default: this.doc.css || "" },
+			],
+			primary_action_label: __("Enregistrer le style"),
+			primary_action: (v) => frappe.db.set_value("Modele Acte", this.modele, "css", v.css || "").then(() => {
+				this.doc.css = v.css || "";
+				d.hide();
+				frappe.show_alert({ message: __("Style enregistré : vérifiez avec l'aperçu PDF."), indicator: "green" });
+			}),
+		});
+		d.show();
 	}
 
 	apercu() {

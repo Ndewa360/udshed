@@ -456,27 +456,49 @@ def _pdf_pv(doc, filiere=None, final=False):
 		frappe.throw(_("Aucune filière ne correspond."))
 
 	settings = frappe.get_single("Udshed Setting")
-	html = frappe.render_template(
-		open(frappe.get_app_path("udshed", "public", "print_templates", "concours_pv_classement.html"),
-			 encoding="utf-8").read(),
-		{
-			"concours": doc,
-			"sections": sections,
-			"final": final,
-			"publie": doc.statut in ("Résultats publiés", "Clôturé"),
-			"membres_jury": [m.strip() for m in (doc.membres_jury or "").splitlines() if m.strip()],
-			"school_name": settings.school_name or "",
-			"logo_file": "file://" + frappe.get_app_path("udshed", "public", "images", "logo.png"),
-			"date_emission": frappe.utils.formatdate(frappe.utils.today(), "dd/MM/yyyy"),
-			"calcule_le": frappe.utils.format_datetime(doc.classement_calcule_le, "dd/MM/yyyy à HH:mm"),
-			"date_deliberation": frappe.utils.formatdate(doc.date_deliberation, "dd/MM/yyyy") if doc.date_deliberation else "",
-		},
-	)
-	from weasyprint import HTML
+	donnees = {
+		"concours": doc,
+		"sections": sections,
+		"final": final,
+		"publie": doc.statut in ("Résultats publiés", "Clôturé"),
+		"membres_jury": [m.strip() for m in (doc.membres_jury or "").splitlines() if m.strip()],
+		"school_name": settings.school_name or "",
+		"logo_file": "file://" + frappe.get_app_path("udshed", "public", "images", "logo.png"),
+		"date_emission": frappe.utils.formatdate(frappe.utils.today(), "dd/MM/yyyy"),
+		"calcule_le": frappe.utils.format_datetime(doc.classement_calcule_le, "dd/MM/yyyy à HH:mm"),
+		"date_deliberation": frappe.utils.formatdate(doc.date_deliberation, "dd/MM/yyyy") if doc.date_deliberation else "",
+	}
+	# Modèle de document (éditeur de modèles) : une section par filière, une colonne par épreuve.
+	from udshed.utils import documents
 
-	pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+	type_doc = "PV de délibération du concours" if final else "PV de classement du concours"
+	base = documents.TYPES[type_doc]["tableaux"]["classement"][1]
+	epreuves = []
+	for s in sections:
+		for e in s["epreuves"]:
+			cle = "e:" + _cle_matiere(e["matiere"])
+			if all(c["cle"] != cle for c in epreuves):
+				epreuves.append({"cle": cle, "groupe": "Épreuves",
+								 "titre": "{0} (coef. {1:g})".format(e["matiere"], flt(e["coefficient"]))})
+	lignes = []
+	for s in sections:
+		lignes.append({"_section": "{0} — {1} · {2} place(s) · moyenne minimale {3}/20 · admis : {4} · liste d'attente : {5}".format(
+			s["libelle"], s["niveau"], s["places"], s["seuil"], s["admis"], s["attente"])})
+		for l in s["lignes"]:
+			lg = {"rang": l.get("rang") or "—", "numero_table": l.get("numero_table"), "nom": l.get("nom_complet"),
+				  "choix": l.get("choix"), "moyenne": "{0:.2f}".format(flt(l.get("moyenne"))),
+				  "decision": l.get("verdict") or "—", "observation": l.get("motif") or "",
+				  "_classe": {"Admis": "admis", "Liste d'attente": "attente", "Non admis": "non", "Désisté": "non"}.get(l.get("verdict"), "")}
+			for e, n in zip(s["epreuves"], l.get("notes") or []):
+				lg["e:" + _cle_matiere(e["matiere"])] = n
+			lignes.append(lg)
+	ctx = {
+		"concours": frappe._dict(titre=doc.titre, annee=doc.academic_year, president_jury=doc.president_jury or "",
+								 observations_jury=doc.observations_jury or ""),
+		"calcule_le": donnees["calcule_le"], "date_deliberation": donnees["date_deliberation"] or "……………",
+		"membres_jury": ", ".join(donnees["membres_jury"]),
+		"tableaux": {"classement": {"colonnes": base[:4] + epreuves + base[4:], "lignes": lignes}},
+	}
 	prefixe = "PV_deliberation" if final else "PV_classement_provisoire"
-	frappe.response["filename"] = f"{prefixe}_{doc.name}{'_' + filiere if filiere else ''}.pdf"
-	frappe.response["filecontent"] = pdf
-	frappe.response["type"] = "download"
-	frappe.response["content_type"] = "application/pdf"
+	documents.imprimer(type_doc, ctx, f"{prefixe}_{doc.name}{'_' + filiere if filiere else ''}.pdf",
+					   ancien=documents.ancien("concours_pv_classement.html", donnees))

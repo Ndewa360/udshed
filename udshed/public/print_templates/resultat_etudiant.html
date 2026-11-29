@@ -101,13 +101,13 @@
 <body>
     <div class="header">
         <div class="logo-box">
-            {% if school_logo %}
+            {% if school_logo and (not p or p.afficher_logo) %}
             <img src="{{ frappe.utils.get_url(school_logo) }}" alt="Logo">
             {% endif %}
         </div>
         <div class="school">
             <div class="name">{{ school_name }}</div>
-            <div class="title">RÉSULTAT INDIVIDUEL</div>
+            <div class="title">{{ (p and p.titre) or "RÉSULTAT INDIVIDUEL" }}</div>
         </div>
         <div style="width:18mm;"></div>
     </div>
@@ -171,5 +171,11 @@
             <div class="label">Décision</div>
         </div>
     </div>
+{% if p and p.signataires %}
+    <table style="width:100%;margin-top:8mm;font-size:8pt;text-align:center"><tr>
+    {% for s in p.signataires %}<td style="padding-top:12mm;border-top:0">{{ s.titre }}{% if s.nom %}<br>{{ s.nom }}{% endif %}</td>{% endfor %}
+    </tr></table>
+    {% endif %}
+    {% if p and p.mention_pied %}<div style="margin-top:4mm;font-size:7.5pt;color:#555;white-space:pre-line">{{ p.mention_pied }}</div>{% endif %}
 </body>
 </html>

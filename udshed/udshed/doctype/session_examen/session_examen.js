@@ -36,24 +36,11 @@ frappe.ui.form.on("Session Examen", {
 			d.show();
 		});
 		frm.add_custom_button(__("Valider les notes"), function() {
-			frappe.confirm(
-				__("Valider toutes les notes de la session {0} ? Elles seront ensuite publiables.", [frm.doc.name]),
-				() => {
-					frappe.call("udshed.api.saisie_notes.valider_notes", {
-						session: frm.doc.name
-					}).then(r => {
-						frappe.show_alert({
-							message: __("Notes validées ({0}).", [r.message.validated]),
-							indicator: "green"
-						});
-						frm.reload_doc();
-					});
-				}
-			);
+			Udshed.Notes.valider(frm.doc.name, () => frm.reload_doc());
 		});
 		frm.add_custom_button(__("Publier"), function() {
 			frappe.confirm(
-				__("Publier la session {0} ? Les notes seront verrouillées.", [frm.doc.name]),
+				__("Publier la session {0} ? Les résultats seront visibles des étudiants et prévenus par e-mail ; les notes restent corrigeables par requête ou correction.", [frm.doc.name]),
 				() => {
 					frappe.call("udshed.api.saisie_notes.publier_session", {
 						session: frm.doc.name

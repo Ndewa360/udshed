@@ -315,26 +315,41 @@ def telecharger_liste_emargement(concours, centre=None):
 		f.cases = [(f.name, _cle_matiere(m)) in compose for m in epreuves]
 
 	settings = frappe.get_single("Udshed Setting")
-	html = frappe.render_template(
-		open(frappe.get_app_path("udshed", "public", "print_templates", "concours_emargement.html"),
-			 encoding="utf-8").read(),
-		{
-			"concours": doc,
-			"centres": sorted(par_centre.items()),
-			"epreuves": epreuves,
-			"school_name": settings.school_name or "",
-			"logo_file": "file://" + frappe.get_app_path("udshed", "public", "images", "logo.png"),
-			"date_emission": frappe.utils.formatdate(frappe.utils.today(), "dd/MM/yyyy"),
-		},
-	)
-	from weasyprint import HTML
+	donnees = {
+		"concours": doc,
+		"centres": sorted(par_centre.items()),
+		"epreuves": epreuves,
+		"school_name": settings.school_name or "",
+		"logo_file": "file://" + frappe.get_app_path("udshed", "public", "images", "logo.png"),
+		"date_emission": frappe.utils.formatdate(frappe.utils.today(), "dd/MM/yyyy"),
+	}
+	# Modèle de document « Liste d'émargement du concours » : une section par centre, une case par épreuve.
+	from udshed.utils import documents
 
-	pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+	colonnes = documents.TYPES["Liste d'émargement du concours"]["tableaux"]["emargement"][1] + [
+		{"cle": f"e{i}", "titre": m, "groupe": "Signatures"} for i, m in enumerate(epreuves)]
+	lignes = []
+	for nom_centre, candidats in sorted(par_centre.items()):
+		lignes.append({"_section": "Centre : {0} — {1} candidat(s)".format(nom_centre, len(candidats))})
+		for k, c in enumerate(candidats, start=1):
+			lg = {"num": k, "numero_table": c.numero_table, "nom": c.nom_complet, "_marques": {}}
+			for i, compose in enumerate(c.cases):
+				lg[f"e{i}"] = ""
+				if not compose:
+					lg["_marques"][f"e{i}"] = "sans-objet"
+			lignes.append(lg)
+	periode = ""
+	if doc.date_debut_epreuves:
+		periode = "du " + frappe.utils.formatdate(doc.date_debut_epreuves, "dd/MM/yyyy")
+		if doc.date_fin_epreuves and doc.date_fin_epreuves != doc.date_debut_epreuves:
+			periode += " au " + frappe.utils.formatdate(doc.date_fin_epreuves, "dd/MM/yyyy")
+	ctx = {
+		"concours": frappe._dict(titre=doc.titre, annee=doc.academic_year), "epreuves_periode": periode,
+		"tableaux": {"emargement": {"colonnes": colonnes, "lignes": lignes}},
+	}
 	suffixe = f"_{_code_centre(centre)}" if centre else ""
-	frappe.response["filename"] = f"Emargement_{doc.name}{suffixe}.pdf"
-	frappe.response["filecontent"] = pdf
-	frappe.response["type"] = "download"
-	frappe.response["content_type"] = "application/pdf"
+	documents.imprimer("Liste d'émargement du concours", ctx, f"Emargement_{doc.name}{suffixe}.pdf",
+					   ancien=documents.ancien("concours_emargement.html", donnees))
 
 
 @frappe.whitelist()

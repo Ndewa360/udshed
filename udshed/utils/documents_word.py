@@ -125,6 +125,24 @@ def _remplir_bloc(conteneur, el, ctx, modele, sujet, signer, gabarit, outils):
 
 def _tableau(conteneur, t, ctx, sujet, gabarit, el, outils):
 	_Document, _ALIGN, _Mm, Pt, _RGB = outils
+	if t == "tableau_donnees":
+		# Tableau de données d'un document de liste : colonnes et lignes fournies par l'écran.
+		from udshed.utils import documents
+
+		table_src = (ctx.get("tableaux") or {}).get(el.get("source")) or {}
+		colonnes = documents.colonnes_effectives(table_src, el)
+		table = conteneur.add_table(rows=1, cols=max(len(colonnes), 1))
+		table.style = "Table Grid"
+		for i, c in enumerate(colonnes):
+			table.rows[0].cells[i].text = c["titre"]
+		for lg in table_src.get("lignes") or []:
+			cells = table.add_row().cells
+			if lg.get("_section"):
+				cells[0].text = str(lg["_section"])
+				continue
+			for i, c in enumerate(colonnes):
+				cells[i].text = documents._texte(lg.get(c["cle"]))
+		return
 	entetes, cles, source = moteur.colonnes_tableau(t)
 	table = conteneur.add_table(rows=1, cols=len(entetes))
 	table.style = "Table Grid"

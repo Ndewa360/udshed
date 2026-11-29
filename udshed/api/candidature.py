@@ -181,19 +181,37 @@ def telecharger_fiche_pdf(dossier=None, jeton=None):
 
     # Logo embarqué (data-URI) : le rendu PDF ne dépend d'aucune URL, et un
     # logo en fichier privé reste lisible.
-    html = frappe.render_template(
-        "templates/print/fiche_candidature.html",
-        {
-            "doc": doc,
-            "photo_data_uri": photo_data_uri,
-            "school_name": etablissement().nom,
-            "logo_url": get_logo_data_uri(),
-            "annee": annee_cible(doc),
-        },
-    )
+    # Modèle de document « Fiche de candidature » (éditeur de modèles) ; gabarit d'origine en secours.
+    from udshed.utils import documents
+    from udshed.utils.actes import date_longue
 
-    from weasyprint import HTML
-    pdf_bytes = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+    ctx = {
+        "reference": doc.name,
+        "photo": doc.get("id_photo"),
+        "candidat": frappe._dict(
+            numero=doc.name, nom_complet=doc.get("full_name") or " ".join(x for x in [doc.get("last_name"), doc.get("first_name")] if x),
+            sexe=doc.get("sexe") or "", date_naissance=date_longue(doc.get("birthdate")), lieu_naissance=doc.get("birth_place") or "",
+            telephone=doc.get("phone") or "", email=doc.get("email") or "", nationalite=doc.get("nationalite") or "",
+            filiere=frappe.db.get_value("Field of study", doc.get("filiere"), "name_of_field") or doc.get("filiere") or "",
+            niveau=doc.get("niveau") or "", campagne=doc.get("session") or annee_cible(doc) or "",
+            statut=doc.get("candidature_status") or "", date_depot=date_longue(doc.creation)),
+        "annee": annee_cible(doc),
+        "tableaux": {"informations": documents.informations(doc, exclure=("id_photo",))},
+    }
+    pdf_bytes = documents.pdf("Fiche de candidature", ctx)
+    if not pdf_bytes:
+        html = frappe.render_template(
+            "templates/print/fiche_candidature.html",
+            {
+                "doc": doc,
+                "photo_data_uri": photo_data_uri,
+                "school_name": etablissement().nom,
+                "logo_url": get_logo_data_uri(),
+                "annee": annee_cible(doc),
+            },
+        )
+        from weasyprint import HTML
+        pdf_bytes = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
 
     frappe.response["filename"] = f"Fiche-Candidature-{doc.name}.pdf"
     frappe.response["filecontent"] = pdf_bytes

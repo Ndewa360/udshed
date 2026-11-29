@@ -53,7 +53,7 @@
 {% for s in sections %}
 <div class="section">
     <div class="entete">
-        {% if logo_file %}<img src="{{ logo_file }}" alt="">{% endif %}
+        {% if logo_file and (not p or p.afficher_logo) %}<img src="{{ logo_file }}" alt="">{% endif %}
         <div>
             <div class="ecole">{{ school_name }}</div>
             <div class="sous">{{ concours.titre }} — Année académique {{ concours.academic_year }}</div>
@@ -118,11 +118,11 @@
     {% if final and membres_jury %}
     <div class="bilan"><strong>Membres du jury :</strong> {{ membres_jury | join(", ") }}</div>
     {% endif %}
+    {% set signataires = (p and p.signataires) or [{"titre": "Le président du jury"}, {"titre": "Les membres du jury"}, {"titre": "Le secrétaire"}] %}
     <table class="pied"><tr>
-        <td>Le président du jury<div class="ligne"></div></td>
-        <td>Les membres du jury<div class="ligne"></div></td>
-        <td>Le secrétaire<div class="ligne"></div></td>
+        {% for s in signataires %}<td>{{ s.titre }}{% if s.nom %} — {{ s.nom }}{% endif %}<div class="ligne"></div></td>{% endfor %}
     </tr></table>
+    {% if p and p.mention_pied %}<div style="margin-top:4mm;font-size:7.5pt;color:#555;white-space:pre-line">{{ p.mention_pied }}</div>{% endif %}
 </div>
 {% endfor %}
 </body>

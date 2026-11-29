@@ -210,8 +210,34 @@ def generate_planning_pdf(filters):
 		data_to_print["coordinator"] = niveau_filiere.coordonateur
 		data_to_print["niveau"] = niveau_filiere.level
 
-	html = frappe.render_template("udshed/www/planning_pdf.html", data_to_print)
-	pdf = _pdf(html)
+	# Modèle de document « Planning hebdomadaire » (éditeur de modèles) : une ligne par créneau,
+	# une colonne par jour. Sans modèle actif, gabarit d'origine (www/planning_pdf.html).
+	from udshed.utils import documents
+
+	# Design d'origine : cartes colorées par type de cours (style du modèle), légende, « Pas de cours ».
+	creneaux = [{"name": e.get("name"), "libelle": e.get("libelle"), "debut": e.get("heure_de_debut"),
+				 "fin": e.get("heure_de_fin")} for e in data_to_print["period"]]
+	grille = {i: grid[day] for i, day in enumerate(days)}
+	tableau = documents.planning_tableau(creneaux, grille, data_to_print.get("fuseau_horaire") or "",
+										 vue_enseignant=bool(teacher))
+	infos = " · ".join(x for x in [
+		"Filière : {0}".format(data_to_print["filiere"]) if data_to_print.get("filiere") else "",
+		"Niveau : {0}".format(data_to_print["niveau"]) if data_to_print.get("niveau") else "",
+		"Enseignant : {0}".format(data_to_print["teacher"]) if data_to_print.get("teacher") else "",
+	] if x)
+	titre = " — ".join(x for x in [data_to_print.get("filiere"), data_to_print.get("niveau"), data_to_print.get("teacher")] if x)
+	coordonnateur = ""
+	if niveau_filiere and niveau_filiere.coordonateur:
+		coordonnateur = frappe.db.get_value("Teacher", niveau_filiere.coordonateur, "full_name") or niveau_filiere.coordonateur
+	pdf = documents.pdf("Planning hebdomadaire", {
+		"annee": academic_year,
+		"planning": frappe._dict(titre=titre or _("Planning"), infos=infos, type=data_to_print.get("type_planning") or "",
+								 coordonnateur=coordonnateur,
+								 semaine="du {0} au {1}".format(data_to_print["week_start"], data_to_print["week_end"])),
+		"tableaux": {"planning": tableau},
+	})
+	if not pdf:
+		pdf = _pdf(frappe.render_template("udshed/www/planning_pdf.html", data_to_print))
 	planning_name = "Planning"
 	if filiere:
 		planning_name += " " + (filiere.field_of_study_code or filiere.name)

@@ -379,27 +379,25 @@ def download_proces_verbal_pdf(academic_year, filiere, niveau, semestre):
     if not data["etudiants"]:
         frappe.throw(_("Aucun étudiant inscrit pour ces critères."))
 
-    from weasyprint import HTML
+    # Modèle de document « Procès-verbal récapitulatif » (éditeur de modèles).
+    from udshed.utils import documents
 
-    template_path = frappe.get_app_path(
-        "udshed", "public", "print_templates", "proces_verbal.html"
-    )
-    with open(template_path, encoding="utf-8") as f:
-        template = f.read()
-
-    html = frappe.render_template(template, {"data": data})
-    pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
-
+    stats = data.get("statistiques") or {}
+    ctx = {
+        "classe": documents.libelle_classe(filiere, niveau),
+        "annee": (data.get("context") or {}).get("year_label") or academic_year,
+        "semestre": semestre,
+        "stats": frappe._dict(total=stats.get("total_etudiants"), admis=stats.get("admis"),
+                              ajournes=stats.get("ajournes"), taux="{0} %".format(stats.get("taux_reussite", 0))),
+        "tableaux": {"etudiants": documents.pv_recap_tableau(data["ues"], data["etudiants"])},
+    }
     nom = "PV_{0}_{1}_{2}_{3}.pdf".format(
         filiere.replace("/", "-"),
         niveau.replace(" ", "-"),
         semestre.replace(" ", ""),
         academic_year.replace("/", "-"),
     )
-    frappe.response["filename"] = nom
-    frappe.response["filecontent"] = pdf
-    frappe.response["type"] = "download"
-    frappe.response["content_type"] = "application/pdf"
+    documents.imprimer("Procès-verbal récapitulatif", ctx, nom, ancien=documents.ancien("proces_verbal.html", {"data": data}))
 
 
 # --------------------------------------------------------------------------- #
@@ -552,24 +550,54 @@ def download_pv_ue_pdf(academic_year, filiere, niveau, semestre, teaching_unit_v
     if not data["etudiants"]:
         frappe.throw(_("Aucun étudiant inscrit dans cette UE pour cette filière/niveau."))
 
-    from weasyprint import HTML
-
-    template_path = frappe.get_app_path(
-        "udshed", "public", "print_templates", "pv_ue.html"
-    )
-    with open(template_path, encoding="utf-8") as f:
-        template = f.read()
-
-    html = frappe.render_template(template, {"data": data})
-    pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
-
     nom = "PV_UE_{0}_{1}_{2}_{3}.pdf".format(
         (data["ue"]["code"] or "UE").replace("/", "-"),
         filiere.replace("/", "-"),
         semestre.replace(" ", ""),
         academic_year.replace("/", "-"),
     )
-    frappe.response["filename"] = nom
-    frappe.response["filecontent"] = pdf
-    frappe.response["type"] = "download"
-    frappe.response["content_type"] = "application/pdf"
+    from udshed.utils import documents
+
+    documents.imprimer("Procès-verbal d'UE", contexte_pv_ue(data, filiere, niveau, semestre, academic_year), nom,
+                       ancien=documents.ancien("pv_ue.html", {"data": data}))
+
+
+def contexte_pv_ue(data, filiere, niveau, semestre, academic_year):
+    """Contexte du modèle « Procès-verbal d'UE » : une colonne par matière de l'UE (groupe « Matières »)."""
+    from udshed.utils import documents
+
+    ue, matieres, stats = data["ue"], data["matieres"], data.get("statistiques") or {}
+    credits_ue = flt(ue.get("credits"))
+    colonnes = [{"cle": "num", "titre": "N°"}, {"cle": "matricule", "titre": "Matricule"}, {"cle": "nom", "titre": "Nom et prénoms"}]
+    colonnes += [{"cle": "m:" + m["teaching_unit"], "groupe": "Matières",
+                  "titre": "{0} ({1:g} cr)".format(m.get("code") or m["teaching_unit"], flt(m.get("credits")))} for m in matieres]
+    colonnes += [{"cle": "note_ue", "titre": "Note UE"}, {"cle": "grade", "titre": "Grade"}, {"cle": "points", "titre": "Points"}]
+    lignes = []
+    for i, et in enumerate(data["etudiants"], start=1):
+        lg = {"num": i, "matricule": et.get("matricule"), "nom": "{0} {1}".format((et.get("nom") or "").upper(), et.get("prenom") or "").strip(),
+              "note_ue": documents.fmt(et.get("note_ue_pct")), "grade": et.get("grade") or "",
+              "points": documents.fmt(et.get("point")), "_marques": {}}
+        for m in matieres:
+            n = (et.get("notes") or {}).get(m["teaching_unit"]) or {}
+            if n.get("note_pct") is not None:
+                lg["m:" + m["teaching_unit"]] = documents.fmt(n["note_pct"]) + (" R" if n.get("est_rattrapage") else "")
+                if not n.get("valide"):
+                    lg["_marques"]["m:" + m["teaching_unit"]] = "echec"
+        lignes.append(lg)
+    seuils = [s for s in (stats.get("seuils") or []) if isinstance(s, (int, float))]
+    return {
+        "classe": documents.libelle_classe(filiere, niveau),
+        "annee": (data.get("context") or {}).get("year_label") or academic_year,
+        "semestre": semestre,
+        "ue": frappe._dict(code=ue.get("code") or "", intitule=ue.get("intitule") or "", credits=ue.get("credits")),
+        "stats": frappe._dict(inscrits=stats.get("inscrits"), admis=stats.get("admis"), echecs=stats.get("echecs"),
+                              en_attente=stats.get("en_attente"), taux="{0} %".format(stats.get("taux_reussite", 0)),
+                              seuil=" / ".join("{0:.0f} %".format(s) for s in seuils) or "selon le cycle"),
+        "tableaux": {
+            "notes": {"colonnes": colonnes, "lignes": lignes, "vide": "Aucun étudiant inscrit dans cette UE."},
+            "matieres": {"colonnes": documents.TYPES["Procès-verbal d'UE"]["tableaux"]["matieres"][1],
+                         "lignes": [{"code": m.get("code"), "intitule": m.get("intitule"), "credits": m.get("credits"),
+                                     "poids": "{0:.1f} %".format(flt(m.get("credits")) / credits_ue * 100) if credits_ue else ""}
+                                    for m in matieres]},
+        },
+    }

@@ -224,7 +224,7 @@ class TestFormuleDansSaisie(IntegrationTestCase):
             [{"student": self.student.name, "note_examen": 14}],
         )
 
-        with patch("udshed.api.saisie_notes._html_en_pdf", return_value=b"%PDF-TEST-OK") as mock_pdf:
+        with patch("udshed.utils.documents._vers_pdf", return_value=b"%PDF-TEST-OK") as mock_pdf:
             generer_pdf(
                 self.academic_year.name,
                 self.fos.name,
@@ -238,17 +238,17 @@ class TestFormuleDansSaisie(IntegrationTestCase):
         self.assertEqual(frappe.response["content_type"], "application/pdf")
 
         html = mock_pdf.call_args[0][0]
+        # PV rendu par le modèle de document « Procès-verbal de matière » (éditeur de modèles).
         for fragment in [
-            "Année Académique",
+            "Année académique",
             self.academic_year.name,
-            "Faculté",
             self.fos.name_of_field,
             self.student.matricule,
-            self.student.nom,
+            (self.student.nom or "").upper(),
             self.student.prenom,
-            "PROCES VERBAL DE LA MATIERE",
+            "PROCÈS-VERBAL DE LA MATIÈRE",
             "Matricule",
-            "Nom et Prénoms",
+            "Nom et prénoms",
             "CC",
             "CCTP",
             "EXAMTP",

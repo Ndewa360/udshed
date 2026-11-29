@@ -1673,12 +1673,46 @@ def enregistrer_rattrapage(academic_year, filiere, niveau, semestre, teaching_un
     return {"saved": n}
 
 
+CHAMP_SAISI = {TYPE_CC: "cc_saisi", TYPE_NORMALE: "examen_saisi", TYPE_RATTRAPAGE: "rattrapage_saisi"}
+
+
+def notes_manquantes(session):
+    """Notes de la session dont l'évaluation de la session n'est pas saisie, par matière.
+
+    Returns:
+        list[dict]: teaching_unit, intitule, manquantes (nombre d'étudiants)
+    """
+    type_dexamen = frappe.db.get_value("Session Examen", session, "type_dexamen")
+    champ = CHAMP_SAISI.get(type_dexamen)
+    if not champ:
+        return []
+    lignes = frappe.db.sql(
+        f"""SELECT teaching_unit, COUNT(*) AS n FROM `tabSession Examen Note`
+            WHERE session_examen = %s AND statut IN ('Brouillon', 'Saisi') AND IFNULL(`{champ}`, 0) = 0
+            GROUP BY teaching_unit""",
+        session, as_dict=True,
+    )
+    return [{"teaching_unit": l.teaching_unit, "manquantes": l.n,
+             "intitule": frappe.db.get_value("Teaching Unit", l.teaching_unit, "intitule_cours") or l.teaching_unit}
+            for l in lignes]
+
+
 @frappe.whitelist()
-def valider_notes(session):
+def apercu_validation(session):
+    """Avant de valider : nombre de notes à valider et notes non saisies par matière."""
+    _verifier_droit_session(session)
+    a_valider = frappe.db.count("Session Examen Note", {"session_examen": session, "statut": ["in", ["Brouillon", "Saisi"]]})
+    return {"a_valider": a_valider, "manquantes": notes_manquantes(session)}
+
+
+@frappe.whitelist()
+def valider_notes(session, forcer=0):
     """Valide toutes les notes d'une session d'examen (statut -> « Validé »).
 
     Étape obligatoire avant la publication : une session ne peut être
-    publiée que si toutes ses notes sont validées.
+    publiée que si toutes ses notes sont validées. Des notes non saisies
+    (absences, copies manquantes) bloquent la validation, sauf décision
+    explicite (`forcer`) de la personne qui valide.
 
     Args:
         session: Nom du document Session Examen
@@ -1688,6 +1722,15 @@ def valider_notes(session):
     """
     _verifier_droit_session(session)
     _verifier_programmation_sessions(session)
+    manquantes = notes_manquantes(session)
+    if manquantes and not frappe.utils.cint(forcer):
+        frappe.throw(
+            _("{0} note(s) ne sont pas saisies : {1}. Complétez la saisie, ou confirmez la validation en l'état "
+              "(les absents gardent une note vide).").format(
+                sum(m["manquantes"] for m in manquantes),
+                ", ".join("{0} ({1})".format(m["intitule"], m["manquantes"]) for m in manquantes)),
+            title=_("Saisie incomplète"),
+        )
     names = frappe.get_all(
         "Session Examen Note",
         filters={"session_examen": session, "statut": ["in", ["Brouillon", "Saisi"]]},
@@ -1811,12 +1854,12 @@ def _declencher_notification_publication(session_doc):
     ce qui garantit qu'aucun e-mail ne part avant la publication.
     """
     try:
-        frappe.enqueue(
-            "udshed.api.note_notification.notifier_publication_matiere",
-            session=session_doc.name,
-            queue="short",
-            enqueue_after_commit=True,
-        )
+        # Les e-mails sont déposés dans la file d'envoi (Email Queue) dans la transaction de
+        # publication : ils ne partent qu'après le commit, et ne dépendent plus d'un worker RQ
+        # (un job jamais exécuté laissait les étudiants sans e-mail).
+        from udshed.api.note_notification import notifier_publication_matiere
+
+        notifier_publication_matiere(session_doc.name, differe=True)
     except Exception:
         frappe.log_error(
             frappe.get_traceback(),
@@ -2095,6 +2138,14 @@ def _html_pv_matiere_pdf(
     else:
         wm_html = esc(ecole)
 
+    # Rendu de secours (sans modèle « Procès-verbal de matière » actif) : mise en page d'origine.
+    param = frappe._dict(titre="PROCES VERBAL DE LA MATIERE:")
+    signatures_html = "".join(
+        '<div class="signature">{0}</div>'.format(s)
+        for s in ("VICE DOYEN", "COORDONATEUR", "RESP ACADEMIQUE", "CHEF UNITE")
+    )
+    mention_html = ""
+
     return """
 <!DOCTYPE html>
 <html>
@@ -2342,7 +2393,7 @@ def _html_pv_matiere_pdf(
     </table>
 
     <div class="titre">
-        <b>PROCES VERBAL DE LA MATIERE:</b>
+        <b>{15}</b>
         <span>{7}</span>
     </div>
 
@@ -2402,11 +2453,9 @@ def _html_pv_matiere_pdf(
     </table>
 
     <div class="signatures">
-        <div class="signature">VICE DOYEN</div>
-        <div class="signature">COORDONATEUR</div>
-        <div class="signature">RESP ACADEMIQUE</div>
-        <div class="signature">CHEF UNITE</div>
+        {16}
     </div>
+    {17}
 
 </div>
 
@@ -2428,6 +2477,9 @@ def _html_pv_matiere_pdf(
         eval_rows,
         notes_rows,
         wm_html,
+        esc(param.titre or "PROCES VERBAL DE LA MATIERE:"),
+        signatures_html,
+        mention_html,
     )
 
 
@@ -2518,32 +2570,54 @@ def generer_pdf(academic_year, filiere, niveau, semestre, teaching_unit, session
     if fos_doc.faculte:
         faculte = frappe.db.get_value("Faculty", fos_doc.faculte, "faculty_name") or ""
 
-    html = _html_pv_matiere_pdf(
-        ecole=ecole,
-        institut=faculte,
-        departement=fos_doc.name_of_field or "",
-        logo_html=logo_html,
-        logo_wm=logo_wm,
-        classe=_code_classe(fos_doc.field_of_study_code or "", niveau),
-        annee=academic_year,
-        semestre_label=_code_semestre(semestre_effectif),
-        matiere=ue_info.get("intitule") or teaching_unit,
-        code_matiere=code_matiere,
-        inscrits=len(lignes),
-        admis=admis,
-        echecs=echecs,
-        taux=taux,
-        evaluations=evaluations,
-        lignes=lignes,
-    )
+    def ancien():
+        return _html_pv_matiere_pdf(
+            ecole=ecole,
+            institut=faculte,
+            departement=fos_doc.name_of_field or "",
+            logo_html=logo_html,
+            logo_wm=logo_wm,
+            classe=_code_classe(fos_doc.field_of_study_code or "", niveau),
+            annee=academic_year,
+            semestre_label=_code_semestre(semestre_effectif),
+            matiere=ue_info.get("intitule") or teaching_unit,
+            code_matiere=code_matiere,
+            inscrits=len(lignes),
+            admis=admis,
+            echecs=echecs,
+            taux=taux,
+            evaluations=evaluations,
+            lignes=lignes,
+        )
 
-    frappe.response["filename"] = "PV_{0}_{1}.pdf".format(
-        (code_matiere or teaching_unit).replace("/", "-"),
-        (niveau or "").replace(" ", "-"),
-    )
-    frappe.response["filecontent"] = _html_en_pdf(html)
-    frappe.response["type"] = "download"
-    frappe.response["content_type"] = "application/pdf"
+    # Modèle de document « Procès-verbal de matière » (éditeur de modèles).
+    from udshed.utils import documents
+
+    classe = documents.libelle_classe(filiere, niveau)
+    classe.code = _code_classe(fos_doc.field_of_study_code or "", niveau)
+    lignes_doc = []
+    for i, l in enumerate(lignes, start=1):
+        evalue = l.get("note_pct") is not None
+        lignes_doc.append({
+            "num": i, "matricule": l.get("matricule") or l.get("student"),
+            "nom": "{0} {1}".format((l.get("nom") or "").upper(), l.get("prenom") or "").strip(),
+            "cc": _fmt(l.get("cc")), "cctp": _fmt(l.get("cctp")), "examtp": _fmt(l.get("examtp")),
+            "exam": _fmt(l.get("examen")), "moy": _fmt(l.get("note_pct")), "grade": l.get("grade") or "",
+            "points": _fmt(l.get("point")),
+            "_marques": {"moy": "echec"} if evalue and flt(l["note_pct"]) < seuil else {},
+        })
+    ctx = {
+        "classe": classe, "annee": academic_year, "semestre": _code_semestre(semestre_effectif),
+        "matiere": frappe._dict(intitule=ue_info.get("intitule") or teaching_unit, code=code_matiere),
+        "stats": frappe._dict(inscrits=len(lignes), admis=admis, echecs=echecs, taux=taux),
+        "tableaux": {
+            "notes": {"colonnes": documents.TYPES["Procès-verbal de matière"]["tableaux"]["notes"][1], "lignes": lignes_doc},
+            "evaluations": {"colonnes": documents.TYPES["Procès-verbal de matière"]["tableaux"]["evaluations"][1],
+                            "lignes": evaluations},
+        },
+    }
+    documents.imprimer("Procès-verbal de matière", ctx, "PV_{0}_{1}.pdf".format(
+        (code_matiere or teaching_unit).replace("/", "-"), (niveau or "").replace(" ", "-")), ancien=ancien)
 
 
 @frappe.whitelist()

@@ -1290,9 +1290,29 @@ def telecharger_fiche_reinscription(reregistration_name):
 	try:
 		# weasyprint, comme les autres documents de l'application (wkhtmltopdf,
 		# utilisé par frappe get_pdf, n'est pas une dépendance du projet).
-		from weasyprint import HTML
+		# Modèle de document « Fiche de réinscription » (éditeur de modèles) ; gabarit d'origine en secours.
+		from udshed.utils import documents
 
-		pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
+		ctx = {
+			"reference": doc.name,
+			"photo": student.photo,
+			"annee": doc.academic_year,
+			"etudiant": frappe._dict(nom_complet=" ".join(x for x in [student.nom, student.prenom] if x),
+									 matricule=student.matricule or student.name),
+			"reinscription": frappe._dict(numero=doc.name, filiere=filiere_label, niveau=doc.niveau, semestre=doc.semestre,
+										  decision=doc.get("decision_notes") or ""),
+			"tableaux": {"cours": {
+				"colonnes": documents.TYPES["Fiche de réinscription"]["tableaux"]["cours"][1],
+				"lignes": [{"intitule": m.intitule or m.teaching_unit, "semestre": m.semestre or "", "credits": m.get("credits") or "",
+							"source": "Dette" if m.get("source") == "dette" else "Niveau"}
+						   for m in doc.cours_inscrits if m.get("inscrire", 1)],
+				"vide": "Aucune matière inscrite."}},
+		}
+		pdf = documents.pdf("Fiche de réinscription", ctx)
+		if not pdf:
+			from weasyprint import HTML
+
+			pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
 	except Exception:
 		frappe.log_error("reregistration telecharger_fiche_reinscription pdf")
 		frappe.throw("Erreur lors de la génération du PDF. Veuillez réessayer.")

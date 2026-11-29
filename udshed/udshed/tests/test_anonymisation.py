@@ -348,8 +348,8 @@ class TestAnonymisationSaisie(IntegrationTestCase):
                        self.student2.matricule, self.student2.nom]:
             self.assertNotIn(absent, html, "élément à ne pas afficher : " + str(absent))
 
-        # Filigrane du logo présent comme sur les autres documents (PV, fiches).
-        self.assertIn("watermark", html)
+        # Logo de l'établissement présent (modèle de document « Feuille de saisie des notes »).
+        self.assertIn("<img", html)
 
     # ------------------------------------------------------------------ #
     #  Exports Excel
@@ -421,7 +421,7 @@ class TestAnonymisationSaisie(IntegrationTestCase):
             self.args,
             [{"student": self.student.name, "note_examen": 14}],
         )
-        with patch("udshed.api.saisie_notes._html_en_pdf", return_value=b"%PDF") as mock_pdf:
+        with patch("udshed.utils.documents._vers_pdf", return_value=b"%PDF") as mock_pdf:
             generer_pdf(
                 self.args["academic_year"],
                 self.args["filiere"],

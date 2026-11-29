@@ -297,7 +297,7 @@ class TestSaisieParType(IntegrationTestCase):
         self.assertEqual(ligne["code_anonyme"], code)
 
         # PV existant (CC + examen) généré à partir des données enregistrées.
-        with patch("udshed.api.saisie_notes._html_en_pdf", return_value=b"%PDF") as mock_pdf:
+        with patch("udshed.utils.documents._vers_pdf", return_value=b"%PDF") as mock_pdf:
             generer_pdf(
                 self.args["academic_year"],
                 self.args["filiere"],
@@ -307,7 +307,7 @@ class TestSaisieParType(IntegrationTestCase):
             )
         self.assertEqual(frappe.response["filecontent"], b"%PDF")
         html = mock_pdf.call_args[0][0]
-        self.assertIn("PROCES VERBAL DE LA MATIERE", html)
+        self.assertIn("PROCÈS-VERBAL DE LA MATIÈRE", html)
         self.assertIn("12.0", html, "le CC saisi doit apparaître dans le PV")
         self.assertIn("15.0", html, "l'examen saisi doit apparaître dans le PV")
 

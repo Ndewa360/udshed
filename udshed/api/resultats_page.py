@@ -712,34 +712,34 @@ def download_resultat_etudiant_pdf(student, academic_year=None, semestre=None):
     if not data["ues"]:
         frappe.throw(_("Aucun résultat publié pour cet étudiant sur ces critères."))
 
-    from weasyprint import HTML
-
-    template_path = frappe.get_app_path(
-        "udshed", "public", "print_templates", "resultat_etudiant.html"
-    )
-    with open(template_path, encoding="utf-8") as f:
-        template = f.read()
-
     settings = frappe.get_single("Udshed Setting")
-    html = frappe.render_template(
-        template,
-        {
-            "data": data,
-            "school_name": settings.school_name or "",
-            "school_logo": settings.school_logo or "",
-        },
-    )
-    pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
-
     nom = "releve_{0}_{1}_{2}.pdf".format(
         (data["matricule"] or student).replace("/", "-"),
         (data["nom_complet"] or "").replace(" ", "-") or "etudiant",
         (academic_year or "").replace("/", "-"),
     )
-    frappe.response["filename"] = nom
-    frappe.response["filecontent"] = pdf
-    frappe.response["type"] = "download"
-    frappe.response["content_type"] = "application/pdf"
+    # Modèle de document « Résultat individuel » (éditeur de modèles).
+    from udshed.utils import documents
+
+    d = frappe._dict(data)
+    ctx = {
+        "etudiant": frappe._dict(matricule=d.matricule, nom_complet=d.nom_complet, filiere=d.filiere_name,
+                                 niveau=d.niveau, cycle=d.cycle),
+        "annee": d.academic_year or academic_year or "", "semestre": d.semestre or semestre or "",
+        "bilan": frappe._dict(total_credits=d.total_credits, credits_obtenus=d.credits_obtenus,
+                              mps="{0:.2f} %".format(flt(d.mps)), mpc="{0:.2f} %".format(flt(d.mpc)) if d.mpc is not None else "",
+                              decision=d.decision or ""),
+        "photo": frappe.db.get_value("Student", student, "photo"),
+        "tableaux": {"ues": {"colonnes": documents.TYPES["Résultat individuel"]["tableaux"]["ues"][1], "lignes": [
+            {"code": ue.get("code"), "intitule": ue.get("intitule") + (" (rattrapage retenu)" if ue.get("est_rattrapage") else ""),
+             "credits": ue.get("credits"), "cc": documents.fmt(ue.get("note_cc")) or "—",
+             "examen": documents.fmt(ue.get("note_examen")) or "—", "rattrapage": documents.fmt(ue.get("note_rattrapage")) or "—",
+             "retenue": documents.fmt(ue.get("note_retenue")) or "—", "finale": documents.fmt(ue.get("note_finale")) or "—",
+             "grade": ue.get("grade") or "", "statut": documents.badge_statut(ue.get("statut_ue"))}
+            for ue in d.ues]}},
+    }
+    documents.imprimer("Résultat individuel", ctx, nom, ancien=documents.ancien("resultat_etudiant.html", {
+        "data": data, "school_name": settings.school_name or "", "school_logo": settings.school_logo or ""}))
 
 
 @frappe.whitelist()
@@ -765,31 +765,43 @@ def download_resultats_pdf(
     if not data["etudiants"]:
         frappe.throw(_("Aucun résultat à exporter pour ces critères."))
 
-    from weasyprint import HTML
-
-    template_path = frappe.get_app_path(
-        "udshed", "public", "print_templates", "resultats_academiques.html"
-    )
-    with open(template_path, encoding="utf-8") as f:
-        template = f.read()
-
     session_libelle = {
         TYPE_NORMALE: "session_normale",
         TYPE_RATTRAPAGE: "rattrapage",
     }.get(session_type, "toutes_sessions")
-    html = frappe.render_template(template, {"data": data, "session_libelle": session_libelle})
-    pdf = HTML(string=html, base_url=frappe.utils.get_url()).write_pdf()
-
     nom = "resultats_academiques_{0}_{1}_{2}_{3}.pdf".format(
         (filiere or "classe").replace("/", "-"),
         (niveau or "").replace(" ", "-"),
         session_libelle,
         (academic_year or "").replace("/", "-"),
     )
-    frappe.response["filename"] = nom
-    frappe.response["filecontent"] = pdf
-    frappe.response["type"] = "download"
-    frappe.response["content_type"] = "application/pdf"
+    # Modèle de document « Résultats académiques » (éditeur de modèles).
+    from udshed.utils import documents
+
+    contexte_page = data.get("contexte") or {}
+    stats = data.get("statistiques") or {}
+    lignes = []
+    for ligne in data.get("lignes") or []:
+        valide = ligne.get("statut_ue") == "Validé"
+        lignes.append({
+            "rang": ligne.get("rang"), "matricule": ligne.get("matricule"), "etudiant": ligne.get("nom_complet"),
+            "cours": "{0} — {1}".format(ligne.get("cours_code") or "", ligne.get("cours_intitule") or ""),
+            "cc": documents.fmt(ligne.get("note_cc")) or "—", "examen": documents.fmt(ligne.get("note_examen")) or "—",
+            "finale": documents.fmt(ligne.get("note_finale")) or "—",
+            "statut": documents.badge_statut(ligne.get("statut_ue") if (valide or ligne.get("note_finale") is not None) else "En attente"),
+        })
+    ctx = {
+        "classe": documents.libelle_classe(filiere, niveau) if filiere else frappe._dict(
+            filiere=contexte_page.get("classe_label") or "Toutes les classes", niveau="", code="", code_filiere="", faculte=""),
+        "annee": contexte_page.get("year_label") or academic_year or "", "semestre": semestre or "",
+        "session": {"session_normale": "Session normale", "rattrapage": "Session de rattrapage"}.get(session_libelle, "Toutes les sessions"),
+        "stats": frappe._dict(total=stats.get("total_etudiants"), admis=stats.get("admis"), echecs=stats.get("echecs"),
+                              moyenne=stats.get("moyenne_classe"), taux=stats.get("taux_reussite")),
+        "tableaux": {"resultats": {"colonnes": documents.TYPES["Résultats académiques"]["tableaux"]["resultats"][1],
+                                   "lignes": lignes, "vide": "Aucun résultat."}},
+    }
+    documents.imprimer("Résultats académiques", ctx, nom, ancien=documents.ancien(
+        "resultats_academiques.html", {"data": data, "session_libelle": session_libelle}))
 
 
 # ---------------------------------------------------------------------- #

@@ -1526,20 +1526,8 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	toolbar.on("click", ".sn-btn-valider", () => {
 		const session = active_session_info();
 		if (!session || !session.name) return;
-		frappe.confirm(__("Valider toutes les notes de cette session ?"), () => {
-			frappe.call({
-				method: API + "valider_notes",
-				args: { session: session.name },
-				freeze: true,
-				freeze_message: __("Validation des notes..."),
-				callback: (r) => {
-					const msg = r.message || {};
-					toast(__("{0} note(s) validée(s).", [msg.validated != null ? msg.validated : 0]), "green");
-					load_data();
-				},
-				error: (e) => msg_error(error_message(e)),
-			});
-		});
+		// Aperçu des notes non saisies, puis confirmation (Udshed.Notes, public/js/udshed/notes.js).
+		Udshed.Notes.valider(session.name, () => load_data());
 	});
 	toolbar.on("click", ".sn-btn-publier", () => {
 		const session = active_session_info();

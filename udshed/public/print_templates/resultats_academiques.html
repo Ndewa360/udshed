@@ -2,7 +2,7 @@
 {% set lignes = data.lignes %}
 {% set etudiants = data.etudiants %}
 {% set stats = data.statistiques %}
-{% set logo_url = ctx.school_logo %}
+{% set logo_url = ctx.school_logo if (not p or p.afficher_logo) else None %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -156,8 +156,8 @@
         </div>
         <div class="school">
             <div class="name">{{ ctx.school_name }}</div>
-            <div class="title">RÉSULTATS ACADÉMIQUES</div>
-            <div class="subtitle">Consultation et analyse des résultats des étudiants</div>
+            <div class="title">{{ (p and p.titre) or "RÉSULTATS ACADÉMIQUES" }}</div>
+            <div class="subtitle">{{ (p and p.sous_titre) or "Consultation et analyse des résultats des étudiants" }}</div>
         </div>
         <div class="meta-box"></div>
     </div>
@@ -211,10 +211,12 @@
     </table>
 
     <div class="signatures">
-        <div class="bloc"><div class="ligne"></div>Enseignant responsable</div>
-        <div class="bloc"><div class="ligne"></div>Responsable pédagogique</div>
-        <div class="bloc"><div class="ligne"></div>Cachet &amp; Date</div>
+        {% set signataires = (p and p.signataires) or [{"titre": "Enseignant responsable"}, {"titre": "Responsable pédagogique"}, {"titre": "Cachet & Date"}] %}
+        {% for s in signataires %}
+        <div class="bloc"><div class="ligne"></div>{{ s.titre }}{% if s.nom %}<br>{{ s.nom }}{% endif %}</div>
+        {% endfor %}
     </div>
+    {% if p and p.mention_pied %}<div style="margin-top:4mm;font-size:7.5pt;color:#555;white-space:pre-line">{{ p.mention_pied }}</div>{% endif %}
 
 </div>
 </body>

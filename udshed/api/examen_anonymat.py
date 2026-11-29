@@ -675,6 +675,40 @@ def _repondre_pdf(html, filename):
     frappe.response["content_type"] = "application/pdf"
 
 
+def _type_fiche(titre):
+    t = (titre or "").lower()
+    if t.startswith("fiche d'anonymat"):
+        return "Fiche d'anonymat"
+    if t.startswith("fiche de report"):
+        return "Fiche de report"
+    if t.startswith("notes de contrôle continu"):
+        return "Notes de contrôle continu"
+    if t.startswith("modèle de saisie"):
+        return "Feuille de saisie des notes"
+    return None
+
+
+def _fiche_par_modele(titre, mention, session_doc, matiere, colonnes, lignes, note_bas):
+    """HTML de la fiche par son modèle de document, ou None si aucun modèle actif."""
+    from udshed.utils import actes as moteur
+    from udshed.utils import documents
+
+    type_doc = _type_fiche(titre)
+    modele = documents.modele_actif(type_doc) if type_doc else None
+    if not modele:
+        return None
+    session_doc = session_doc or frappe._dict()
+    ctx = {
+        "titre": titre, "matiere": matiere or "", "mention_confidentiel": mention or "", "note_bas": note_bas or "",
+        "annee": getattr(session_doc, "academic_year", "") or "", "semestre": getattr(session_doc, "semestre", "") or "",
+        "session": frappe._dict(type=getattr(session_doc, "type_dexamen", "") or "", statut=getattr(session_doc, "statut", "") or ""),
+        "classe": frappe._dict(filiere="", niveau="", code="", code_filiere="", faculte=""),
+        "tableaux": {"lignes": {"colonnes": [{"cle": h, "titre": h} for h in (colonnes or [])],
+                                "lignes": [{k: ("" if v in (None, "&nbsp;") else v) for k, v in l.items()} for l in (lignes or [])]}},
+    }
+    return moteur.html(modele, None, None, signer=True, params={"contexte": ctx})
+
+
 def _html_fiche(
     titre,
     mention_confidentiel,
@@ -690,7 +724,14 @@ def _html_fiche(
     ``vide`` : texte affiché dans les cellules vides (défaut « — ») ; passer
     ``&nbsp;`` pour une feuille de saisie à remplir (cellules laissées en
     blanc).
+
+    Le document est rendu avec son modèle (éditeur de modèles) : « Fiche d'anonymat », « Fiche de
+    report », « Notes de contrôle continu » ou « Feuille de saisie des notes » selon le titre. Le
+    rendu ci-dessous ne sert que si aucun modèle n'est actif pour ce type.
     """
+    html_modele = _fiche_par_modele(titre, mention_confidentiel, session_doc, matiere, colonnes, lignes, notes_footer)
+    if html_modele:
+        return html_modele
     try:
         from udshed.api.school_setting import get_logo_data_uri
 

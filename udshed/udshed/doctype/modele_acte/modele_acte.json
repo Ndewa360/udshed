@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Modele Acte",
  "owner": "Administrator",
- "modified": "2026-11-28 16:00:00.000000",
+ "modified": "2026-11-29 23:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "section_general",
@@ -29,7 +29,9 @@
   "section_dessin",
   "image_fond",
   "modele_word",
-  "layout"
+  "layout",
+  "section_style",
+  "css"
  ],
  "fields": [
   {
@@ -49,18 +51,18 @@
    "fieldname": "sujet",
    "fieldtype": "Select",
    "label": "Document de",
-   "options": "Étudiant\nEnseignant",
+   "options": "Étudiant\nEnseignant\nExamens et résultats\nConcours\nScolarité\nFinances\nPlanning",
    "default": "Étudiant",
    "reqd": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "Déduit du type de document (documents enseignants : progression, vacations, convention, attestation)."
+   "description": "Famille du document : actes des étudiants, documents des enseignants, ou documents de liste (PV, résultats, fiches d'examen, concours, scolarité, reçus, planning) qui peuvent s'étendre sur plusieurs pages."
   },
   {
    "fieldname": "type_acte",
    "fieldtype": "Select",
    "label": "Type d'acte",
-   "options": "Certificat de scolarité\nAttestation d'inscription\nCarte d'étudiant\nRelevé de notes\nAttestation de réussite\nDiplôme\nFiche de progression des cours\nFiche de règlement des vacations\nConvention de vacation\nAttestation d'enseignement\nAutre\nFiche de mise en stage\nFiche de notation de stage",
+   "options": "Certificat de scolarité\nAttestation d'inscription\nCarte d'étudiant\nRelevé de notes\nAttestation de réussite\nDiplôme\nFiche de progression des cours\nFiche de règlement des vacations\nConvention de vacation\nAttestation d'enseignement\nAutre\nFiche de mise en stage\nFiche de notation de stage\nProcès-verbal de matière\nProcès-verbal d'UE\nProcès-verbal récapitulatif\nRésultats académiques\nRésultat individuel\nFiche de report\nFeuille de saisie des notes\nNotes de contrôle continu\nFiche d'anonymat\nPV de classement du concours\nPV de délibération du concours\nListe d'émargement du concours\nReçu de paiement\nPlanning hebdomadaire\nFiche de candidature\nFiche de réinscription\nFiche d'inscription",
    "reqd": 1,
    "in_list_view": 1,
    "in_standard_filter": 1
@@ -71,7 +73,7 @@
    "label": "Format",
    "reqd": 1,
    "default": "A4 portrait",
-   "options": "A4 portrait\nA4 paysage\nA5 paysage\nCarte (85,6 × 54 mm)"
+   "options": "A4 portrait\nA4 paysage\nA5 paysage\nCarte (85,6 × 54 mm)\nA3 paysage\nA3 portrait"
   },
   {
    "fieldname": "column_break_general",
@@ -166,6 +168,19 @@
    "options": "JSON",
    "read_only": 1,
    "description": "Modifiée avec l'éditeur visuel (bouton « Ouvrir l'éditeur »)."
+  },
+  {
+   "fieldname": "section_style",
+   "fieldtype": "Section Break",
+   "label": "Style du document",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "css",
+   "fieldtype": "Code",
+   "label": "Style du document (CSS)",
+   "options": "CSS",
+   "description": "Couleurs et mise en forme du document (tableaux, en-têtes, cartes de séance par type de cours, pastilles de statut…). Pré-rempli avec le design d'origine du document ; vide = style neutre."
   }
  ],
  "permissions": [

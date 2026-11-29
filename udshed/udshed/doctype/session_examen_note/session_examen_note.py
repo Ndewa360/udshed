@@ -113,14 +113,10 @@ class SessionExamenNote(Document):
             return
 
         try:
-            frappe.enqueue(
-                "udshed.api.note_notification.notifier_publication_note",
-                session=self.session_examen,
-                student=self.student,
-                teaching_unit=self.teaching_unit,
-                queue="short",
-                enqueue_after_commit=True,
-            )
+            # E-mail déposé dans la file d'envoi avec la publication (sans dépendre d'un worker).
+            from udshed.api.note_notification import notifier_publication_note
+
+            notifier_publication_note(self.session_examen, self.student, self.teaching_unit, differe=True)
         except Exception:
             frappe.log_error(
                 frappe.get_traceback(),

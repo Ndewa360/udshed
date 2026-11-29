@@ -25,10 +25,19 @@ def download_releve_pdf(student):
     Construit le corps HTML via le même pipeline que /printview (le hook
     `pdf_body_html` injecte `data`), puis le convertit en PDF avec WeasyPrint.
     """
-    try:
-        doc = frappe.get_doc("Student", student)
-        doc.check_permission("print")
+    doc = frappe.get_doc("Student", student)
+    doc.check_permission("print")
+    # Modèle « Relevé de notes » de l'éditeur de modèles (le même que l'acte délivré à l'étudiant).
+    from udshed.utils import actes as moteur
 
+    nom_modele = moteur.modele_par_defaut("Relevé de notes")
+    if nom_modele:
+        frappe.response["filename"] = "Releve_{0}.pdf".format(student.replace("/", "-"))
+        frappe.response["filecontent"] = moteur.pdf(frappe.get_doc("Modele Acte", nom_modele), student, None, signer=True)
+        frappe.response["type"] = "download"
+        frappe.response["content_type"] = "application/pdf"
+        return
+    try:
         from frappe.www.printview import get_rendered_template
 
         print_format = frappe.get_doc("Print Format", "Releve Notes")

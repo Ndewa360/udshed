@@ -45,14 +45,14 @@
 {% for centre, candidats in centres %}
 <div class="centre">
     <div class="entete">
-        {% if logo_file %}<img src="{{ logo_file }}" alt="">{% endif %}
+        {% if logo_file and (not p or p.afficher_logo) %}<img src="{{ logo_file }}" alt="">{% endif %}
         <div>
             <div class="ecole">{{ school_name }}</div>
             <div class="sous">{{ concours.titre }} — Année académique {{ concours.academic_year }}</div>
         </div>
     </div>
 
-    <h1>LISTE D'ÉMARGEMENT</h1>
+    <h1>{{ (p and p.titre) or "LISTE D'ÉMARGEMENT" }}</h1>
     <div class="infos">
         Centre : <strong>{{ centre }}</strong> — {{ candidats | length }} candidat(s)
         {% if concours.date_debut_epreuves %} — Épreuves du {{ frappe.utils.formatdate(concours.date_debut_epreuves, "dd/MM/yyyy") }}{% if concours.date_fin_epreuves and concours.date_fin_epreuves != concours.date_debut_epreuves %} au {{ frappe.utils.formatdate(concours.date_fin_epreuves, "dd/MM/yyyy") }}{% endif %}{% endif %}
@@ -83,10 +83,11 @@
     <p style="font-size:8pt;color:#666;margin-top:4px;">Case hachurée : épreuve non composée par le candidat (hors de ses filières).</p>
 
     <p style="margin-top:14px;">Nombre de présents : ............ &nbsp; Absents : ............</p>
+    {% set signataires = (p and p.signataires) or [{"titre": "Le surveillant (nom et signature)"}, {"titre": "Le chef de centre (nom et signature)"}] %}
     <div class="pied">
-        <div>Le surveillant (nom et signature)<div class="ligne"></div></div>
-        <div>Le chef de centre (nom et signature)<div class="ligne"></div></div>
+        {% for s in signataires %}<div>{{ s.titre }}{% if s.nom %} — {{ s.nom }}{% endif %}<div class="ligne"></div></div>{% endfor %}
     </div>
+    {% if p and p.mention_pied %}<div style="margin-top:4mm;font-size:7.5pt;color:#555;white-space:pre-line">{{ p.mention_pied }}</div>{% endif %}
 </div>
 {% endfor %}
 </body>

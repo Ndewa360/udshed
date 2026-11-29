@@ -1,5 +1,6 @@
 import "./udshed/session_academique.js";
 import "./udshed/envois.js";
+import "./udshed/notes.js";
 
 window.Udshed = window.Udshed || {};
 

@@ -8,9 +8,14 @@ from frappe.model.document import Document
 
 class ModeleActe(Document):
 	def validate(self):
+		from udshed.utils import documents
 		from udshed.utils.actes import SUJET_ENSEIGNANT, SUJET_ETUDIANT, TYPES_ENSEIGNANT
 
-		if self.type_acte in TYPES_ENSEIGNANT:
+		if documents.est_document(self.type_acte):
+			# PV, résultats, fiches, concours, scolarité, reçus, planning : famille imposée par le type.
+			self.sujet = documents.TYPES[self.type_acte]["sujet"]
+			self.libre_service = 0
+		elif self.type_acte in TYPES_ENSEIGNANT:
 			self.sujet = SUJET_ENSEIGNANT
 		elif self.type_acte != "Autre":
 			self.sujet = SUJET_ETUDIANT

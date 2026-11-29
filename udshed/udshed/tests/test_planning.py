@@ -335,13 +335,14 @@ class TestPlanning(IntegrationTestCase):
 		self.seance(self.cours_a2)
 		self.seance(self.tronc, jour="2026-11-03", period=self.soir)
 		filtres = {"academic_year": self.annee.name, "week_start": "2026-11-02", "teacher": self.prof2.name}
-		with patch.object(planning_calendar_pdf, "_pdf", side_effect=lambda html: html):
+		with patch.object(planning_calendar_pdf, "_pdf", side_effect=lambda html: html), \
+				patch("udshed.utils.documents._vers_pdf", side_effect=lambda html: html):
 			html, nom, items, _debut, _fin = planning_calendar_pdf.generate_planning_pdf(filtres)
 		self.assertEqual(len(items), 2)
 		for cours in (self.cours_a2, self.tronc):
 			self.assertIn(frappe.db.get_value("Course", cours.course, "intitule") or cours.course, html)
 		self.assertIn("novembre", nom)
-		self.assertIn("Ndewa360", html)
+		self.assertIn("EMPLOI DU TEMPS", html)
 
 	def test_planning_enseignant_inclut_cours_lie(self):
 		if not frappe.get_meta("Teaching Unit").has_field("groupe_cours_commun"):

@@ -222,6 +222,22 @@ def recu(paiement):
 	<tr><td style="padding:6px 0">{esc(_("Mode"))}</td><td>{esc(p.mode)}{(" — " + esc(p.reference)) if p.reference else ""}</td></tr>
 	<tr><td style="padding:6px 0">{esc(_("Reste à payer sur cette échéance"))}</td><td>{esc(frappe.format(e.reste, {"fieldtype": "Currency"}))}</td></tr>
 	</table></div>"""
+	# Modèle de document « Reçu de paiement » (éditeur de modèles) ; rendu ci-dessus en secours.
+	from udshed.utils import documents
+	from udshed.utils.actes import date_longue, en_lettres, montant
+
+	devise = frappe.db.get_single_value("Udshed Setting", "devise")
+	s = frappe.db.get_value("Student", p.student, ["nom", "prenom", "matricule"], as_dict=True) or {}
+	ctx = {
+		"reference": p.name,
+		"etudiant": frappe._dict(nom_complet=" ".join(x for x in [s.get("nom"), s.get("prenom")] if x) or p.student,
+								 matricule=s.get("matricule") or p.student),
+		"paiement": frappe._dict(numero=p.name, date=date_longue(p.date_paiement), montant=montant(p.montant, devise),
+								 montant_lettres=en_lettres(p.montant, devise), mode=p.mode, reference=p.reference or ""),
+		"echeance": frappe._dict(libelle=e.libelle, annee=e.academic_year, reste=montant(e.reste, devise)),
+		"enregistre_par": frappe.utils.get_fullname(p.enregistre_par) if p.get("enregistre_par") else "",
+	}
+	contenu = documents.pdf("Reçu de paiement", ctx) or get_pdf(html)
 	frappe.local.response.filename = f"recu-{p.name}.pdf"
-	frappe.local.response.filecontent = get_pdf(html)
+	frappe.local.response.filecontent = contenu
 	frappe.local.response.type = "pdf"

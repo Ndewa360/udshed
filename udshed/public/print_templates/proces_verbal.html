@@ -1,7 +1,7 @@
 {% set ctx = data.context %}
 {% set ues = data.ues %}
 {% set etudiants = data.etudiants %}
-{% set logo_file = ctx.logo_file %}
+{% set logo_file = ctx.logo_file if (not p or p.afficher_logo) else None %}
 {% set nb_ues = ues | length %}
 {# A3 paysage : 420mm - 2 x 8mm de marges = 404mm utiles.
    Largeurs fixes proportionnelles à la maquette (Num 38px, Matricule 90px,
@@ -236,7 +236,7 @@
 </style>
 </head>
 <body>
-    {% if logo_file %}
+    {% if logo_file and (not p or p.filigrane) %}
     <div class="watermark">
         <img src="{{ logo_file }}" alt="">
     </div>
@@ -255,7 +255,7 @@
         </div>
 
         {# ---------------- TITRE ---------------- #}
-        <div class="title">{{ _("PROCES VERBAL RECAPITULATIF") }}</div>
+        <div class="title">{{ (p and p.titre) or _("PROCES VERBAL RECAPITULATIF") }}</div>
 
         {# ---------------- TABLEAU ---------------- #}
         <table class="pv-table" style="width: {{ largeur_page }}mm;">
@@ -319,19 +319,15 @@
         {# ---------------- SIGNATURES ---------------- #}
         <div class="signatures-title">{{ _("Espace Signature") }}</div>
         <div class="signatures">
+            {% set signataires = (p and p.signataires) or [{"titre": _("Le Coordonnateur")}, {"titre": _("Le Responsable Académique")}, {"titre": _("Le Chef d'Établissement")}] %}
+            {% for s in signataires %}
             <div class="sig-box">
                 <div class="sig-line"></div>
-                <div class="sig-label">{{ _("Le Coordonnateur") }}</div>
+                <div class="sig-label">{{ s.titre }}{% if s.nom %} — {{ s.nom }}{% endif %}</div>
             </div>
-            <div class="sig-box">
-                <div class="sig-line"></div>
-                <div class="sig-label">{{ _("Le Responsable Académique") }}</div>
-            </div>
-            <div class="sig-box">
-                <div class="sig-line"></div>
-                <div class="sig-label">{{ _("Le Chef d'Établissement") }}</div>
-            </div>
+            {% endfor %}
         </div>
+        {% if p and p.mention_pied %}<div style="margin-top:4mm;font-size:7.5pt;color:#555;white-space:pre-line">{{ p.mention_pied }}</div>{% endif %}
     </div>
 </body>
 </html>

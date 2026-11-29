@@ -1,6 +1,6 @@
 {
  "app": "udshed",
- "creation": "2026-11-28 16:00:00.000000",
+ "creation": "2026-11-29 21:00:00.000000",
  "docstatus": 0,
  "doctype": "Sidebar",
  "header_icon": "file-pen-line",
@@ -393,7 +393,7 @@
    "idx": 23
   }
  ],
- "modified": "2026-11-28 16:00:00.000000",
+ "modified": "2026-11-29 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Examens et notes",
