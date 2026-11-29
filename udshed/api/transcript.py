@@ -342,8 +342,13 @@ def get_transcript_data(doc):
         if "master" in niv or "m" in niv[:1]:
             cycle = "Master"
 
+    from udshed.utils.acquis_anterieurs import lignes_releve, phrase
+
     return {
         "semesters": semester_data,
+        # Admission directe : niveaux reconnus (crédits acquis sans note) et mention.
+        "acquis_anterieurs": lignes_releve(student),
+        "mention_acquis": phrase(student),
         "total_credits": total_credits_all,
         "total_credits_obtenus": total_credits_obtenus,
         "pct_validation": pct_validation,

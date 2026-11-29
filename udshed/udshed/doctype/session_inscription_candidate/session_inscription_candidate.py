@@ -83,6 +83,7 @@ class SessionInscriptionCandidate(Document):
 				setattr(self, champ, _nettoyer_telephone(valeur))
 		self._controler_centre()
 		self._deduire_filiere_niveau_des_choix()
+		self._admission_directe()
 		self._rattacher_concours()
 		self._controler_admission()
 		self._proteger_statut_accepte()
@@ -150,6 +151,26 @@ class SessionInscriptionCandidate(Document):
 				"Field of study Level", niveau_name, "level"
 			)
 			self.niveau = niveau_label or niveau_name
+
+	def _admission_directe(self):
+		"""Niveau demandé par le candidat (gardé), niveau accordé (champ « Niveau », modifiable par la commission),
+		type d'admission déduit (première année ou admission directe) et niveaux reconnus contrôlés."""
+		from udshed.utils import acquis_anterieurs as acquis
+
+		if self.niveau and not self.niveau_demande:
+			self.niveau_demande = self.niveau
+		if not (self.filiere and self.niveau):
+			return
+		anterieurs = acquis.niveaux_a_reconnaitre(self.filiere, self.niveau)
+		if not self.type_admission or (self.type_admission == acquis.PREMIERE_ANNEE and anterieurs
+									   and self.has_value_changed("niveau")):
+			self.type_admission = "Admission sur titre" if anterieurs else acquis.PREMIERE_ANNEE
+		if self.type_admission == acquis.PREMIERE_ANNEE:
+			self.niveaux_reconnus = ""
+			return
+		_trouves, inconnus = acquis.analyser_niveaux(self.niveaux_reconnus, self.filiere)
+		if inconnus:
+			frappe.throw(_("Niveaux reconnus inconnus pour la filière {0} : {1}.").format(self.filiere, ", ".join(inconnus)))
 
 	def _rattacher_concours(self):
 		"""Mode d'admission : « Concours » dès qu'une des formations demandées
@@ -601,6 +622,8 @@ def droits_candidature(doc):
 	)
 	return {
 		"decider": decide,
+		# Étude de dossier : niveau accordé et acquis antérieurs, avant l'inscription.
+		"definir_admission": decide and statut in ("En attente", "Dossier en cours d'examen", "Accepté"),
 		"mettre_en_cours": decide and statut == "En attente",
 		"accepter": decide and en_examen and accepte_dossier,
 		"autoriser_concours": decide and en_examen and doc.mode_admission == "Concours" and not accepte_dossier,
@@ -674,6 +697,12 @@ def get_candidate_detail(name):
 			if doc.filiere else ""
 		),
 		"niveau": doc.niveau or "",
+		"niveau_demande": doc.get("niveau_demande") or "",
+		"type_admission": doc.get("type_admission") or "",
+		"niveaux_reconnus": doc.get("niveaux_reconnus") or "",
+		"niveaux_filiere": [r.level for r in frappe.get_all(
+			"Field of study Level", filters={"parent": doc.filiere, "parenttype": "Field of study"},
+			fields=["level"], order_by="`order` asc")] if doc.filiere else [],
 		"examination_centre": doc.examination_centre or "",
 		"choix_de_formation": choix,
 		"diplome_formation": diplomes,
@@ -691,6 +720,27 @@ def get_candidate_detail(name):
 		"status_comment": doc.status_comment or "",
 		"submitted_on": frappe.utils.format_datetime(doc.creation, "dd/MM/yyyy HH:mm"),
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+def definir_admission(name, niveau, type_admission, niveaux_reconnus=None):
+	"""Commission d'étude de dossier : niveau accordé (peut différer du niveau demandé), type d'admission et
+	niveaux reconnus. Les acquis sont proposés au doyen à l'inscription (udshed/utils/acquis_anterieurs.py)."""
+	securite.exiger_personnel()
+	doc = frappe.get_doc("Session Inscription Candidate", name)
+	securite.exiger_permission("Session Inscription Candidate", "write", doc=doc)
+	if not droits_candidature(doc)["definir_admission"]:
+		frappe.throw(_("Le niveau et les acquis ne se modifient plus après l'inscription."), frappe.PermissionError)
+	if not frappe.db.exists("Field of study Level", {"parent": doc.filiere, "level": niveau}):
+		frappe.throw(_("Le niveau {0} n'existe pas dans la filière {1}.").format(niveau, doc.filiere))
+	ancien = doc.niveau
+	doc.niveau = niveau
+	doc.type_admission = type_admission
+	doc.niveaux_reconnus = niveaux_reconnus or ""
+	doc.save()
+	if ancien != niveau:
+		doc.add_comment("Comment", _("Niveau accordé : {0} (demandé : {1}).").format(niveau, doc.niveau_demande or ancien))
+	return {"niveau": doc.niveau, "type_admission": doc.type_admission, "niveaux_reconnus": doc.niveaux_reconnus}
 
 
 @frappe.whitelist()

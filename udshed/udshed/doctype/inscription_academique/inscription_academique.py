@@ -15,7 +15,24 @@ class InscriptionAcademique(Document):
     def validate(self):
         if not self.dossier_origine:
             self._valider_hors_candidature()
+        self._type_admission()
         self._update_candidate_status()
+
+    def _type_admission(self):
+        """Entrée directe à un niveau supérieur : type d'admission déduit s'il est vide, niveaux reconnus
+        contrôlés (proposés au doyen à la création du dossier étudiant)."""
+        from udshed.utils import acquis_anterieurs as acquis
+
+        if not (self.filiere and self.classe):
+            return
+        if not self.type_admission:
+            self.type_admission = acquis.type_par_defaut(self.filiere, self.classe, reprise=bool(self.flags.import_annuel))
+        if self.type_admission == acquis.PREMIERE_ANNEE:
+            self.niveaux_reconnus = ""
+            return
+        _trouves, inconnus = acquis.analyser_niveaux(self.niveaux_reconnus, self.filiere)
+        if inconnus:
+            frappe.throw(_("Niveaux reconnus inconnus pour la filière {0} : {1}.").format(self.filiere, ", ".join(inconnus)))
 
     def _valider_hors_candidature(self):
         """Inscription saisie par un responsable (arrivée en cours d'année,

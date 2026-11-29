@@ -74,11 +74,18 @@ COLONNES = [
     ("nom_prenom_sponsor", "Nom et prénom du sponsor", False, ""),
     ("telephone_sponsor", "Téléphone du sponsor", False, ""),
     ("dernier_etablissement", "Dernier établissement fréquenté", False, ""),
+    ("type_admission", "Type d'admission", False,
+     "Entrée directe à un niveau supérieur : Admission sur titre, Transfert LMD, Validation des acquis, ou Reprise "
+     "de l'historique (niveaux suivis dans l'établissement avant Udshed). Vide : première année, ou reprise de "
+     "l'historique pour un nouvel étudiant inscrit à un niveau supérieur."),
+    ("niveaux_reconnus", "Niveaux reconnus", False,
+     "Niveaux acquis avant le niveau du fichier, ex. « Licence 1, Licence 2 ». Vide : tous les niveaux qui le "
+     "précèdent. Proposés au doyen, qui les valide."),
 ]
 CHAMPS_OPTIONNELS_IA = [
     "nationalite", "region_origine", "nom_prenom_pere", "pere_telephone",
     "nom_prenom_mere", "telephone_mere", "nom_prenom_sponsor", "telephone_sponsor",
-    "dernier_etablissement",
+    "dernier_etablissement", "type_admission", "niveaux_reconnus",
 ]
 CHAMPS_TELEPHONE = ("telephone", "pere_telephone", "telephone_mere", "telephone_sponsor")
 
@@ -491,6 +498,16 @@ def _executer_ligne(numero, valeurs, plan, nom_affiche, envoyer_email):
         r = _resultat(numero, "Déplacée" if action == "deplacee" else "Réinscrite", plan.get("matricule"), nom_affiche,
                       plan["motif"])
         r["a_completer"] = bool(plan.get("manques"))
+        # Étudiant déjà connu : acquis antérieurs seulement s'ils sont indiqués dans le fichier.
+        from udshed.utils import acquis_anterieurs as acquis
+
+        type_indique = valeurs.get("type_admission") and valeurs["type_admission"] != acquis.PREMIERE_ANNEE
+        if type_indique or valeurs.get("niveaux_reconnus"):
+            niveaux, _inconnus = acquis.analyser_niveaux(valeurs.get("niveaux_reconnus"), valeurs["filiere"])
+            if acquis.proposer(plan["student"], valeurs["filiere"], valeurs["niveau"],
+                               valeurs.get("type_admission") or acquis.REPRISE, niveaux or None,
+                               valeurs.get("dernier_etablissement")):
+                r["motif"] += " — " + _("acquis antérieurs proposés au doyen")
         return r
     try:
         ia = frappe.get_doc({
@@ -507,6 +524,7 @@ def _executer_ligne(numero, valeurs, plan, nom_affiche, envoyer_email):
             "classe": valeurs["niveau"],
             **{c: valeurs[c] for c in CHAMPS_OPTIONNELS_IA if valeurs.get(c)},
         })
+        ia.flags.import_annuel = True  # type d'admission vide à un niveau supérieur : reprise de l'historique
         ia.insert()  # permissions Frappe de l'utilisateur sur Inscription Academique
         res = finaliser_inscription_hors_candidature(
             ia, nom=valeurs["nom"], prenom=valeurs["prenom"],
@@ -683,6 +701,19 @@ def _analyser_ligne(brut, annee_defaut, contexte):
             erreurs.append(_("Niveau « {0} » inconnu pour la filière {1} (niveaux : {2})").format(v["niveau"], filiere, valides))
         v["niveau"] = niveau
     v["filiere"] = filiere
+
+    from udshed.utils import acquis_anterieurs as acquis
+
+    type_admission = acquis.type_admission_de(v.get("type_admission"))
+    if type_admission is None:
+        erreurs.append(_("Type d'admission inconnu « {0} » (Admission sur titre, Transfert LMD, Validation des "
+                         "acquis, Reprise de l'historique)").format(v.get("type_admission")))
+    v["type_admission"] = type_admission or ""
+    if v.get("niveaux_reconnus") and filiere:
+        trouves, inconnus = acquis.analyser_niveaux(v["niveaux_reconnus"], filiere)
+        if inconnus:
+            erreurs.append(_("Niveaux reconnus inconnus pour la filière {0} : {1}").format(filiere, ", ".join(inconnus)))
+        v["niveaux_reconnus"] = ", ".join(trouves)
 
     v["annee_academique"] = v["annee_academique"] or annee_defaut
     if not v["annee_academique"]:
@@ -993,6 +1024,11 @@ def finaliser_inscription_hors_candidature(ia, nom=None, prenom=None, student=No
     from udshed.utils.inscriptions_annuelles import synchroniser_etudiant
 
     synchroniser_etudiant(student_name)
+
+    # Admission directe : niveaux reconnus proposés à la validation du doyen.
+    from udshed.utils.acquis_anterieurs import proposer_depuis_inscription
+
+    proposer_depuis_inscription(ia, student_name)
 
     # Frais de l'année : générés même sans UE (la grille peut être saisie plus tard ; sans doublon).
     from udshed.utils import frais

@@ -37,6 +37,8 @@ CATALOGUE = {
 								 obligatoire=1, destinataires="Nouvel étudiant"),
 	"inscription_sans_ue": dict(libelle="Inscription sans UE", categorie="Scolarité", canaux=(A, E), resume=1,
 								relance=(2, 5, 0), destinataires="Scolarité"),
+	"acquis_anterieurs": dict(libelle="Acquis antérieurs à valider", categorie="Scolarité", canaux=(A, E), resume=1,
+							  destinataires="Doyen, vice-doyen"),
 	# ------------------------------------------------------------ Scolarité
 	"reinscription_ouverte": dict(libelle="Réinscription ouverte", categorie="Scolarité", canaux=(A, E, S),
 								  obligatoire=1, destinataires="Étudiants à réinscrire"),

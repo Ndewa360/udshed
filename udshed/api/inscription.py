@@ -414,6 +414,8 @@ def _finaliser_inscription_complete(dossier, donnees):
             "email": dossier.email,
             "filiere": dossier.filiere,
             "classe": dossier.niveau,
+            "type_admission": dossier.get("type_admission"),
+            "niveaux_reconnus": dossier.get("niveaux_reconnus"),
             "date_naissance": dossier.birthdate,
             "lieu_naissance": dossier.birth_place,
             "telephone": dossier.phone,
@@ -442,6 +444,11 @@ def _finaliser_inscription_complete(dossier, donnees):
         from udshed.utils import frais
 
         frais.generer_echeances(student_name, annee, dossier.filiere, dossier.niveau)
+
+        # Admission directe (sur titre, transfert) : niveaux reconnus proposés à la validation du doyen.
+        from udshed.utils.acquis_anterieurs import proposer_depuis_candidature
+
+        proposer_depuis_candidature(dossier, student_name)
 
         # 5. Compte utilisateur : déjà créé par Student.after_insert si nouveau
         if not est_nouveau:

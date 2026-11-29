@@ -11,6 +11,9 @@
   "session_inscription",
   "filiere",
   "niveau",
+  "niveau_demande",
+  "type_admission",
+  "niveaux_reconnus",
   "examination_centre",
   "column_break_nmqp",
   "choix_de_formation",
@@ -118,6 +121,29 @@
    "fieldtype": "Select",
    "label": "Niveau",
    "options": "BTS 1\nBTS 2\nLicence 1\nLicence 2\nLicence 3\nMaster 1\nMaster 2"
+  },
+  {
+   "fieldname": "niveau_demande",
+   "fieldtype": "Select",
+   "label": "Niveau demandé",
+   "options": "BTS 1\nBTS 2\nLicence 1\nLicence 2\nLicence 3\nMaster 1\nMaster 2",
+   "read_only": 1,
+   "description": "Niveau choisi par le candidat. Le champ « Niveau » est le niveau accordé par la commission d'étude de dossier."
+  },
+  {
+   "fieldname": "type_admission",
+   "fieldtype": "Select",
+   "label": "Type d'admission",
+   "options": "\nEntrée en première année\nAdmission sur titre\nTransfert LMD\nValidation des acquis",
+   "in_standard_filter": 1,
+   "description": "Admission directe à un niveau supérieur : sur titre (BTS, DUT…), transfert LMD d'une autre université, validation des acquis."
+  },
+  {
+   "fieldname": "niveaux_reconnus",
+   "fieldtype": "Small Text",
+   "label": "Niveaux reconnus (acquis antérieurs)",
+   "description": "Niveaux acquis ailleurs, séparés par des virgules (ex. « Licence 1, Licence 2 »). Vide : les niveaux qui précèdent le niveau d'entrée. Proposés à la validation du doyen à l'inscription.",
+   "depends_on": "eval:doc.type_admission && doc.type_admission != 'Entrée en première année'"
   },
   {
    "fieldname": "choix_de_formation",
@@ -541,7 +567,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 09:00:00.000000",
+ "modified": "2026-11-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Session Inscription Candidate",

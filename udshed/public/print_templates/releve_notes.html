@@ -437,6 +437,20 @@
         </div>
     </section>
 
+    {# ─────────────── ACQUIS ANTÉRIEURS (admission directe) ─────────────── #}
+    {% if data.acquis_anterieurs %}
+    <section class="global-summary">
+        <h3>{{ _("ACQUIS ANTÉRIEURS RECONNUS") }} / <i>PRIOR LEARNING RECOGNISED</i></h3>
+        {% for a in data.acquis_anterieurs %}
+        <div class="summary-line">
+            <span><strong>{{ a.code }}</strong> — {{ a.intitule }}</span>
+            <span>{{ _("Crédits") }} / <i>Credits:</i> <strong>{{ a.credits or "—" }}</strong></span>
+        </div>
+        {% endfor %}
+        {% if data.mention_acquis %}<div class="summary-line"><span><i>{{ data.mention_acquis }}</i></span></div>{% endif %}
+    </section>
+    {% endif %}
+
     {% if data.semesters and data.semesters | length > 0 %}
 
     {# ─────────────── RÉCAPITULATIF GÉNÉRAL ─────────────── #}

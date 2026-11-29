@@ -1,0 +1,306 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Acquis Anterieur",
+ "owner": "Administrator",
+ "modified": "2026-11-30 18:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "section_etudiant",
+  "student",
+  "nom_etudiant",
+  "filiere",
+  "niveau_entree",
+  "column_break_etudiant",
+  "type_admission",
+  "etablissement_origine",
+  "diplome_origine",
+  "annee_obtention",
+  "candidature",
+  "section_niveaux",
+  "niveaux",
+  "section_ues",
+  "ues",
+  "section_pieces",
+  "justificatif",
+  "observations",
+  "section_decision",
+  "statut",
+  "propose_par",
+  "propose_le",
+  "column_break_decision",
+  "decide_par",
+  "decide_le",
+  "motif_decision",
+  "dettes_ajoutees"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_etudiant",
+   "fieldtype": "Section Break",
+   "label": "Étudiant"
+  },
+  {
+   "fieldname": "student",
+   "fieldtype": "Link",
+   "label": "Étudiant",
+   "options": "Student",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "nom_etudiant",
+   "fieldtype": "Data",
+   "label": "Nom de l'étudiant",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "filiere",
+   "fieldtype": "Link",
+   "label": "Filière",
+   "options": "Field of study",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "niveau_entree",
+   "fieldtype": "Select",
+   "label": "Niveau d'entrée",
+   "options": "BTS 1\nBTS 2\nLicence 1\nLicence 2\nLicence 3\nMaster 1\nMaster 2",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_etudiant",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "type_admission",
+   "fieldtype": "Select",
+   "label": "Type d'admission",
+   "reqd": 1,
+   "options": "Admission sur titre\nTransfert LMD\nValidation des acquis\nReprise de l'historique",
+   "default": "Admission sur titre",
+   "in_standard_filter": 1,
+   "description": " Reprise de l'historique : niveaux suivis dans l'établissement avant Udshed (import d'adoption)."
+  },
+  {
+   "fieldname": "etablissement_origine",
+   "fieldtype": "Data",
+   "label": "Établissement d'origine"
+  },
+  {
+   "fieldname": "diplome_origine",
+   "fieldtype": "Data",
+   "label": "Diplôme ou parcours d'origine",
+   "description": "Ex. BTS Comptabilité et gestion, Licence 2 Informatique."
+  },
+  {
+   "fieldname": "annee_obtention",
+   "fieldtype": "Data",
+   "label": "Année d'obtention"
+  },
+  {
+   "fieldname": "candidature",
+   "fieldtype": "Link",
+   "label": "Candidature",
+   "options": "Session Inscription Candidate",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_niveaux",
+   "fieldtype": "Section Break",
+   "label": "Niveaux reconnus",
+   "description": "Un niveau reconnu compte comme validé (ses crédits sont acquis, sans note). La moyenne du cycle porte sur les niveaux suivis dans l'établissement."
+  },
+  {
+   "fieldname": "niveaux",
+   "fieldtype": "Table",
+   "label": "Niveaux reconnus",
+   "options": "Acquis Anterieur Niveau",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_ues",
+   "fieldtype": "Section Break",
+   "label": "UE reconnues (reconnaissance partielle)",
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:(doc.ues || []).length"
+  },
+  {
+   "fieldname": "ues",
+   "fieldtype": "Table",
+   "label": "UE reconnues",
+   "options": "Acquis Anterieur UE"
+  },
+  {
+   "fieldname": "section_pieces",
+   "fieldtype": "Section Break",
+   "label": "Justificatifs"
+  },
+  {
+   "fieldname": "justificatif",
+   "fieldtype": "Attach",
+   "label": "Relevés / diplôme d'origine"
+  },
+  {
+   "fieldname": "observations",
+   "fieldtype": "Small Text",
+   "label": "Avis de la commission"
+  },
+  {
+   "fieldname": "section_decision",
+   "fieldtype": "Section Break",
+   "label": "Décision"
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Proposé\nValidé\nRejeté",
+   "default": "Proposé",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "propose_par",
+   "fieldtype": "Link",
+   "label": "Proposé par",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "propose_le",
+   "fieldtype": "Datetime",
+   "label": "Proposé le",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_decision",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "decide_par",
+   "fieldtype": "Link",
+   "label": "Décision de",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "decide_le",
+   "fieldtype": "Datetime",
+   "label": "Décidé le",
+   "read_only": 1
+  },
+  {
+   "fieldname": "motif_decision",
+   "fieldtype": "Small Text",
+   "label": "Motif de la décision",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dettes_ajoutees",
+   "fieldtype": "Small Text",
+   "label": "Dettes ajoutées à l'inscription",
+   "read_only": 1,
+   "depends_on": "dettes_ajoutees"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "write": 1,
+   "email": 1,
+   "share": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Registration Manager",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "write": 1,
+   "email": 1,
+   "share": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Agent de scolarité",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "write": 1,
+   "email": 1,
+   "share": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "write": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Vice-Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "write": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Directeur des Affaires Académiques",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Coordonateur",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "row_format": "Dynamic",
+ "autoname": "format:ACQ-{#####}",
+ "naming_rule": "Expression",
+ "title_field": "nom_etudiant",
+ "show_title_field_in_link": 1,
+ "search_fields": "nom_etudiant,filiere",
+ "track_changes": 1,
+ "description": "Acquis obtenus hors de l'établissement (admission sur titre, transfert LMD, validation des acquis). Proposés par la scolarité (commission d'étude de dossier), validés par le doyen ou le vice-doyen."
+}

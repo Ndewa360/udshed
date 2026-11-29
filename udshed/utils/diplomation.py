@@ -45,13 +45,26 @@ def bilan_cycle(student, filiere, cycle):
 	"""Crédits validés / total sur tout le cycle, et moyenne des semestres."""
 	from udshed.api.reregistration import _annee_resultats_etudiant
 	from udshed.utils.acquis import bilan_niveau
+	from udshed.utils.acquis_anterieurs import reconnaissance_niveau
 
 	total = valides = 0.0
 	annees, details = set(), []
+	derniere_annee = frappe.db.get_value("Academic Reregistration", {"student": student}, "academic_year",
+										 order_by="academic_year desc")
 	for niveau in niveaux_du_cycle(filiere, cycle):
 		suivi = frappe.db.exists("Academic Reregistration", {"student": student, "niveau": niveau.level,
 															  "filiere": filiere})
 		annee = _annee_resultats_etudiant(student, niveau.level) if suivi else None
+		if not annee and reconnaissance_niveau(student, filiere, niveau.level):
+			# Niveau reconnu (acquis antérieurs validés) : crédits acquis sans note, hors moyenne. Pour une
+			# reconnaissance partielle, les UE non reconnues reprises depuis (dettes) sont comptées.
+			b = bilan_niveau(student, filiere, niveau.name, derniere_annee or "")
+			total += b["total"]
+			valides += b["valides"]
+			if b["valides"] < b["total"]:
+				details.append(_("{0} (acquis antérieurs partiels) : {1}/{2} crédits").format(
+					niveau.level, b["valides"], b["total"]))
+			continue
 		if not annee:
 			# Niveau jamais suivi (ex. admission directe en L3) : le jury
 			# peut déclarer diplômé avec un motif.

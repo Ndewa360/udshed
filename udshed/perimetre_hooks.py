@@ -21,6 +21,7 @@ REGLES = {
 	"Session Examen Note": ("filiere", "filiere"),
 	"Examen Anonymat": ("filiere", "filiere"),
 	"Equivalence UE": ("filiere", "filiere"),
+	"Acquis Anterieur": ("filiere", "filiere"),
 	"Deliberation Jury": ("filiere", "filiere"),
 	"Jury Diplomation": ("filiere", "filiere"),
 	"Diplome Etudiant": ("filiere", "filiere"),

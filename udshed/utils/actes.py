@@ -177,6 +177,8 @@ def contexte(student, modele, acte=None):
 								 "annee": dip.get("academic_year") or "", "numero": dip.get("name") or "",
 								 "date_jury": date_longue(dip.get("date_jury"))}),
 		"date_du_jour": date_longue(today()),
+		# Admission directe : niveaux reconnus (vide sinon). {{ acquis.phrase }} dans les attestations.
+		"acquis": frappe._dict({"phrase": _phrase_acquis(student)}),
 		"notes": frappe._dict({"lignes": lignes_notes(student)}) if _utilise_notes(modele) else frappe._dict({"lignes": []}),
 		"stage": stage_de(student, (acte.get("academic_year") if acte else None) or _annee_courante()),
 	}
@@ -220,11 +222,23 @@ def _utilise_notes(modele):
 	return "tableau_notes" in (modele.get("layout") or "") or bool(modele.get("modele_word"))
 
 
+def _phrase_acquis(student):
+	from udshed.utils.acquis_anterieurs import phrase
+
+	try:
+		return phrase(student)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "Acquis antérieurs : mention des actes")
+		return ""
+
+
 def lignes_notes(student):
 	from udshed.api.transcript import get_transcript_data
+	from udshed.utils.acquis_anterieurs import lignes_releve
 
 	data = get_transcript_data({"name": student, "niveau_actuel": frappe.db.get_value("Student", student, "niveau_actuel")})
-	lignes = []
+	# Niveaux reconnus (acquis antérieurs) en tête du relevé : crédits acquis, sans note.
+	lignes = lignes_releve(student)
 	for sem in data.get("semesters") or []:
 		lignes.append({"code": sem["label"], "intitule": f"{sem['academic_year']} · MPS {sem.get('mps') or 0}",
 					   "credits": "", "note": "", "grade": sem.get("decision") or "", "_gras": True})
@@ -761,6 +775,7 @@ MODELES_DEFAUT = [
 			"{{ etudiant.ne_e }} le {{ etudiant.date_naissance }} à {{ etudiant.lieu_naissance }}, matricule "
 			"{{ etudiant.matricule }}, a obtenu le diplôme de {{ diplome.intitule }}, session {{ diplome.annee }}, "
 			"avec la mention {{ diplome.mention }}, par décision du jury du {{ diplome.date_jury }}.\n\n"
+			"{% if acquis.phrase %}{{ acquis.phrase }}\n\n{% endif %}"
 			"La présente attestation lui est délivrée en attendant la remise du diplôme original.", 12),
 	 ] + PIED_SIGNE_A4},
 	{"titre": "Diplôme", "type_acte": "Diplôme", "format": "A4 paysage", "libre_service": 0,

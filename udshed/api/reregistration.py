@@ -673,7 +673,11 @@ def _admission_decision(student, filiere, niveau_precedent_label, niveau_cible_l
 
 	# --- Cas spécial : Licence 3 → exige L1 + L2 complets ---
 	if niveau_cible_label and "Licence 3" in str(niveau_cible_label):
-		previous_levels = _get_all_previous_levels(filiere, niveau_cible_label)
+		# Niveaux du cycle suivi pour arriver en L3 : Licence 1 et 2, ou le BTS de l'établissement (titre
+		# d'accès en L3). Les niveaux reconnus au titre des acquis antérieurs comptent comme validés.
+		cycle_acces = "BTS" if cycle_niveau(niveau_precedent_label or "") == "BTS" else "Licence"
+		previous_levels = [l for l in _get_all_previous_levels(filiere, niveau_cible_label)
+						   if cycle_niveau(l) == cycle_acces]
 		for prev_label in previous_levels:
 			prev_name = _resolve_level_name(filiere, prev_label)
 			if not prev_name:
@@ -1727,6 +1731,19 @@ def get_reregistration_grid(matricule, reinscription_session, semestre=None, niv
 			for d in _dettes_reportees(matricule, student.filiere, niveau_prec_label, niveau_prec_name,
 									   annee_resultats, academic_year, dettes_sans_equivalent):
 				cours.append({**d, "source": "dette", "verrouille": 1, "inscrire": 1})
+
+		# 1 bis) Transfert avec reconnaissance partielle : les UE non reconnues d'un niveau antérieur, pas
+		#        encore validées, restent des dettes à reprendre (grille de la nouvelle année).
+		from udshed.utils.acquis_anterieurs import MARQUE_DETTE, dettes_de_reconnaissance
+
+		deja_en_dette = {c["teaching_unit"] for c in cours}
+		for m in dettes_de_reconnaissance(matricule, student.filiere, academic_year):
+			if m["teaching_unit"] in deja_en_dette:
+				continue
+			deja_en_dette.add(m["teaching_unit"])
+			cours.append({"teaching_unit": m["teaching_unit"], "intitule": m.get("intitule") or m["teaching_unit"],
+						  "semestre": m.get("semestre") or "", "credits": m.get("credits") or 0, "source": "dette",
+						  "verrouille": 1, "inscrire": 1, "motif": MARQUE_DETTE.format(m["niveau"])})
 
 		# 2) Matières du nouveau niveau → décochées, l'étudiant coche lui-même
 		tu_niveau = _teaching_units_niveau_year(student.filiere, niveau_final_name, academic_year)

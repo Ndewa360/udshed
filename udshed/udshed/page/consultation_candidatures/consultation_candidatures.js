@@ -397,8 +397,13 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 								<div><span class="value">${frappe.utils.escape_html(d.parent_phone)}</span></div>
 								<div><span class="label">Filière</span></div>
 								<div><span class="value">${frappe.utils.escape_html(d.filiere_label || d.filiere)}</span></div>
-								<div><span class="label">Niveau</span></div>
+								<div><span class="label">Niveau demandé</span></div>
+								<div><span class="value">${frappe.utils.escape_html(d.niveau_demande || d.niveau)}</span></div>
+								<div><span class="label">Niveau accordé</span></div>
 								<div><span class="value">${frappe.utils.escape_html(d.niveau)}</span></div>
+								<div><span class="label">Type d'admission</span></div>
+								<div><span class="value">${frappe.utils.escape_html(d.type_admission || '')}</span></div>
+								${d.niveaux_reconnus ? '<div><span class="label">Niveaux reconnus</span></div><div><span class="value">' + frappe.utils.escape_html(d.niveaux_reconnus) + '</span></div>' : ''}
 								<div><span class="label">Centre d'examen</span></div>
 								<div><span class="value">${frappe.utils.escape_html(d.examination_centre)}</span></div>
 								<div><span class="label">Date de soumission</span></div>
@@ -431,6 +436,7 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 					</div>
 
 					<div class="cc-modal-actions">
+						${(d.droits || {}).definir_admission ? '<button class="cc-action-review cc-admission" data-status="">Niveau / acquis antérieurs</button>' : ''}
 						${(d.droits || {}).mettre_en_cours ? '<button class="cc-action-review" data-status="Dossier en cours d\'examen">Mettre en cours</button>' : ''}
 						${(d.droits || {}).autoriser_concours ? '<button class="cc-action-concours" data-status="Autorisé à concourir">Autoriser à concourir</button>' : ''}
 						${(d.droits || {}).accepter ? '<button class="cc-action-accept" data-status="Accepté">Accepter</button>' : ''}
@@ -469,8 +475,37 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 			}
 		});
 
+		// Étude de dossier : niveau accordé, type d'admission, niveaux reconnus (acquis antérieurs).
+		$page.find('.cc-admission').on('click', function () {
+			var dlg = new frappe.ui.Dialog({
+				title: __('Niveau accordé et acquis antérieurs'),
+				fields: [
+					{ fieldtype: 'HTML', fieldname: 'aide', options: '<p class="text-muted small">'
+						+ __('Niveau demandé par le candidat : {0}. Les niveaux reconnus sont proposés au doyen à l\'inscription ; une fois validés, ils comptent comme acquis (crédits sans note).', [frappe.utils.escape_html(d.niveau_demande || d.niveau)]) + '</p>' },
+					{ fieldtype: 'Select', fieldname: 'niveau', label: __('Niveau accordé'), reqd: 1,
+					  options: (d.niveaux_filiere || []).join('\n'), default: d.niveau },
+					{ fieldtype: 'Select', fieldname: 'type_admission', label: __("Type d'admission"), reqd: 1,
+					  options: ['Entrée en première année', 'Admission sur titre', 'Transfert LMD', 'Validation des acquis'].join('\n'),
+					  default: d.type_admission || 'Entrée en première année' },
+					{ fieldtype: 'Small Text', fieldname: 'niveaux_reconnus', label: __('Niveaux reconnus (séparés par des virgules)'),
+					  default: d.niveaux_reconnus || '', depends_on: "eval:doc.type_admission != 'Entrée en première année'",
+					  description: __('Vide : les niveaux qui précèdent le niveau accordé.') },
+				],
+				primary_action_label: __('Enregistrer'),
+				primary_action: function (v) {
+					frappe.call({
+						method: API + 'definir_admission',
+						args: { name: d.name, niveau: v.niveau, type_admission: v.type_admission, niveaux_reconnus: v.niveaux_reconnus || '' },
+						freeze: true,
+						callback: function () { dlg.hide(); open_detail(d.name); }
+					});
+				}
+			});
+			dlg.show();
+		});
+
 		// Actions
-		$page.find('.cc-modal-actions button').on('click', function () {
+		$page.find('.cc-modal-actions button:not(.cc-admission)').on('click', function () {
 			var new_status = $(this).data('status');
 			if (new_status === 'Refusé') {
 				prompt_reject(d.name);

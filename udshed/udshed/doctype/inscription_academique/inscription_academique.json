@@ -20,6 +20,8 @@
   "annee_academique",
   "filiere",
   "classe",
+  "type_admission",
+  "niveaux_reconnus",
   "column_break_ac1",
   "sexe",
   "nationalite",
@@ -158,6 +160,21 @@
    "read_only_depends_on": "eval:doc.dossier_origine",
    "reqd": 1,
    "description": "Choisissez d'abord la filière : seuls ses niveaux sont proposés."
+  },
+  {
+   "fieldname": "type_admission",
+   "fieldtype": "Select",
+   "label": "Type d'admission",
+   "options": "\nEntrée en première année\nAdmission sur titre\nTransfert LMD\nValidation des acquis\nReprise de l'historique",
+   "in_standard_filter": 1,
+   "description": "Admission directe à un niveau supérieur : sur titre (BTS, DUT…), transfert LMD d'une autre université, validation des acquis. Reprise de l'historique : niveaux suivis dans l'établissement avant Udshed (import d'adoption)."
+  },
+  {
+   "fieldname": "niveaux_reconnus",
+   "fieldtype": "Small Text",
+   "label": "Niveaux reconnus (acquis antérieurs)",
+   "description": "Niveaux acquis ailleurs, séparés par des virgules (ex. « Licence 1, Licence 2 »). Vide : les niveaux qui précèdent le niveau d'entrée. Proposés à la validation du doyen à l'inscription.",
+   "depends_on": "eval:doc.type_admission && doc.type_admission != 'Entrée en première année'"
   },
   {
    "fieldname": "column_break_ac1",
@@ -359,7 +376,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 12:00:00.000000",
+ "modified": "2026-11-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Inscription Academique",

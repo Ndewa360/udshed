@@ -253,12 +253,27 @@ def statut_unite(student, unite, academic_year, filiere, niveau, acquises=None):
 
 
 def bilan_niveau(student, filiere, niveau, academic_year):
-	"""Crédits et dettes d'un étudiant pour la grille d'un niveau et d'une année."""
+	"""Crédits et dettes d'un étudiant pour la grille d'un niveau et d'une année.
+
+	Niveau reconnu au titre des acquis antérieurs (udshed/utils/acquis_anterieurs.py) : en entier, toutes
+	ses unités sont validées (source « acquis_anterieur ») ; en partie, seules les UE reconnues le sont."""
+	from udshed.utils.acquis_anterieurs import credits_reconnus, reconnaissance_niveau, ue_reconnue
+
 	acquises = matieres_acquises(student, sauf_annee=academic_year)
+	rec = reconnaissance_niveau(student, filiere, niveau)
+	grille = unites_du_niveau(filiere, niveau, academic_year)
+	if rec and rec.entiere and not grille:
+		# Niveau reconnu sans grille saisie pour l'année : ses crédits reconnus (60 par défaut).
+		c = credits_reconnus(student, filiere, niveau)
+		return {"total": c, "valides": c, "dette": 0.0, "unites": [], "dettes": [], "tu_valides": [],
+				"acquis_anterieur": True}
 	total = valides = 0.0
 	unites, dettes, tu_valides = [], [], []
-	for u in unites_du_niveau(filiere, niveau, academic_year):
-		ok, source = statut_unite(student, u, academic_year, filiere, niveau, acquises)
+	for u in grille:
+		if rec and ue_reconnue(rec, u["unite"]):
+			ok, source = True, "acquis_anterieur"
+		else:
+			ok, source = statut_unite(student, u, academic_year, filiere, niveau, acquises)
 		if u.get("optionnelle") and not ok:
 			# UE optionnelle non validée : ni exigée (hors total), ni dette.
 			unites.append({**u, "valide": False, "source": "optionnelle"})
@@ -274,4 +289,4 @@ def bilan_niveau(student, filiere, niveau, academic_year):
 				dettes.append({**m, "unite": u["unite"], "unite_intitule": u["intitule"], "note": note or 0})
 		unites.append({**u, "valide": ok, "source": source})
 	return {"total": total, "valides": valides, "dette": total - valides, "unites": unites,
-			"dettes": dettes, "tu_valides": tu_valides}
+			"dettes": dettes, "tu_valides": tu_valides, "acquis_anterieur": bool(rec)}
