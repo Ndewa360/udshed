@@ -430,6 +430,11 @@ def _finaliser_inscription_complete(dossier, donnees):
             student_name, dossier.filiere, dossier.niveau, academic_year=annee
         )
         if not enrolled_tus:
+            # Grille pas encore saisie : l'étudiant est quand même inscrit dans sa classe pour l'année
+            # (il apparaît dans la liste des inscrits) ; ses UE s'ajouteront une fois la grille saisie.
+            from udshed.utils.inscriptions_annuelles import INSCRIPTION, inscrire_annee
+
+            inscrire_annee(student_name, annee, dossier.filiere, dossier.niveau, INSCRIPTION)
             _alerter_inscription_sans_ue(nom_inscription, matricule, dossier, annee)
 
         # Frais de l'année : la fiche d'inscription est créée AVANT le Student, son hook ne les trouvait
@@ -583,6 +588,7 @@ def _auto_enroll_student_bulk(student_name, filiere, niveau, academic_year=None)
         "niveau": niveau,
         "semestre": "Les deux",
         "statut": "Validée",
+        "origine_inscription": "Inscription",  # 1re année : l'inscription dans la classe d'entrée
         "cours_inscrits": [
             {"teaching_unit": tu_name, "inscrire": 1, "est_obligatoire": 1}
             for tu_name in tus_eligibles

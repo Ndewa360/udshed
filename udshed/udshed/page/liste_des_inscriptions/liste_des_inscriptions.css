@@ -92,6 +92,67 @@
 .li-bar-debut { background: var(--li-navy); }
 .li-bar-cours { background: var(--li-orange); }
 
+/* Carte principale « Inscrits a / b » + cartes d'état cliquables (filtre) */
+.li-kpis { grid-template-columns: minmax(220px, 2fr) repeat(5, minmax(0, 1fr)); }
+.li-kpi-principal .li-bar { height: 10px; border-radius: 5px; }
+.li-kpi-v small { font-size: 15px; font-weight: 600; color: var(--text-muted); }
+.li-kpi-etat {
+	text-align: left;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+.li-kpi-etat:hover { border-color: var(--li-navy); }
+.li-kpi-etat:focus-visible { outline: 2px solid var(--li-orange); outline-offset: 1px; }
+.li-kpi-actif { border-color: var(--li-navy); background: var(--li-navy-soft); }
+
+/* Avancement par filière */
+.li-filieres {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	gap: 10px;
+}
+.li-filieres:empty { display: none; }
+.li-filiere {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 2px 8px;
+	padding: 8px 12px;
+	font-size: 12px;
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: 10px;
+}
+.li-filiere-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.li-filiere-v { font-weight: 600; color: var(--li-navy); font-variant-numeric: tabular-nums; }
+.li-filiere .li-bar { grid-column: 1 / -1; margin-top: 4px; }
+
+/* Sélection et réinscription en masse */
+.li-selection {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 12px;
+	font-size: 12px;
+	color: var(--text-muted);
+	background: var(--subtle-fg);
+	border-bottom: 1px solid var(--border-color);
+}
+.li-selection:empty { display: none; }
+.li-selection-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.li-selection .btn-primary { background: var(--li-navy); border-color: var(--li-navy); }
+.li-table .li-case { width: 36px; cursor: default; }
+.li-manques {
+	padding: 8px 10px;
+	font-size: 12px;
+	background: var(--li-navy-soft);
+	border-left: 3px solid var(--li-orange);
+	border-radius: 6px;
+}
+.li-manques ul { margin: 4px 0 0; padding-left: 18px; }
+
 /* Tableau + panneau */
 .li-main {
 	display: grid;
@@ -289,6 +350,8 @@
 @media (max-width: 1100px) {
 	.li-main { grid-template-columns: 1fr; }
 	.li-detail { position: static; }
+	.li-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.li-kpi-principal { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
 	.li-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

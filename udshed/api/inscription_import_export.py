@@ -110,164 +110,122 @@ PARENTS_CANDIDATURE_VERS_IA = {
 # ====================================================================== #
 #  Liste des inscriptions (page) et export
 # ====================================================================== #
+ETAT_NOUVEAU, ETAT_REINSCRIT, ETAT_A_COMPLETER = "Inscrit (nouveau)", "Réinscrit", "À compléter"
+ETAT_ATTENTE, ETAT_NON_INSCRIT = "En attente de matricule", "Non inscrit"
+ETATS = (ETAT_NOUVEAU, ETAT_REINSCRIT, ETAT_A_COMPLETER, ETAT_ATTENTE, ETAT_NON_INSCRIT)
+
+
 def lister_inscriptions(filiere=None, annee_academique=None, niveau=None, statut=None, origine=None, cycle=None):
-    """Inscrits visibles par l'utilisateur courant (frappe.get_list).
+    """Étudiants et leur inscription pour l'année (page « Liste des inscriptions »).
 
-    `origine` : ORIGINE_CANDIDATURE ou ORIGINE_HORS_CANDIDATURE (inscrits en
-    cours d'année / import) ; vide = toutes.
+    Une ligne par étudiant ACTIF (diplômés de leur cycle et exclus définitivement écartés, sauf s'ils sont
+    inscrits cette année), avec l'état de son inscription annuelle, plus les inscriptions de l'année encore
+    sans matricule. Compteurs : inscrits a / étudiants b (dans les filtres de classe), par filière et niveau.
+    `statut` filtre l'état (ETATS) ; `origine` est conservé pour compatibilité.
     """
-    rows = []
-    if frappe.has_permission("Inscription Academique", "read"):
-        rows = _lignes_inscriptions(filiere, annee_academique, niveau, statut, origine, cycle)
-    if not annee_academique and statut in (None, "", STATUT_SANS_FICHE) and origine != ORIGINE_HORS_CANDIDATURE:
-        rows += _lignes_candidatures_sans_fiche(filiere, niveau, cycle, {r["dossier_origine"] for r in rows})
+    from udshed.utils.session_academique import annee_session
 
+    annee = annee_academique or annee_session() or _annee_academique_courante()
+    rows = _lignes_annuelles(annee) if frappe.has_permission("Student", "read") else []
+
+    def dans_classe(r):
+        if filiere and r["filiere"] != filiere:
+            return False
+        if niveau and (r["niveau"] or "") != niveau:
+            return False
+        return not cycle or (r["niveau"] or "").startswith(cycle)
+
+    portee = [r for r in rows if dans_classe(r)]
+    inscrit = lambda r: r["etat"] != ETAT_NON_INSCRIT  # noqa: E731
     par_filiere, par_niveau, par_statut = {}, {}, {}
-    for row in rows:
-        par_filiere[row["filiere_label"]] = par_filiere.get(row["filiere_label"], 0) + 1
-        par_niveau[row["niveau"]] = par_niveau.get(row["niveau"], 0) + 1
-        par_statut[row["statut"]] = par_statut.get(row["statut"], 0) + 1
-
+    for r in portee:
+        for cle, dico in ((r["filiere_label"], par_filiere), (r["niveau"] or "Non défini", par_niveau)):
+            d = dico.setdefault(cle, {"inscrits": 0, "total": 0})
+            d["total"] += 1
+            d["inscrits"] += 1 if inscrit(r) else 0
+        par_statut[r["etat"]] = par_statut.get(r["etat"], 0) + 1
+    visibles = [r for r in portee if (not statut or r["etat"] == statut) and (
+        not origine or bool(r["dossier_origine"]) == (origine == ORIGINE_CANDIDATURE))]
     return {
-        "rows": rows,
-        "total": len(rows),
+        "annee": annee,
+        "rows": visibles,
+        "total": len(visibles),
+        "inscrits": sum(1 for r in portee if inscrit(r)),
+        "etudiants": len(portee),
         "par_filiere": par_filiere,
         "par_niveau": par_niveau,
         "par_statut": par_statut,
+        "etats": list(ETATS),
         "annee_courante": _annee_academique_courante(),
         "peut_gerer": _peut_gerer(),
         "peut_exporter": bool(frappe.has_permission("Inscription Academique", "export")),
     }
 
 
-def _lignes_inscriptions(filiere, annee_academique, niveau, statut, origine=None, cycle=None):
-    filtres = {}
-    if origine == ORIGINE_HORS_CANDIDATURE:
-        filtres["dossier_origine"] = ["is", "not set"]
-    elif origine == ORIGINE_CANDIDATURE:
-        filtres["dossier_origine"] = ["is", "set"]
-    if filiere:
-        filtres["filiere"] = filiere
-    if annee_academique:
-        filtres["annee_academique"] = annee_academique
-    if niveau:
-        filtres["classe"] = niveau
-    elif cycle:
-        filtres["classe"] = ["like", f"{cycle}%"]
-    if statut == STATUT_INSCRIT:
-        filtres["matricule"] = ["is", "set"]
-    elif statut == STATUT_EN_ATTENTE:
-        filtres["matricule"] = ["is", "not set"]
-    elif statut == STATUT_SANS_FICHE:
-        return []
+def _lignes_annuelles(annee):
+    from udshed.utils.inscriptions_annuelles import INSCRIPTION, etudiants_inactifs
 
+    etudiants = frappe.get_list(
+        "Student", fields=["name", "matricule", "nom", "prenom", "email", "phone", "sexe", "birth_date", "birth_place",
+                           "filiere", "niveau_actuel"], limit_page_length=0)
+    noms = [s.name for s in etudiants]
+    inscriptions = {r.student: r for r in frappe.get_all(
+        "Academic Reregistration", filters={"academic_year": annee, "student": ["in", noms or [""]]},
+        fields=["name", "student", "filiere", "niveau", "origine_inscription", "a_completer", "elements_a_completer"])}
+    # Dossier d'entrée (contacts, parents) : dernière inscription initiale de chaque étudiant.
     champs_parents_ia = sorted({c for c in PARENTS_CANDIDATURE_VERS_IA.values() if c})
-    inscriptions = frappe.get_list(
-        "Inscription Academique",
-        filters=filtres,
-        fields=[
-            "name", "matricule", "dossier_origine", "nom_prenom", "email", "telephone",
-            "sexe", "date_naissance", "lieu_naissance", "annee_academique", "filiere",
-            "classe", "creation",
-        ] + champs_parents_ia,
-        order_by="creation desc",
-        limit_page_length=0,
-    )
-
-    # Détails complémentaires des candidatures d'origine (une seule requête)
-    dossiers = [i.dossier_origine for i in inscriptions if i.dossier_origine]
-    candidatures = {}
-    if dossiers and frappe.has_permission("Session Inscription Candidate", "read"):
-        for c in frappe.get_list(
-            "Session Inscription Candidate",
-            filters={"name": ["in", dossiers]},
-            fields=["name", "examination_centre"] + list(PARENTS_CANDIDATURE_VERS_IA),
-            limit_page_length=0,
-        ):
-            candidatures[c.name] = c
-
-    libelles = _libelles_filieres({i.filiere for i in inscriptions})
+    dossiers = {}
+    for ia in frappe.get_all("Inscription Academique",
+                             filters={"matricule": ["in", [s.matricule for s in etudiants if s.matricule] or [""]]},
+                             fields=["name", "matricule", "dossier_origine", "annee_academique"] + champs_parents_ia,
+                             order_by="annee_academique asc, creation asc"):
+        dossiers[ia.matricule] = ia
+    inactifs = etudiants_inactifs()
+    libelles = _libelles_filieres({s.filiere for s in etudiants} | {r.filiere for r in inscriptions.values()})
     rows = []
-    for i in inscriptions:
-        c = candidatures.get(i.dossier_origine) or {}
-        parents = {
-            cle: c.get(cle) or (i.get(champ_ia) if champ_ia else "") or ""
-            for cle, champ_ia in PARENTS_CANDIDATURE_VERS_IA.items()
-        }
+    for s in etudiants:
+        r = inscriptions.get(s.name)
+        if not r and s.name in inactifs:
+            continue
+        if r:
+            etat = ETAT_A_COMPLETER if r.a_completer else (
+                ETAT_NOUVEAU if r.origine_inscription == INSCRIPTION else ETAT_REINSCRIT)
+            fil, niv = r.filiere, r.niveau
+        else:
+            etat, fil, niv = ETAT_NON_INSCRIT, s.filiere, s.niveau_actuel
+        ia = dossiers.get(s.matricule) or {}
         rows.append({
-            "name": i.dossier_origine or i.name,
-            "inscription": i.name,
-            "dossier_origine": i.dossier_origine or "",
-            "nom_complet": i.nom_prenom or "",
-            "email": i.email or "",
-            "phone": i.telephone or "",
-            "sexe": i.sexe or "",
-            "date_naissance": cstr(i.date_naissance or ""),
-            "lieu_naissance": i.lieu_naissance or "",
-            "matricule": i.matricule or "",
-            "annee_academique": i.annee_academique or "",
-            "filiere": i.filiere or "",
-            "filiere_label": libelles.get(i.filiere, i.filiere or "Non défini"),
-            "niveau": i.classe or "Non défini",
-            "statut": STATUT_INSCRIT if i.matricule else STATUT_EN_ATTENTE,
-            "origine": ORIGINE_CANDIDATURE if i.dossier_origine else ORIGINE_HORS_CANDIDATURE,
-            "examination_centre": c.get("examination_centre") or "Non défini",
-            "creation": cstr(i.creation or ""),
-            **parents,
+            "name": s.name, "student": s.name, "inscription": ia.get("name") or "", "reinscription": r.name if r else "",
+            "dossier_origine": ia.get("dossier_origine") or "",
+            "nom_complet": " ".join(x for x in [(s.nom or "").upper(), s.prenom] if x),
+            "email": s.email or "", "phone": s.phone or "", "sexe": s.sexe or "",
+            "date_naissance": cstr(s.birth_date or ""), "lieu_naissance": s.birth_place or "",
+            "matricule": s.matricule or s.name, "annee_academique": annee,
+            "filiere": fil or "", "filiere_label": libelles.get(fil, fil or "Non défini"), "niveau": niv or "",
+            "etat": etat, "statut": etat, "origine": (r.origine_inscription if r else ""),
+            "elements_a_completer": (r.elements_a_completer if r else "") or "",
+            "examination_centre": "Non défini",
+            **{cle: (ia.get(champ) if champ else "") or "" for cle, champ in PARENTS_CANDIDATURE_VERS_IA.items()},
         })
+    # Inscriptions de l'année encore sans matricule (nouveaux étudiants à finaliser).
+    if frappe.has_permission("Inscription Academique", "read"):
+        for i in frappe.get_list("Inscription Academique",
+                                 filters={"annee_academique": annee, "matricule": ["is", "not set"]},
+                                 fields=["name", "dossier_origine", "nom_prenom", "email", "telephone", "sexe",
+                                         "date_naissance", "lieu_naissance", "filiere", "classe"] + champs_parents_ia,
+                                 limit_page_length=0):
+            rows.append({
+                "name": i.name, "student": "", "inscription": i.name, "reinscription": "",
+                "dossier_origine": i.dossier_origine or "", "nom_complet": i.nom_prenom or "", "email": i.email or "",
+                "phone": i.telephone or "", "sexe": i.sexe or "", "date_naissance": cstr(i.date_naissance or ""),
+                "lieu_naissance": i.lieu_naissance or "", "matricule": "", "annee_academique": annee,
+                "filiere": i.filiere or "", "filiere_label": _libelles_filieres({i.filiere}).get(i.filiere, i.filiere or ""),
+                "niveau": i.classe or "", "etat": ETAT_ATTENTE, "statut": ETAT_ATTENTE, "origine": "Inscription",
+                "elements_a_completer": "", "examination_centre": "Non défini",
+                **{cle: (i.get(champ) if champ else "") or "" for cle, champ in PARENTS_CANDIDATURE_VERS_IA.items()},
+            })
+    rows.sort(key=lambda r: (r["nom_complet"] or "").lower())
     return rows
-
-
-def _lignes_candidatures_sans_fiche(filiere, niveau, cycle, dossiers_avec_fiche):
-    """Candidatures « Inscrit » sans Inscription Academique (cas anormal,
-    conservé pour ne rien masquer de l'ancienne liste)."""
-    if not frappe.has_permission("Session Inscription Candidate", "read"):
-        return []
-    filtres = {"candidature_status": "Inscrit"}
-    if filiere:
-        filtres["filiere"] = filiere
-    if niveau:
-        filtres["niveau"] = niveau
-    elif cycle:
-        filtres["niveau"] = ["like", f"{cycle}%"]
-    candidats = [
-        c for c in frappe.get_list(
-            "Session Inscription Candidate",
-            filters=filtres,
-            fields=[
-                "name", "full_name", "first_name", "last_name", "email", "phone", "sexe",
-                "birthdate", "birth_place", "filiere", "niveau", "examination_centre", "creation",
-            ] + list(PARENTS_CANDIDATURE_VERS_IA),
-            order_by="creation desc",
-            limit_page_length=0,
-        )
-        if c.name not in dossiers_avec_fiche
-    ]
-    libelles = _libelles_filieres({c.filiere for c in candidats})
-    return [
-        {
-            "name": c.name,
-            "inscription": "",
-            "dossier_origine": c.name,
-            "nom_complet": c.full_name or f"{c.first_name or ''} {c.last_name or ''}".strip(),
-            "email": c.email or "",
-            "phone": c.phone or "",
-            "sexe": c.sexe or "",
-            "date_naissance": cstr(c.birthdate or ""),
-            "lieu_naissance": c.birth_place or "",
-            "matricule": "",
-            "annee_academique": "",
-            "filiere": c.filiere or "",
-            "filiere_label": libelles.get(c.filiere, c.filiere or "Non défini"),
-            "niveau": c.niveau or "Non défini",
-            "statut": STATUT_SANS_FICHE,
-            "origine": ORIGINE_CANDIDATURE,
-            "examination_centre": c.examination_centre or "Non défini",
-            "creation": cstr(c.creation or ""),
-            **{cle: c.get(cle) or "" for cle in PARENTS_CANDIDATURE_VERS_IA},
-        }
-        for c in candidats
-    ]
 
 
 def _libelles_filieres(codes):
@@ -294,8 +252,9 @@ COLONNES_EXPORT = [
     ("filiere", "Code filière"),
     ("filiere_label", "Filière"),
     ("niveau", "Niveau"),
-    ("statut", "Statut de l'inscription"),
+    ("etat", "État de l'inscription"),
     ("origine", "Origine"),
+    ("elements_a_completer", "À compléter"),
     ("dossier_origine", "N° de dossier"),
 ]
 
@@ -470,13 +429,16 @@ def _traiter_import(lignes, annee_defaut, executer, envoyer_email=True):
             continue
 
         plan = _planifier(valeurs, deja_vus, numero)
-        if plan["action"] != "creer":
+        if plan["action"] in ("ignorer", "rejeter"):
             statut = "Ignorée" if plan["action"] == "ignorer" else "Rejetée"
             resultats.append(_resultat(numero, statut, plan.get("matricule") or valeurs.get("matricule"), nom_affiche, plan["motif"]))
             continue
 
         if not executer:
-            resultats.append(_resultat(numero, "À importer", plan.get("matricule") or "", nom_affiche, plan["motif"]))
+            prevu = {"creer": "À importer", "reinscrire": "À réinscrire", "deplacer": "À déplacer"}[plan["action"]]
+            r = _resultat(numero, prevu, plan.get("matricule") or "", nom_affiche, plan["motif"])
+            r["a_completer"] = bool(plan.get("manques"))
+            resultats.append(r)
             continue
 
         resultats.append(_executer_ligne(numero, valeurs, plan, nom_affiche, envoyer_email))
@@ -486,12 +448,20 @@ def _traiter_import(lignes, annee_defaut, executer, envoyer_email=True):
         "valide": bool(executer),
         "annee_academique": annee_defaut,
         "total": len(resultats),
-        "importees": compte("Importée", "À importer"),
+        # Lignes qui seront / ont été enregistrées : nouveaux, réinscrits, déplacés.
+        "importees": compte(*STATUTS_ENREGISTRES),
+        "nouveaux": compte("Importée", "À importer"),
+        "reinscrits": compte("Réinscrite", "À réinscrire"),
+        "deplaces": compte("Déplacée", "À déplacer"),
+        "a_completer": sum(1 for r in resultats if r.get("a_completer")),
         "ignorees": compte("Ignorée"),
         "rejetees": compte("Rejetée"),
         "colonnes_ignorees": colonnes_ignorees,
         "lignes": resultats,
     }
+
+
+STATUTS_ENREGISTRES = ("Importée", "À importer", "Réinscrite", "À réinscrire", "Déplacée", "À déplacer")
 
 
 def _resultat(numero, statut, matricule, nom, motif):
@@ -503,6 +473,25 @@ def _executer_ligne(numero, valeurs, plan, nom_affiche, envoyer_email):
     point = "udshed_import_ligne"
     nb_messages = len(frappe.local.message_log or [])
     frappe.db.savepoint(point)
+    if plan["action"] in ("reinscrire", "deplacer"):
+        # Étudiant déjà connu : inscription annuelle dans la classe du fichier (adoption).
+        from udshed.utils.inscriptions_annuelles import IMPORT, inscrire_annee
+
+        try:
+            _nom, action = inscrire_annee(plan["student"], valeurs["annee_academique"], valeurs["filiere"],
+                                          valeurs["niveau"], IMPORT, plan.get("manques") or [])
+        except Exception as e:
+            frappe.db.rollback(save_point=point)
+            if frappe.local.message_log is not None:
+                del frappe.local.message_log[nb_messages:]
+            if not isinstance(e, frappe.ValidationError):
+                frappe.log_error(frappe.get_traceback(), "Import inscriptions")
+            return _resultat(numero, "Rejetée", plan.get("matricule"), nom_affiche,
+                             re.sub(r"<[^>]+>", "", cstr(e) or e.__class__.__name__))
+        r = _resultat(numero, "Déplacée" if action == "deplacee" else "Réinscrite", plan.get("matricule"), nom_affiche,
+                      plan["motif"])
+        r["a_completer"] = bool(plan.get("manques"))
+        return r
     try:
         ia = frappe.get_doc({
             "doctype": "Inscription Academique",
@@ -766,9 +755,6 @@ def _planifier(v, deja_vus, numero):
     par_identite = _students_par_identite(v["nom"], v["prenom"], v["date_naissance"])
 
     if v["matricule"]:
-        insc = _inscription_par_matricule(v["matricule"])
-        if insc:
-            return _deja_inscrit(insc, annee, v["matricule"])
         if par_matricule:
             autres = {s for s in [par_email] + par_identite if s and s != par_matricule}
             if autres:
@@ -780,6 +766,9 @@ def _planifier(v, deja_vus, numero):
             if existants:
                 return _rejet(_("Cet étudiant existe déjà avec le matricule {0} (différent de celui du fichier)").format(
                     ", ".join(sorted(_matricule_de(s) for s in existants))))
+            insc = _inscription_par_matricule(v["matricule"])
+            if insc:  # inscription sans dossier étudiant (matricule réservé) : ne rien dupliquer
+                return _deja_inscrit(insc, annee, v["matricule"])
             student = None
         matricule = v["matricule"]
     else:
@@ -789,20 +778,35 @@ def _planifier(v, deja_vus, numero):
                 ", ".join(sorted(existants))))
         student = existants.pop() if existants else None
         matricule = _matricule_de(student) if student else None
-        if matricule:
-            insc = _inscription_par_matricule(matricule)
-            if insc:
-                return _deja_inscrit(insc, annee, matricule)
 
-    # 3. Inscription déjà présente pour l'année (ex. issue d'une candidature)
+    # 3. Étudiant déjà connu : réinscrit pour l'année dans la classe du fichier (adoption). Une inscription de la
+    #    même année dans une autre classe est remplacée ; les années précédentes restent dans l'historique.
+    if student:
+        from udshed.utils.inscriptions_annuelles import elements_manquants, inscription_de_l_annee
+
+        actuelle = inscription_de_l_annee(student, annee)
+        if actuelle and actuelle.filiere == v["filiere"] and (actuelle.niveau or "").lower() == (v["niveau"] or "").lower():
+            return {"action": "ignorer", "matricule": matricule,
+                    "motif": _("Déjà inscrit en {0} dans cette classe").format(annee)}
+        manques = elements_manquants(student, annee, v["filiere"], v["niveau"])
+        if actuelle:
+            motif = _("Étudiant existant ({0}) — désinscrit de {1} {2}, inscrit en {3} {4} pour {5}").format(
+                matricule, actuelle.filiere, actuelle.niveau, v["filiere"], v["niveau"], annee)
+        else:
+            motif = _("Étudiant existant ({0}) — réinscrit en {1} {2} pour {3}").format(matricule, v["filiere"],
+                                                                                       v["niveau"], annee)
+        if manques:
+            motif += " — " + _("À compléter : {0}").format(" ; ".join(manques))
+        return {"action": "deplacer" if actuelle else "reinscrire", "motif": motif, "student": student,
+                "matricule": matricule, "manques": manques}
+
+    # 4. Nouvel étudiant : inscription déjà présente pour l'année (ex. issue d'une candidature, matricule à générer)
     doublon = _inscription_meme_annee(v["email"], identite, annee)
     if doublon:
         return {"action": "ignorer", "matricule": doublon.matricule,
                 "motif": _("Inscription déjà existante pour {0} ({1})").format(annee, doublon.matricule or doublon.name)}
 
-    if student:
-        motif = _("Étudiant existant ({0}) — inscription {1} créée, matricule conservé").format(matricule, annee)
-    elif matricule:
+    if matricule:
         motif = _("Nouvel étudiant — matricule du fichier conservé")
     else:
         motif = _("Nouvel étudiant — matricule généré à la validation (format des réglages)")
@@ -979,10 +983,16 @@ def finaliser_inscription_hors_candidature(ia, nom=None, prenom=None, student=No
         if not ue_inscrites:
             ue_ignorees = _("Aucune UE n'existe encore pour {0} {1} en {2}").format(
                 ia.filiere, ia.classe, ia.annee_academique)
+            # Inscrit dans sa classe pour l'année même sans grille ; les UE s'ajouteront ensuite.
             from udshed.api.inscription import _alerter_inscription_sans_ue
+            from udshed.utils.inscriptions_annuelles import INSCRIPTION, inscrire_annee
 
+            inscrire_annee(student_name, ia.annee_academique, ia.filiere, ia.classe, INSCRIPTION)
             _alerter_inscription_sans_ue(ia.name, ia.matricule,
                                          frappe._dict(filiere=ia.filiere, niveau=ia.classe), ia.annee_academique)
+    from udshed.utils.inscriptions_annuelles import synchroniser_etudiant
+
+    synchroniser_etudiant(student_name)
 
     # Frais de l'année : générés même sans UE (la grille peut être saisie plus tard ; sans doublon).
     from udshed.utils import frais
@@ -1007,15 +1017,36 @@ def _student_de_l_inscription(ia):
     return _student_par_matricule(ia.matricule) if ia.matricule else None
 
 
+def completer_ue(reinscription):
+    """Ajoute à une inscription annuelle sans UE les UE de sa classe (grille saisie après l'inscription).
+    Retourne le nombre d'UE ajoutées (0 si elle en a déjà, ou si la grille est toujours vide)."""
+    from udshed.utils.inscriptions_annuelles import _lignes_cours, ues_de_la_classe
+
+    doc = frappe.get_doc("Academic Reregistration", reinscription)
+    if doc.get("cours_inscrits"):
+        return 0
+    ues = ues_de_la_classe(doc.filiere, doc.niveau, doc.academic_year)
+    if not ues:
+        return 0
+    doc.set("cours_inscrits", _lignes_cours(ues))
+    doc.flags.ignore_validate = True  # mise à jour administrative de l'inscription
+    doc.flags.ignore_mandatory = True
+    doc.save(ignore_permissions=True)
+    return len(ues)
+
+
 def _inscrire_aux_ue(ia):
-    """Inscrit aux UE de sa classe l'étudiant d'une inscription qui n'en a pas encore (grille saisie après
-    l'inscription). Retourne le nombre d'UE inscrites (0 si déjà fait ou si la grille est toujours vide)."""
+    """Inscription initiale : UE de la classe pour l'année (inscription annuelle créée si besoin)."""
     student = _student_de_l_inscription(ia)
     if not student:
         frappe.throw(_("Générez d'abord le matricule de {0}.").format(ia.nom_prenom))
-    if frappe.db.exists("Academic Reregistration", {"student": student, "academic_year": ia.annee_academique}):
-        return 0
-    return len(_auto_enroll_student_bulk(student, ia.filiere, ia.classe, academic_year=ia.annee_academique) or [])
+    from udshed.utils.inscriptions_annuelles import INSCRIPTION, inscrire_annee, inscription_de_l_annee
+
+    existante = inscription_de_l_annee(student, ia.annee_academique)
+    if not existante:
+        nom, _action = inscrire_annee(student, ia.annee_academique, ia.filiere, ia.classe, INSCRIPTION)
+        return len(frappe.get_doc("Academic Reregistration", nom).cours_inscrits)
+    return completer_ue(existante.name)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1025,41 +1056,40 @@ def inscrire_aux_ue(inscription):
     ia = frappe.get_doc("Inscription Academique", inscription)
     ia.check_permission("write")
     n = _inscrire_aux_ue(ia)
-    if not n and not frappe.db.exists("Academic Reregistration", {"student": _student_de_l_inscription(ia),
-                                                                   "academic_year": ia.annee_academique}):
+    if not n and not frappe.db.sql("""select 1 from `tabReregistration Course Item` c
+            inner join `tabAcademic Reregistration` r on r.name = c.parent
+            where r.student = %s and r.academic_year = %s limit 1""",
+                                   (_student_de_l_inscription(ia), ia.annee_academique)):
         frappe.throw(_("Aucune UE n'existe encore pour {0} {1} en {2} : saisissez d'abord la grille.").format(
             ia.filiere, ia.classe, ia.annee_academique))
     return n
 
 
 def inscriptions_sans_ue(annee_academique):
-    """Inscriptions de l'année dont l'étudiant (matricule attribué) n'est inscrit à aucune UE."""
+    """Inscriptions annuelles de l'année (1re année ou réinscription) sans aucune UE."""
     return frappe.db.sql("""
-        select ia.name from `tabInscription Academique` ia
-        inner join `tabStudent` s on s.matricule = ia.matricule
-        where ia.annee_academique = %(annee)s and ifnull(ia.matricule, '') != ''
-          and not exists (select 1 from `tabAcademic Reregistration` r
-                          where r.student = s.name and r.academic_year = %(annee)s)""",
+        select r.name from `tabAcademic Reregistration` r
+        where r.academic_year = %(annee)s
+          and not exists (select 1 from `tabReregistration Course Item` c where c.parent = r.name)""",
                          {"annee": annee_academique}, pluck=True)
 
 
 @frappe.whitelist(methods=["POST"])
 def inscrire_sans_ue(annee_academique=None):
-    """Liste des inscriptions : inscrit aux UE tous les étudiants de l'année qui n'en ont pas encore."""
+    """Liste des inscriptions : inscrit aux UE de leur classe tous les inscrits de l'année qui n'en ont pas."""
     _verifier_droits_gestion()
     from udshed.utils import perimetre
 
     annee = annee_academique or _annee_academique_courante()
     inscrits, toujours_sans = 0, []
     for nom in inscriptions_sans_ue(annee):
-        ia = frappe.get_doc("Inscription Academique", nom)
-        if not perimetre.autorisee(ia.filiere):
+        r = frappe.db.get_value("Academic Reregistration", nom, ["filiere", "niveau", "nom_prenom", "student"], as_dict=True)
+        if not perimetre.autorisee(r.filiere):
             continue
-        n = _inscrire_aux_ue(ia)
-        if n:
+        if completer_ue(nom):
             inscrits += 1
         else:
-            toujours_sans.append(f"{ia.nom_prenom} ({ia.filiere} {ia.classe})")
+            toujours_sans.append(f"{r.nom_prenom or r.student} ({r.filiere} {r.niveau})")
     return {"inscrits": inscrits, "sans_grille": toujours_sans}
 
 

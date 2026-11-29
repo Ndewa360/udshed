@@ -56,6 +56,12 @@ ENTETES = [
 class TestImportExportInscriptions(IntegrationTestCase):
     def setUp(self):
         frappe.set_user("Administrator")
+        # Chaque import crée des comptes : la limite anti-abus de Frappe (60 comptes / heure) serait atteinte
+        # par l'ensemble des tests de la classe (une seule transaction).
+        limite = frappe.local.conf.get("throttle_user_limit")
+        frappe.local.conf["throttle_user_limit"] = 100000
+        self.addCleanup(lambda: frappe.local.conf.pop("throttle_user_limit") if limite is None
+                        else frappe.local.conf.update(throttle_user_limit=limite))
         self.annee = make_academic_year("2026", "2027")
         self.annee_precedente = make_academic_year("2025", "2026")
         frappe.db.set_single_value("Udshed Setting", "current_year", self.annee.name)
@@ -208,11 +214,16 @@ class TestImportExportInscriptions(IntegrationTestCase):
                             email=f"autre{_COMPTEUR['n']}@udshed.test")
         bilan = self._bilan([ligne])
         self.assertEqual(bilan["importees"], 1, bilan)
+        self.assertEqual(bilan["lignes"][0]["statut"], "Réinscrite")
         self.assertEqual(bilan["lignes"][0]["matricule"], student.matricule)
         self.assertIn("Étudiant existant", bilan["lignes"][0]["motif"])
         self.assertEqual(frappe.db.count("Student"), nb_students, "aucun Student dupliqué")
         self.assertEqual(frappe.db.get_value("Student", student.name, "matricule"), student.matricule)
-        self.assertTrue(frappe.db.exists(
+        # Inscription annuelle (pas de nouvelle inscription initiale)
+        self.assertEqual(frappe.db.get_value(
+            "Academic Reregistration", {"student": student.name, "academic_year": self.annee.name},
+            "origine_inscription"), "Import annuel")
+        self.assertFalse(frappe.db.exists(
             "Inscription Academique", {"matricule": student.matricule, "annee_academique": self.annee.name}
         ))
 
@@ -232,15 +243,59 @@ class TestImportExportInscriptions(IntegrationTestCase):
         avec_matricule[0] = premier["lignes"][0]["matricule"]
         self.assertEqual(self._bilan([avec_matricule])["lignes"][0]["statut"], "Ignorée")
 
-    def test_inscription_autre_annee_renvoie_vers_reinscription(self):
+    def test_import_annuel_reinscrit_l_etudiant_d_une_annee_precedente(self):
         ligne = self._ligne(annee=self.annee_precedente.name)
-        self.assertEqual(self._bilan([ligne])["importees"], 1)
+        premier = self._bilan([ligne])
+        self.assertEqual(premier["importees"], 1)
+        matricule = premier["lignes"][0]["matricule"]
+        student = frappe.db.get_value("Student", {"matricule": matricule}, "name")
+        nb_students = frappe.db.count("Student")
+
         nouvelle = list(ligne)
         nouvelle[10] = self.annee.name
+        nouvelle[8], nouvelle[9] = self.fos_b.name, "Licence 2"
+        simulation = _traiter_import([ENTETES, nouvelle], self.annee.name, executer=False)
+        self.assertEqual(simulation["lignes"][0]["statut"], "À réinscrire")
+        self.assertEqual(simulation["reinscrits"], 1)
+
         bilan = self._bilan([nouvelle])
-        # L'étudiant est permanent : il n'est pas recréé, son inscription passe par la réinscription.
-        self.assertEqual(bilan["lignes"][0]["statut"], "Ignorée")
-        self.assertIn("réinscription", bilan["lignes"][0]["motif"])
+        # L'étudiant est permanent : même Student, même matricule ; nouvelle inscription annuelle.
+        self.assertEqual(bilan["lignes"][0]["statut"], "Réinscrite", bilan)
+        self.assertEqual(bilan["lignes"][0]["matricule"], matricule)
+        self.assertEqual((bilan["reinscrits"], bilan["nouveaux"]), (1, 0))
+        self.assertEqual(frappe.db.count("Student"), nb_students)
+        r = frappe.db.get_value("Academic Reregistration", {"student": student, "academic_year": self.annee.name},
+                                ["filiere", "niveau", "origine_inscription", "a_completer", "elements_a_completer"],
+                                as_dict=True)
+        self.assertEqual((r.filiere, r.niveau, r.origine_inscription), (self.fos_b.name, "Licence 2", "Import annuel"))
+        # Pas de résultats l'an dernier : marquée « À compléter » (information)
+        self.assertTrue(r.a_completer)
+        self.assertTrue(bilan["lignes"][0]["a_completer"])
+        self.assertIn(self.annee_precedente.name, r.elements_a_completer)
+        # La fiche étudiant suit la dernière inscription annuelle ; l'année précédente est conservée.
+        self.assertEqual(frappe.db.get_value("Student", student, ["filiere", "niveau_actuel"]),
+                         (self.fos_b.name, "Licence 2"))
+        self.assertTrue(frappe.db.exists("Academic Reregistration",
+                                         {"student": student, "academic_year": self.annee_precedente.name}))
+
+    def test_import_annuel_change_de_classe_dans_la_meme_annee(self):
+        """Déjà inscrit cette année dans une autre classe : désinscrit de l'ancienne, inscrit dans la nouvelle."""
+        ligne = self._ligne()
+        matricule = self._bilan([ligne])["lignes"][0]["matricule"]
+        student = frappe.db.get_value("Student", {"matricule": matricule}, "name")
+        autre = list(ligne)
+        autre[8], autre[9] = self.fos_b.name, "Licence 2"
+        bilan = self._bilan([autre])
+        self.assertEqual(bilan["lignes"][0]["statut"], "Déplacée", bilan)
+        self.assertEqual(bilan["deplaces"], 1)
+        inscriptions = frappe.get_all("Academic Reregistration",
+                                      filters={"student": student, "academic_year": self.annee.name},
+                                      fields=["filiere", "niveau", "historique_classes", "origine_inscription"])
+        self.assertEqual(len(inscriptions), 1, "une seule inscription par année")
+        self.assertEqual((inscriptions[0].filiere, inscriptions[0].niveau), (self.fos_b.name, "Licence 2"))
+        self.assertIn(self.fos.name, inscriptions[0].historique_classes)
+        self.assertEqual(inscriptions[0].origine_inscription, "Inscription", "l'année d'entrée reste une inscription")
+        self.assertEqual(frappe.db.get_value("Student", student, "filiere"), self.fos_b.name)
 
     def test_conflit_matricule_et_email(self):
         a = make_student(self.fos, self.niveau)
@@ -287,7 +342,8 @@ class TestImportExportInscriptions(IntegrationTestCase):
         self.assertFalse(ia.matricule)
         self.assertIn(
             ia.name,
-            [r["inscription"] for r in lister_inscriptions(statut=module.STATUT_EN_ATTENTE)["rows"]],
+            [r["inscription"] for r in lister_inscriptions(
+                annee_academique=self.annee.name, statut=module.ETAT_ATTENTE)["rows"]],
         )
 
         with suppress_commits():
@@ -304,15 +360,15 @@ class TestImportExportInscriptions(IntegrationTestCase):
     def test_filtre_origine_inscrits_en_cours_d_annee(self):
         """Page « Inscriptions en cours d'année » : seulement les inscriptions hors candidature."""
         ia = self._ia_manuelle()
-        hors = [r["inscription"] for r in lister_inscriptions(origine=module.ORIGINE_HORS_CANDIDATURE)["rows"]]
-        candid = [r["inscription"] for r in lister_inscriptions(origine=module.ORIGINE_CANDIDATURE)["rows"]]
+        a = self.annee.name
+        hors = [r["inscription"] for r in lister_inscriptions(annee_academique=a, origine=module.ORIGINE_HORS_CANDIDATURE)["rows"]]
+        candid = [r["inscription"] for r in lister_inscriptions(annee_academique=a, origine=module.ORIGINE_CANDIDATURE)["rows"]]
         self.assertIn(ia.name, hors)
         self.assertNotIn(ia.name, candid)
-        self.assertTrue(all(
-            r["origine"] == module.ORIGINE_HORS_CANDIDATURE
-            for r in lister_inscriptions(origine=module.ORIGINE_HORS_CANDIDATURE)["rows"]
-        ))
-        self.assertTrue(all(r["dossier_origine"] for r in lister_inscriptions(origine=module.ORIGINE_CANDIDATURE)["rows"]))
+        self.assertTrue(all(not r["dossier_origine"] for r in lister_inscriptions(
+            annee_academique=a, origine=module.ORIGINE_HORS_CANDIDATURE)["rows"]))
+        self.assertTrue(all(r["dossier_origine"] for r in lister_inscriptions(
+            annee_academique=a, origine=module.ORIGINE_CANDIDATURE)["rows"]))
 
     def test_filtres_cycle_et_etudiants_par_annee(self):
         """Filtre « Cycle » de la liste et filtre « Année / Niveau » de la liste Student."""
@@ -321,9 +377,11 @@ class TestImportExportInscriptions(IntegrationTestCase):
         bilan = self._importer([self._ligne()])
         matricule = bilan["lignes"][0]["matricule"]
         ia = frappe.db.get_value("Inscription Academique", {"matricule": matricule}, "name")
-        self.assertIn(ia, [r["inscription"] for r in lister_inscriptions(cycle="Licence")["rows"]])
-        self.assertNotIn(ia, [r["inscription"] for r in lister_inscriptions(cycle="Master")["rows"]])
-        self.assertTrue(all(r["niveau"].startswith("Licence") for r in lister_inscriptions(cycle="Licence")["rows"]))
+        a = self.annee.name
+        self.assertIn(ia, [r["inscription"] for r in lister_inscriptions(annee_academique=a, cycle="Licence")["rows"]])
+        self.assertNotIn(ia, [r["inscription"] for r in lister_inscriptions(annee_academique=a, cycle="Master")["rows"]])
+        self.assertTrue(all(r["niveau"].startswith("Licence")
+                            for r in lister_inscriptions(annee_academique=a, cycle="Licence")["rows"]))
 
         student = frappe.db.get_value("Student", {"matricule": matricule}, "name")
         self.assertIn(student, etudiants_par_annee(self.annee.name))
@@ -357,8 +415,13 @@ class TestImportExportInscriptions(IntegrationTestCase):
             res = generer_matricule_et_fiche(ia.name)
         student = frappe.db.get_value("Student", {"matricule": res["matricule"]}, "name")
         self.assertTrue(frappe.db.exists("Echeance Etudiant", {"student": student, "frais": frais.name}))
-        self.assertFalse(frappe.db.exists("Academic Reregistration", {"student": student}))
-        self.assertIn(ia.name, module.inscriptions_sans_ue(self.annee.name))
+        # Inscrit pour l'année (compté parmi les inscrits) mais encore sans UE.
+        reinscription = frappe.db.get_value("Academic Reregistration",
+                                            {"student": student, "academic_year": self.annee.name}, "name")
+        self.assertTrue(reinscription)
+        self.assertIn(reinscription, module.inscriptions_sans_ue(self.annee.name))
+        self.assertEqual(frappe.db.count("Echeance Etudiant", {"student": student, "frais": frais.name}), 1,
+                         "frais générés une seule fois")
         # Après l'enregistrement du dossier, filière / niveau / année ne changent plus sur la fiche.
         ia.reload()
         ia.classe = "Licence 1"
@@ -367,7 +430,8 @@ class TestImportExportInscriptions(IntegrationTestCase):
         # La grille est saisie : l'étudiant est rattaché à ses UE.
         make_teaching_unit(make_course(), self.annee, self.fos_b, self.niveau_b)
         self.assertGreaterEqual(module.inscrire_sans_ue(self.annee.name)["inscrits"], 1)
-        self.assertTrue(frappe.db.exists("Academic Reregistration", {"student": student, "academic_year": self.annee.name}))
+        self.assertTrue(frappe.db.exists("Reregistration Course Item", {"parent": reinscription}))
+        self.assertNotIn(reinscription, module.inscriptions_sans_ue(self.annee.name))
 
     def test_import_genere_les_frais(self):
         frais = frappe.get_doc({"doctype": "Frais Scolarite", "academic_year": self.annee.name, "libelle": "Tranche 1",
@@ -384,21 +448,22 @@ class TestImportExportInscriptions(IntegrationTestCase):
         self._bilan([self._ligne(), self._ligne(filiere=self.fos_b.name, niveau="Licence 2")])
         avant = frappe.db.sql("SELECT name, matricule FROM `tabInscription Academique` ORDER BY name")
 
-        exporter_inscriptions(format="csv", filiere=self.fos.name)
+        exporter_inscriptions(format="csv", filiere=self.fos.name, annee_academique=self.annee.name)
         lignes = list(csv.reader(io.StringIO(frappe.response["filecontent"].decode("utf-8-sig")), delimiter=";"))
         self.assertEqual(lignes[0][0], "Matricule")
-        self.assertIn("Statut de l'inscription", lignes[0])
+        self.assertIn("État de l'inscription", lignes[0])
         self.assertTrue(len(lignes) > 1)
         idx = lignes[0].index("Code filière")
         self.assertEqual({l[idx] for l in lignes[1:]}, {self.fos.name})
 
-        exporter_inscriptions(format="xlsx", filiere=self.fos_b.name, niveau="Licence 2")
+        exporter_inscriptions(format="xlsx", filiere=self.fos_b.name, niveau="Licence 2", annee_academique=self.annee.name)
         ws = load_workbook(io.BytesIO(frappe.response["filecontent"])).active
         rows = list(ws.iter_rows(values_only=True))
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1][rows[0].index("Code filière")], self.fos_b.name)
 
-        exporter_inscriptions(format="csv", filiere=self.fos.name, recherche="aucun-resultat-xyz")
+        exporter_inscriptions(format="csv", filiere=self.fos.name, annee_academique=self.annee.name,
+                              recherche="aucun-resultat-xyz")
         self.assertEqual(len(frappe.response["filecontent"].decode("utf-8-sig").strip().splitlines()), 1)
 
         self.assertEqual(

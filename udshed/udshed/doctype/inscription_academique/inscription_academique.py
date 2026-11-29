@@ -48,7 +48,31 @@ class InscriptionAcademique(Document):
                 )
             )
         self._refuser_doublon()
+        self._refuser_etudiant_connu()
         self._figer_apres_matricule()
+
+    def _refuser_etudiant_connu(self):
+        """L'inscription est l'entrée d'un NOUVEL étudiant. Un étudiant déjà inscrit une année précédente
+        se réinscrit (Liste des inscriptions › Réinscrire) : refusé dès l'enregistrement."""
+        if not self.is_new() or self.matricule:
+            return
+        from udshed.api.inscription_import_export import _matricule_de, _trouver_student
+
+        from urllib.parse import quote
+
+        mots = (self.nom_prenom or "").split()
+        student = _trouver_student(self.email, mots[0], " ".join(mots[1:]), self.date_naissance)
+        if not student:
+            return
+        matricule = _matricule_de(student)
+        deja_inscrit = frappe.db.exists("Academic Reregistration", {"student": student}) or frappe.db.exists(
+            "Inscription Academique", {"matricule": matricule})
+        if deja_inscrit:
+            lien = "/app/liste-des-inscriptions?student={0}".format(quote(student))
+            frappe.throw(_("{0} est déjà étudiant (matricule {1}). Pour {2}, il se réinscrit : "
+                           "<a href='{3}'>le réinscrire depuis la Liste des inscriptions</a>.").format(
+                frappe.utils.escape_html(self.nom_prenom), matricule, self.annee_academique, lien),
+                title=_("Étudiant déjà enregistré"))
 
     def _refuser_doublon(self):
         """Un même étudiant (e-mail, ou nom + prénoms + date de naissance) n'a qu'une inscription par année."""

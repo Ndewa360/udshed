@@ -20,6 +20,10 @@
   "reinscription_session",
   "academic_year",
   "statut",
+  "origine_inscription",
+  "a_completer",
+  "elements_a_completer",
+  "historique_classes",
   "column_break_insc1",
   "filiere",
   "niveau",
@@ -68,20 +72,20 @@
   {
    "fieldname": "section_identite",
    "fieldtype": "Section Break",
-   "label": "Identit\u00e9 de l\u2019\u00e9tudiant"
+   "label": "Identité de l’étudiant"
   },
   {
    "fieldname": "student",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "\u00c9tudiant",
+   "label": "Étudiant",
    "options": "Student",
    "reqd": 1
   },
   {
    "fieldname": "dossier_origine",
    "fieldtype": "Link",
-   "label": "Dossier d\u2019origine",
+   "label": "Dossier d’origine",
    "options": "Session Inscription Candidate",
    "read_only": 1
   },
@@ -93,7 +97,7 @@
    "fieldname": "nom_prenom",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Nom et Pr\u00e9nom",
+   "label": "Nom et Prénom",
    "read_only": 1,
    "reqd": 1
   },
@@ -119,7 +123,7 @@
   {
    "fieldname": "telephone",
    "fieldtype": "Phone",
-   "label": "T\u00e9l\u00e9phone",
+   "label": "Téléphone",
    "read_only": 1
   },
   {
@@ -131,7 +135,7 @@
    "fieldname": "reinscription_session",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Session de r\u00e9inscription",
+   "label": "Session de réinscription",
    "options": "Session Reinscription",
    "reqd": 1
   },
@@ -139,18 +143,50 @@
    "fieldname": "academic_year",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Ann\u00e9e acad\u00e9mique",
+   "label": "Année académique",
    "options": "Academic Year",
    "reqd": 1
   },
   {
-   "default": "Valid\u00e9e",
+   "default": "Validée",
    "fieldname": "statut",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Statut",
-   "options": "Valid\u00e9e",
+   "options": "Validée",
    "read_only": 1
+  },
+  {
+   "fieldname": "origine_inscription",
+   "fieldtype": "Select",
+   "label": "Origine",
+   "options": "Inscription\nRéinscription\nImport annuel\nRéinscription par la scolarité",
+   "default": "Réinscription",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "description": "Inscription : 1re année (entrée dans l'établissement). Réinscription : années suivantes."
+  },
+  {
+   "fieldname": "a_completer",
+   "fieldtype": "Check",
+   "label": "Informations à compléter",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "elements_a_completer",
+   "fieldtype": "Small Text",
+   "label": "À compléter",
+   "read_only": 1,
+   "depends_on": "eval:doc.a_completer"
+  },
+  {
+   "fieldname": "historique_classes",
+   "fieldtype": "Small Text",
+   "label": "Changements de classe dans l'année",
+   "read_only": 1,
+   "depends_on": "eval:doc.historique_classes"
   },
   {
    "fieldname": "column_break_insc1",
@@ -160,7 +196,7 @@
    "fieldname": "filiere",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Fili\u00e8re",
+   "label": "Filière",
    "options": "Field of study",
    "reqd": 1
   },
@@ -181,18 +217,18 @@
   {
    "fieldname": "section_etudes",
    "fieldtype": "Section Break",
-   "label": "\u00c9tudes ant\u00e9rieures"
+   "label": "Études antérieures"
   },
   {
    "fieldname": "dernier_etablissement",
    "fieldtype": "Data",
-   "label": "Dernier \u00e9tablissement fr\u00e9quent\u00e9"
+   "label": "Dernier établissement fréquenté"
   },
   {
    "fieldname": "diplome_entree",
    "fieldtype": "Select",
-   "label": "Dipl\u00f4me d\u2019entr\u00e9e",
-   "options": "\nBaccalaur\u00e9at\nBTS\nLicense\nMaster\nGCE\nAutre"
+   "label": "Diplôme d’entrée",
+   "options": "\nBaccalauréat\nBTS\nLicense\nMaster\nGCE\nAutre"
   },
   {
    "fieldname": "column_break_et1",
@@ -201,25 +237,25 @@
   {
    "fieldname": "matricule_diplome",
    "fieldtype": "Data",
-   "label": "Matricule du dipl\u00f4me"
+   "label": "Matricule du diplôme"
   },
   {
    "fieldname": "section_academique",
    "fieldtype": "Section Break",
-   "label": "Informations acad\u00e9miques"
+   "label": "Informations académiques"
   },
   {
-   "description": "Rempli automatiquement selon l\u2019ordre des niveaux",
+   "description": "Rempli automatiquement selon l’ordre des niveaux",
    "fieldname": "niveau_precedent",
    "fieldtype": "Data",
-   "label": "Niveau pr\u00e9c\u00e9dent",
+   "label": "Niveau précédent",
    "read_only": 1
   },
   {
-   "description": "D\u00e9cision du module de gestion de notes (Admis / Ajourn\u00e9 / En attente)",
+   "description": "Décision du module de gestion de notes (Admis / Ajourné / En attente)",
    "fieldname": "decision_notes",
    "fieldtype": "Data",
-   "label": "D\u00e9cision des r\u00e9sultats",
+   "label": "Décision des résultats",
    "read_only": 1
   },
   {
@@ -228,25 +264,25 @@
   },
   {
    "default": "0",
-   "description": "L\u2019entr\u00e9e en Master n\u00e9cessite la validation de la Licence ET l\u2019accord du coordinateur",
+   "description": "L’entrée en Master nécessite la validation de la Licence ET l’accord du coordinateur",
    "fieldname": "admission_master_accordee",
    "fieldtype": "Check",
-   "label": "Admission en Master accord\u00e9e"
+   "label": "Admission en Master accordée"
   },
   {
    "fieldname": "section_pere",
    "fieldtype": "Section Break",
-   "label": "Identification du P\u00e8re"
+   "label": "Identification du Père"
   },
   {
    "fieldname": "nom_prenom_pere",
    "fieldtype": "Data",
-   "label": "Nom et pr\u00e9nom du p\u00e8re"
+   "label": "Nom et prénom du père"
   },
   {
    "fieldname": "pere_telephone",
    "fieldtype": "Phone",
-   "label": "T\u00e9l\u00e9phone du p\u00e8re"
+   "label": "Téléphone du père"
   },
   {
    "fieldname": "column_break_pr1",
@@ -255,27 +291,27 @@
   {
    "fieldname": "pere_profession",
    "fieldtype": "Data",
-   "label": "Profession du p\u00e8re"
+   "label": "Profession du père"
   },
   {
    "fieldname": "pere_ville",
    "fieldtype": "Data",
-   "label": "Ville du p\u00e8re"
+   "label": "Ville du père"
   },
   {
    "fieldname": "section_mere",
    "fieldtype": "Section Break",
-   "label": "Identification de la M\u00e8re"
+   "label": "Identification de la Mère"
   },
   {
    "fieldname": "nom_prenom_mere",
    "fieldtype": "Data",
-   "label": "Nom et pr\u00e9nom de la m\u00e8re"
+   "label": "Nom et prénom de la mère"
   },
   {
    "fieldname": "telephone_mere",
    "fieldtype": "Phone",
-   "label": "T\u00e9l\u00e9phone de la m\u00e8re"
+   "label": "Téléphone de la mère"
   },
   {
    "fieldname": "column_break_mr1",
@@ -284,12 +320,12 @@
   {
    "fieldname": "profession_mere",
    "fieldtype": "Data",
-   "label": "Profession de la m\u00e8re"
+   "label": "Profession de la mère"
   },
   {
    "fieldname": "mere_ville",
    "fieldtype": "Data",
-   "label": "Ville de la m\u00e8re"
+   "label": "Ville de la mère"
   },
   {
    "fieldname": "section_sponsor",
@@ -299,12 +335,12 @@
   {
    "fieldname": "nom_prenom_sponsor",
    "fieldtype": "Data",
-   "label": "Nom et pr\u00e9nom du sponsor"
+   "label": "Nom et prénom du sponsor"
   },
   {
    "fieldname": "telephone_sponsor",
    "fieldtype": "Phone",
-   "label": "T\u00e9l\u00e9phone du sponsor"
+   "label": "Téléphone du sponsor"
   },
   {
    "fieldname": "column_break_sp1",
@@ -323,17 +359,17 @@
   {
    "fieldname": "section_activites",
    "fieldtype": "Section Break",
-   "label": "Informations compl\u00e9mentaires"
+   "label": "Informations complémentaires"
   },
   {
    "fieldname": "activites_sportives",
    "fieldtype": "Small Text",
-   "label": "Activit\u00e9s sportives"
+   "label": "Activités sportives"
   },
   {
    "fieldname": "activites_associatives",
    "fieldtype": "Small Text",
-   "label": "Activit\u00e9s associatives"
+   "label": "Activités associatives"
   },
   {
    "fieldname": "column_break_act1",
@@ -342,7 +378,7 @@
   {
    "fieldname": "activites_culturelles",
    "fieldtype": "Small Text",
-   "label": "Activit\u00e9s culturelles"
+   "label": "Activités culturelles"
   },
   {
    "fieldname": "connaissances_informatiques",
@@ -352,38 +388,38 @@
   {
    "fieldname": "matieres_inscrites_section",
    "fieldtype": "Section Break",
-   "label": "Mati\u00e8res inscrites"
+   "label": "Matières inscrites"
   },
   {
    "fieldname": "cours_inscrits",
    "fieldtype": "Table",
-   "label": "Mati\u00e8res inscrites",
+   "label": "Matières inscrites",
    "options": "Reregistration Course Item"
   },
   {
    "fieldname": "resultats_annee_precedente_section",
    "fieldtype": "Section Break",
-   "label": "R\u00e9sultats ann\u00e9e pr\u00e9c\u00e9dente"
+   "label": "Résultats année précédente"
   },
   {
    "fieldname": "resultats_precedents",
    "fieldtype": "Table",
-   "label": "R\u00e9sultats pr\u00e9c\u00e9dents",
+   "label": "Résultats précédents",
    "options": "Reregistration Previous Result"
   },
   {
    "default": "0",
-   "description": "Passe \u00e0 1 apr\u00e8s le t\u00e9l\u00e9chargement unique de la fiche par l\u2019\u00e9tudiant",
+   "description": "Passe à 1 après le téléchargement unique de la fiche par l’étudiant",
    "fieldname": "fiche_telechargee",
    "fieldtype": "Check",
-   "label": "Fiche t\u00e9l\u00e9charg\u00e9e",
+   "label": "Fiche téléchargée",
    "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-30 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Academic Reregistration",
@@ -431,7 +467,7 @@
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Agent de scolarit\u00e9",
+   "role": "Agent de scolarité",
    "share": 1,
    "write": 1
   },
@@ -466,7 +502,7 @@
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Directeur des Affaires Acad\u00e9miques"
+   "role": "Directeur des Affaires Académiques"
   }
  ],
  "row_format": "Dynamic",

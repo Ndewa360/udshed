@@ -327,7 +327,13 @@ doc_events = {
 	"Session Examen": {"on_update": "udshed.notifications.evenements.synchroniser_jalon",
 					   "on_trash": "udshed.notifications.evenements.supprimer_jalon"},
 	"Inscription Academique": {"after_insert": "udshed.utils.frais.apres_inscription"},
-	"Academic Reregistration": {"after_insert": "udshed.utils.frais.apres_reinscription"},
+	# Inscription annuelle : frais de l'année, et fiche étudiant alignée sur sa dernière classe.
+	"Academic Reregistration": {
+		"after_insert": ["udshed.utils.frais.apres_reinscription",
+						 "udshed.utils.inscriptions_annuelles.reinscription_modifiee"],
+		"on_update": "udshed.utils.inscriptions_annuelles.reinscription_modifiee",
+		"after_delete": "udshed.utils.inscriptions_annuelles.reinscription_modifiee",
+	},
 	# Lot UdM : un vacataire sans dossier renouvelé ne reçoit pas de cours ; matériel réservé au planning.
 	"Teaching Unit": {"on_update": "udshed.notifications.evenements.teaching_unit_modifie",
 					  "validate": "udshed.utils.dossier_enseignant.controler_affectations"},
