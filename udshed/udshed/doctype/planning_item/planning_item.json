@@ -20,7 +20,18 @@
   "salle",
   "status",
   "pointage_manuel",
-  "pendant_stage"
+  "pendant_stage",
+  "s_materiel",
+  "materiels",
+  "s_cahier",
+  "cahier_contenu",
+  "cahier_travaux",
+  "compte_rendu",
+  "cb_cahier",
+  "cahier_rempli_par",
+  "cahier_rempli_le",
+  "cahier_vise_par",
+  "cahier_vise_le"
  ],
  "fields": [
   {
@@ -101,13 +112,77 @@
    "default": "0",
    "label": "Autorisée pendant le stage",
    "description": "La classe est en stage à cette date : séance programmée quand même (visite, regroupement…)."
+  },
+  {
+   "fieldname": "s_materiel",
+   "fieldtype": "Section Break",
+   "label": "Matériel pédagogique",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "materiels",
+   "fieldtype": "Table",
+   "label": "Matériel utilisé",
+   "options": "Planning Materiel"
+  },
+  {
+   "fieldname": "s_cahier",
+   "fieldtype": "Section Break",
+   "label": "Cahier de texte et compte rendu",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "cahier_contenu",
+   "fieldtype": "Text",
+   "label": "Contenu de la séance (cahier de texte)"
+  },
+  {
+   "fieldname": "cahier_travaux",
+   "fieldtype": "Small Text",
+   "label": "Travaux donnés aux étudiants"
+  },
+  {
+   "fieldname": "compte_rendu",
+   "fieldtype": "Text",
+   "label": "Compte rendu de l'enseignant",
+   "description": "Déroulement, difficultés rencontrées, observations."
+  },
+  {
+   "fieldname": "cb_cahier",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "cahier_rempli_par",
+   "fieldtype": "Link",
+   "label": "Rempli par",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cahier_rempli_le",
+   "fieldtype": "Datetime",
+   "label": "Rempli le",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cahier_vise_par",
+   "fieldtype": "Link",
+   "label": "Visé par",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cahier_vise_le",
+   "fieldtype": "Datetime",
+   "label": "Visé le",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_calendar_and_gantt": 1,
  "links": [],
- "modified": "2026-11-28 14:00:00.000000",
+ "modified": "2026-11-30 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Planning Item",

@@ -23,8 +23,9 @@ PERSONNEL = {ADMISSIONS, EXAMENS, PLANNING, INSIGHT, CONFIGURATION}
 ATTENDU = {
 	"System Manager": PERSONNEL | {PARTENARIATS, DIRECTION, FINANCES, STAGES},
 	# Configuration : « Modèles de documents » (actes des étudiants). Stages : consultation des stages.
-	"Registration Manager": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES},
-	"Agent de scolarité": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES},
+	# Planning académique : « Matériel pédagogique » (géré par la scolarité).
+	"Registration Manager": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES, PLANNING},
+	"Agent de scolarité": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES, PLANNING},
 	"Coordonateur": PERSONNEL | {STAGES},
 	"Responsable Diplomation": {ADMISSIONS, EXAMENS, CONFIGURATION},
 	"Comptable": {ADMISSIONS, EXAMENS, INSIGHT, PARTENARIATS, FINANCES},
@@ -91,7 +92,7 @@ class TestNavigation(IntegrationTestCase):
 		self.assertIn("Éditeur de modèles", self.matrice["Responsable Diplomation"][CONFIGURATION])
 		self.assertIn("Éditeur de modèles", self.matrice["Responsable des partenariats"][CONFIGURATION])
 		self.assertIn("Tableau des enseignants", self.matrice["Responsable des partenariats"][PARTENARIATS])
-		self.assertEqual(self.matrice["Teacher"][ESPACE_ENSEIGNANT], ["Mes documents"])
+		self.assertEqual(self.matrice["Teacher"][ESPACE_ENSEIGNANT], ["Mes documents", "Avis sur les candidatures"])
 		self.assertIn("Sessions de réinscription", self.matrice["Registration Manager"][ADMISSIONS])
 		self.assertIn("Rapports de réinscription", self.matrice["Registration Manager"][ADMISSIONS])
 		self.assertIn("Planning", self.matrice["Planning Manager"][PLANNING])

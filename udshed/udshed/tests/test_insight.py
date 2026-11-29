@@ -61,6 +61,8 @@ class TestInsight(IntegrationTestCase):
 		cls.A = (cls.fil_a.name, str(cls.niv_a.name))
 		cls.B = (cls.fil_b.name, str(cls.niv_b.name))
 
+		# Statistiques : le renouvellement du dossier des vacataires n'est pas l'objet de ces tests.
+		frappe.db.set_single_value("Udshed Setting", "exiger_convention_vacataire", 0)
 		cls.vac_pr = cls.prof("Vacataire", "Professeur")
 		cls.vac_as = cls.prof("Vacataire", "Assistant")
 		cls.perm = cls.prof("Permanent", "Professeur")

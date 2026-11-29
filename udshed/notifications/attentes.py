@@ -83,18 +83,47 @@ def _attente(code, groupe, titre, reference, responsables, depuis, lien, escalad
 #  Fournisseurs
 # ---------------------------------------------------------------------- #
 def _requetes():
+	from udshed.api.requetes import DECANAT, utilisateurs_destinataires
+
 	for r in frappe.get_all("Requete Etudiant", filters={"statut": ["in", ["Soumise", "En traitement"]]},
 							fields=["name", "student", "objet", "type_requete", "statut", "creation", "traite_par",
-									"traite_le"]):
+									"traite_le", "destinataire"]):
 		filiere = perimetre.filiere_etudiant(r.student)
+		responsables = utilisateurs_destinataires(r.student, r.destinataire)
+		# Escalade vers le doyen pour les requêtes du décanat ; les autres destinataires n'ont pas de supérieur ici.
+		escalade = doyens(filiere) if (r.destinataire or DECANAT) == DECANAT else []
 		if r.statut == "Soumise":
 			yield _attente("requete_soumise", _("Requêtes à prendre en charge"), _("Requête « {0} »").format(r.objet),
-						   ("Requete Etudiant", r.name), scolarite(filiere), r.creation, f"/app/requete-etudiant/{r.name}",
-						   escalade=doyens(filiere))
+						   ("Requete Etudiant", r.name), responsables, r.creation, f"/app/requete-etudiant/{r.name}",
+						   escalade=escalade)
 		else:
 			yield _attente("requete_soumise", _("Requêtes en cours à répondre"), _("Requête « {0} »").format(r.objet),
-						   ("Requete Etudiant", r.name), [r.traite_par] if r.traite_par else scolarite(filiere),
-						   r.traite_le or r.creation, f"/app/requete-etudiant/{r.name}", escalade=doyens(filiere))
+						   ("Requete Etudiant", r.name), [r.traite_par] if r.traite_par else responsables,
+						   r.traite_le or r.creation, f"/app/requete-etudiant/{r.name}", escalade=escalade)
+
+
+def _moratoires():
+	recteurs = perimetre.destinataires(("Recteur", "Vice-Recteur"))
+	for m in frappe.get_all("Demande Moratoire", filters={"statut": ["in", ["Demandée", "En étude"]]},
+							fields=["name", "nom_etudiant", "student", "statut", "creation", "avis_le"]):
+		if m.statut == "Demandée":
+			yield _attente("moratoire_demande", _("Moratoires : avis du service financier"),
+						   _("Moratoire de {0}").format(m.nom_etudiant or m.student), ("Demande Moratoire", m.name),
+						   perimetre.destinataires(("Comptable",)), m.creation, f"/app/demande-moratoire/{m.name}",
+						   escalade=recteurs)
+		else:
+			yield _attente("moratoire_demande", _("Moratoires à décider"),
+						   _("Moratoire de {0}").format(m.nom_etudiant or m.student), ("Demande Moratoire", m.name),
+						   recteurs, m.avis_le or m.creation, f"/app/demande-moratoire/{m.name}", critique=True)
+
+
+def _vacations():
+	for c in frappe.get_all("Convention Vacation", filters={"statut": "Demandée"},
+							fields=["name", "nom_enseignant", "teacher", "date_demande", "creation"]):
+		yield _attente("vacation_renouvellement", _("Dossiers de vacation renouvelés : conventions à préparer"),
+					   _("Convention de {0}").format(c.nom_enseignant or c.teacher), ("Convention Vacation", c.name),
+					   perimetre.destinataires(("Responsable des partenariats",)), c.date_demande or c.creation,
+					   f"/app/convention-vacation/{c.name}")
 
 
 ROLES_ACTES = ("Responsable Diplomation", "Agent de scolarité", "Doyen", "Vice-Doyen")
@@ -239,7 +268,7 @@ def _impayes():
 
 
 FOURNISSEURS = [_requetes, _actes, _derogations, _corrections, _candidatures, _saisies_en_retard,
-				_sessions_a_publier, _deliberations, _stages, _impayes]
+				_sessions_a_publier, _deliberations, _stages, _impayes, _moratoires, _vacations]
 
 
 def toutes():

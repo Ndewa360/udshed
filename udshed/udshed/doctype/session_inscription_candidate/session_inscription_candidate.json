@@ -75,6 +75,8 @@
   "access_diploma_copy",
   "id_photo",
   "remittance_receipt",
+  "s_pieces",
+  "pieces",
   "status_section",
   "candidature_status",
   "mode_admission",
@@ -472,6 +474,17 @@
    "reqd": 1
   },
   {
+   "fieldname": "s_pieces",
+   "fieldtype": "Section Break",
+   "label": "Pièces du dossier"
+  },
+  {
+   "fieldname": "pieces",
+   "fieldtype": "Table",
+   "label": "Pièces déposées",
+   "options": "Piece Candidat"
+  },
+  {
    "fieldname": "status_section",
    "fieldtype": "Section Break",
    "label": "Statut de la candidature"
@@ -528,7 +541,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-30 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Session Inscription Candidate",

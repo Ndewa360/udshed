@@ -16,7 +16,8 @@
   "date_limite_inscription",
   "delai_finalisation",
   "centres_section",
-  "centres_examen"
+  "centres_examen",
+  "frais_dossier"
  ],
  "fields": [
   {
@@ -93,12 +94,18 @@
    "fieldtype": "Small Text",
    "label": "Centres d'examen proposés",
    "description": "Un centre par ligne. Proposés dans le formulaire de candidature."
+  },
+  {
+   "fieldname": "frais_dossier",
+   "fieldtype": "Currency",
+   "label": "Frais de dossier",
+   "description": "Montant du ticket de paiement proposé au candidat."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-25 14:00:00.000000",
+ "modified": "2026-11-30 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Session Inscription",

@@ -18,7 +18,7 @@ from frappe import _
 CLE = "udshed:annee_session"
 # Rôles qui travaillent sur tout l'établissement (pas de périmètre par classe).
 ROLES_GLOBAUX = {"System Manager", "Registration Manager", "Directeur des Affaires Académiques", "Comptable",
-				 "Responsable Diplomation", "Responsable des partenariats"}
+				 "Responsable Diplomation", "Responsable des partenariats", "Recteur", "Vice-Recteur", "Président"}
 
 
 def _sid():

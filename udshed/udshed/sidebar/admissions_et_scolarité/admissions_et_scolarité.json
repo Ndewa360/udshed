@@ -1,6 +1,6 @@
 {
  "app": "udshed",
- "creation": "2026-11-29 21:00:00.000000",
+ "creation": "2026-11-30 10:00:00.000000",
  "docstatus": 0,
  "doctype": "Sidebar",
  "header_icon": "user-plus",
@@ -74,6 +74,23 @@
    "idx": 4
   },
   {
+   "type": "Link",
+   "label": "Avis des enseignants",
+   "link_type": "DocType",
+   "icon": "message-square-text",
+   "child": 1,
+   "indent": 0,
+   "collapsible": 1,
+   "keep_closed": 0,
+   "show_arrow": 0,
+   "hidden": 0,
+   "added": 0,
+   "is_default_module": 0,
+   "open_in_new_tab": 0,
+   "link_to": "Avis Candidature",
+   "idx": 5
+  },
+  {
    "type": "Section Break",
    "label": "Inscriptions",
    "icon": "clipboard-list",
@@ -87,7 +104,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 5
+   "idx": 6
   },
   {
    "type": "Link",
@@ -104,7 +121,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "liste-des-inscriptions",
-   "idx": 6
+   "idx": 7
   },
   {
    "type": "Link",
@@ -121,7 +138,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Session Reinscription",
-   "idx": 7
+   "idx": 8
   },
   {
    "type": "Link",
@@ -138,7 +155,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Academic Reregistration",
-   "idx": 8
+   "idx": 9
   },
   {
    "type": "Link",
@@ -155,7 +172,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Progression Academique",
-   "idx": 9
+   "idx": 10
   },
   {
    "type": "Link",
@@ -172,7 +189,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "report-reinscription",
-   "idx": 10
+   "idx": 11
   },
   {
    "type": "Section Break",
@@ -188,7 +205,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 11
+   "idx": 12
   },
   {
    "type": "Link",
@@ -205,7 +222,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Requete Etudiant",
-   "idx": 12
+   "idx": 13
   },
   {
    "type": "Link",
@@ -222,7 +239,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Acte Academique",
-   "idx": 13
+   "idx": 14
   },
   {
    "type": "Link",
@@ -239,7 +256,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Jury Diplomation",
-   "idx": 14
+   "idx": 15
   },
   {
    "type": "Link",
@@ -256,10 +273,60 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Diplome Etudiant",
-   "idx": 15
+   "idx": 16
+  },
+  {
+   "type": "Section Break",
+   "label": "Discipline",
+   "icon": "shield-alert",
+   "child": 0,
+   "indent": 1,
+   "collapsible": 1,
+   "keep_closed": 0,
+   "show_arrow": 1,
+   "hidden": 0,
+   "added": 0,
+   "is_default_module": 0,
+   "open_in_new_tab": 0,
+   "link_type": "DocType",
+   "idx": 17
+  },
+  {
+   "type": "Link",
+   "label": "Conseils de discipline",
+   "link_type": "DocType",
+   "icon": "gavel",
+   "child": 1,
+   "indent": 0,
+   "collapsible": 1,
+   "keep_closed": 0,
+   "show_arrow": 0,
+   "hidden": 0,
+   "added": 0,
+   "is_default_module": 0,
+   "open_in_new_tab": 0,
+   "link_to": "Conseil Discipline",
+   "idx": 18
+  },
+  {
+   "type": "Link",
+   "label": "Mesures disciplinaires",
+   "link_type": "DocType",
+   "icon": "shield-alert",
+   "child": 1,
+   "indent": 0,
+   "collapsible": 1,
+   "keep_closed": 0,
+   "show_arrow": 0,
+   "hidden": 0,
+   "added": 0,
+   "is_default_module": 0,
+   "open_in_new_tab": 0,
+   "link_to": "Mesure Disciplinaire",
+   "idx": 19
   }
  ],
- "modified": "2026-11-29 21:00:00.000000",
+ "modified": "2026-11-30 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Admissions et scolarité",

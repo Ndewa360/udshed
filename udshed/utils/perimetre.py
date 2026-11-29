@@ -18,7 +18,7 @@ import frappe
 from frappe import _
 
 ROLES_ETABLISSEMENT = {"System Manager", "Registration Manager", "Directeur des Affaires Académiques", "Comptable",
-					   "Responsable Diplomation", "Responsable des partenariats"}
+					   "Responsable Diplomation", "Responsable des partenariats", "Recteur", "Vice-Recteur", "Président"}
 ROLE_AGENT = "Agent de scolarité"
 ROLES_DOYEN = {"Doyen", "Vice-Doyen"}
 # Responsable des stages : les filières des classes dont il est responsable (fiche filière, niveaux).

@@ -61,7 +61,22 @@
   "section_automatisations",
   "seuil_absences",
   "column_break_automatisations",
-  "envoi_planning_automatique"
+  "envoi_planning_automatique",
+  "tab_cahier_charges",
+  "s_requetes",
+  "destinataires_requetes",
+  "s_tickets",
+  "validite_ticket_jours",
+  "moyens_paiement",
+  "s_pieces_cand",
+  "exiger_pieces_candidature",
+  "pieces_candidature",
+  "s_dossier_ens",
+  "exiger_convention_vacataire",
+  "pieces_enseignant",
+  "s_surveillance",
+  "surveillants_par_salle",
+  "rappel_cahier_texte_jours"
  ],
  "fields": [
   {
@@ -399,13 +414,99 @@
    "fieldtype": "Check",
    "label": "Envoyer le planning chaque vendredi",
    "description": "Le planning de la semaine suivante part automatiquement aux enseignants de chaque classe."
+  },
+  {
+   "fieldname": "tab_cahier_charges",
+   "fieldtype": "Tab Break",
+   "label": "Scolarité et finances (UdM)"
+  },
+  {
+   "fieldname": "s_requetes",
+   "fieldtype": "Section Break",
+   "label": "Requêtes des étudiants"
+  },
+  {
+   "fieldname": "destinataires_requetes",
+   "fieldtype": "Table",
+   "label": "Destinataire par défaut de chaque type de requête",
+   "options": "Destinataire Requete",
+   "description": "L'étudiant voit ce destinataire prérempli et peut en choisir un autre."
+  },
+  {
+   "fieldname": "s_tickets",
+   "fieldtype": "Section Break",
+   "label": "Tickets et moyens de paiement"
+  },
+  {
+   "fieldname": "validite_ticket_jours",
+   "fieldtype": "Int",
+   "label": "Validité d'un ticket (jours)",
+   "default": "7"
+  },
+  {
+   "fieldname": "moyens_paiement",
+   "fieldtype": "Table",
+   "label": "Moyens de paiement",
+   "options": "Moyen Paiement"
+  },
+  {
+   "fieldname": "s_pieces_cand",
+   "fieldtype": "Section Break",
+   "label": "Pièces de candidature"
+  },
+  {
+   "fieldname": "exiger_pieces_candidature",
+   "fieldtype": "Check",
+   "label": "Bloquer l'acceptation tant qu'une pièce obligatoire manque",
+   "default": "1"
+  },
+  {
+   "fieldname": "pieces_candidature",
+   "fieldtype": "Table",
+   "label": "Pièces exigées selon le niveau",
+   "options": "Piece Candidature Exigee"
+  },
+  {
+   "fieldname": "s_dossier_ens",
+   "fieldtype": "Section Break",
+   "label": "Dossier des enseignants"
+  },
+  {
+   "fieldname": "exiger_convention_vacataire",
+   "fieldtype": "Check",
+   "label": "Un vacataire doit avoir renouvelé son dossier de l'année avant de recevoir des cours",
+   "default": "1"
+  },
+  {
+   "fieldname": "pieces_enseignant",
+   "fieldtype": "Table",
+   "label": "Pièces du dossier enseignant",
+   "options": "Piece Enseignant Exigee"
+  },
+  {
+   "fieldname": "s_surveillance",
+   "fieldtype": "Section Break",
+   "label": "Surveillance des examens"
+  },
+  {
+   "fieldname": "surveillants_par_salle",
+   "fieldtype": "Int",
+   "label": "Surveillants par salle (tirage au sort)",
+   "default": "2"
+  },
+  {
+   "fieldname": "rappel_cahier_texte_jours",
+   "fieldtype": "Int",
+   "label": "Rappeler un cahier de texte non rempli après (jours)",
+   "default": "2",
+   "description": "0 = pas de rappel."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-28 15:00:00.000000",
+ "modified": "2026-11-30 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Udshed Setting",

@@ -41,10 +41,18 @@ def calculer_echeance(doc, sauf=None):
 		doc.statut = "Exonérée"
 	elif doc.reste <= 0:
 		doc.statut = "Payée"
-	elif getdate(doc.date_echeance) < getdate(nowdate()):
+	elif getdate(date_limite(doc)) < getdate(nowdate()):
 		doc.statut = "En retard"
 	else:
 		doc.statut = "À payer"
+
+
+def date_limite(echeance):
+	"""Échéance effective : la date du barème, repoussée par un moratoire accordé (utils/moratoire.py)."""
+	date = getdate(echeance.get("date_echeance"))
+	if echeance.get("moratoire_jusqu_au"):
+		date = max(date, getdate(echeance.get("moratoire_jusqu_au")))
+	return date
 
 
 def recalculer(echeance, sauf=None):
@@ -56,7 +64,9 @@ def recalculer(echeance, sauf=None):
 
 def mettre_a_jour_retards(jour=None):
 	jour = getdate(jour or nowdate())
-	noms = frappe.get_all("Echeance Etudiant", filters={"statut": "À payer", "date_echeance": ["<", jour]}, pluck="name")
+	noms = [e.name for e in frappe.get_all("Echeance Etudiant", filters={"statut": "À payer", "date_echeance": ["<", jour]},
+										   fields=["name", "date_echeance", "moratoire_jusqu_au"])
+			if date_limite(e) < jour]
 	for nom in noms:
 		frappe.db.set_value("Echeance Etudiant", nom, "statut", "En retard")
 	return len(noms)

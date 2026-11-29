@@ -59,6 +59,7 @@ def profil():
 	s = _mon_etudiant()
 	r = _reinscription(s, _annee_courante())
 	return {
+		"name": s.name,
 		"matricule": s.matricule or s.name,
 		"nom_complet": " ".join(x for x in [s.nom, s.prenom] if x),
 		"email": s.email or "",

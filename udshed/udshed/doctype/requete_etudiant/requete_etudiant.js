@@ -12,6 +12,14 @@ frappe.ui.form.on("Requete Etudiant", {
 			(v) => frappe.call(api + "repondre", { requete: frm.doc.name, reponse: v.reponse, statut }).then(() => frm.reload_doc()),
 			statut === "Rejetée" ? __("Rejeter la requête") : __("Répondre"));
 		frm.add_custom_button(__("Répondre"), () => repondre("Répondue")).addClass("btn-primary");
+		// Réorienter vers le bon destinataire (décanat, doyen, comptabilité, DAA, Rectorat, Président).
+		frm.add_custom_button(__("Transférer"), () => frappe.prompt([
+			{ fieldname: "destinataire", fieldtype: "Select", label: __("Nouveau destinataire"), reqd: 1,
+			  options: (frappe.meta.get_docfield("Requete Etudiant", "destinataire").options || "").split("\n")
+				.filter((o) => o && o !== frm.doc.destinataire) },
+			{ fieldname: "note", fieldtype: "Small Text", label: __("Note (transmise à l'étudiant)") },
+		], (v) => frappe.call(api + "transferer", { requete: frm.doc.name, ...v }).then(() => frm.reload_doc()),
+		__("Transférer la requête")));
 		frm.add_custom_button(__("Rejeter"), () => repondre("Rejetée"));
 		frm.add_custom_button(__("Clôturer"), () => repondre("Clôturée"));
 		if (frm.doc.type_requete === "Réclamation de note") {

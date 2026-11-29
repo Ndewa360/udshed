@@ -17,7 +17,8 @@ from frappe.utils import cint, getdate
 from udshed.notifications import emettre
 from udshed.notifications.attentes import coordination, enseignants_du_cours, utilisateur_etudiant
 
-ROLES_GESTION = ("System Manager", "Coordonateur", "Agent de scolarité")
+ROLES_GESTION = ("System Manager", "Coordonateur", "Agent de scolarité", "Doyen", "Vice-Doyen", "Registration Manager",
+				 "Planning Manager")
 STATUTS = ("Présent", "Absent", "Retard", "Excusé")
 
 
@@ -105,11 +106,15 @@ def mes_seances(date_debut=None, date_fin=None):
 		cours = frappe.get_all("Course Teacher Item", filters={"enseignant": teacher}, pluck="parent")
 		filtres["cours"] = ["in", cours or [""]]
 	res = []
-	for item in frappe.get_all("Planning Item", filters=filtres, fields=["name", "cours", "date", "type", "salle"],
+	for item in frappe.get_all("Planning Item", filters=filtres,
+							   fields=["name", "cours", "date", "type", "salle", "cahier_contenu", "cahier_vise_par"],
 							   order_by="date desc", limit=200):
 		appel = frappe.db.get_value("Appel Seance", {"planning_item": item.name}, ["name", "absents"], as_dict=True)
+		vise, rempli = item.pop("cahier_vise_par"), item.pop("cahier_contenu")
+		cahier = "vise" if vise else ("rempli" if rempli else "")
 		res.append({**item, "intitule": frappe.db.get_value("Teaching Unit", item.cours, "intitule_cours"),
-					"appel": appel.name if appel else None, "absents": appel.absents if appel else None})
+					"appel": appel.name if appel else None, "absents": appel.absents if appel else None,
+					"cahier": cahier})
 	return res
 
 

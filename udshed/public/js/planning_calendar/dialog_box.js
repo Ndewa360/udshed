@@ -38,6 +38,25 @@ window.Udshed.Dialogs = {
         return ["En présentiel", "En ligne", "Hybride"];
     },
 
+    // Matériel pédagogique utilisé par la séance (libre sur ce créneau ; udshed/utils/materiel.py).
+    _materiel_field(day, half_day, planning_item, defaultValue) {
+        return {
+            fieldtype: "MultiSelectList",
+            label: __("Matériel pédagogique"),
+            fieldname: "materiels",
+            default: defaultValue || [],
+            description: __("Vidéoprojecteur, rallonge… seulement le matériel encore libre sur ce créneau."),
+            get_data(txt) {
+                return frappe.xcall("udshed.api.planning_calendar.materiels_disponibles", {
+                    day_of_week: frappe.datetime.obj_to_str(day), half_day, planning_item: planning_item || null
+                }).then((rows) => (rows || [])
+                    .filter((r) => r.restant > 0 || (defaultValue || []).includes(r.value))
+                    .filter((r) => !txt || (r.label + " " + r.description).toLowerCase().includes(txt.toLowerCase()))
+                    .map((r) => ({ value: r.value, label: r.label, description: r.description })));
+            }
+        };
+    },
+
     _room_field(defaultValue) {
         return {
             fieldtype: "Select",
@@ -123,6 +142,7 @@ window.Udshed.Dialogs = {
                 },
                 this._building_field(null, "salle"),
                 this._room_field(null),
+                this._materiel_field(day, half_day, null, []),
                 this._stage_field(0)
             ],
             primary_action_label: __("Créer"),
@@ -142,7 +162,8 @@ window.Udshed.Dialogs = {
                         half_day: half_day,
                         filiere: filter.filiere,
                         niveau: filter.niveau,
-                        pendant_stage: values.pendant_stage ? 1 : 0
+                        pendant_stage: values.pendant_stage ? 1 : 0,
+                        materiels: JSON.stringify(values.materiels || [])
                     },
                     callback: () => {
                         dialog.hide();
@@ -202,6 +223,7 @@ window.Udshed.Dialogs = {
                 },
                 this._building_field(item.batiment_name || item.batiment, "salle"),
                 this._room_field(item.salle_name || item.salle),
+                this._materiel_field(day, half_day, item.name, item.materiels_ids || []),
                 this._stage_field(item.pendant_stage),
                 {
                     // Pointage : par défaut la séance est pointée « Fait » automatiquement
@@ -238,7 +260,8 @@ window.Udshed.Dialogs = {
                         filiere: filter.filiere || null,
                         niveau: filter.niveau || null,
                         statut: values.statut || null,
-                        pendant_stage: values.pendant_stage ? 1 : 0
+                        pendant_stage: values.pendant_stage ? 1 : 0,
+                        materiels: JSON.stringify(values.materiels || [])
                     },
                     callback: () => {
                         dialog.hide();
@@ -263,7 +286,56 @@ window.Udshed.Dialogs = {
                 }, filter);
             });
         });
+        // Feuille de présence de la séance (modèle éditable) et cahier de texte (udshed/utils/cahier_texte.py).
+        dialog.$wrapper.find(".modal-footer").prepend(`
+            <button class="btn btn-default btn-feuille-presence"><i class="fa fa-print"></i> ${__("Feuille de présence")}</button>
+            <button class="btn btn-default btn-cahier-texte"><i class="fa fa-book"></i> ${__("Cahier de texte")}</button>
+        `);
+        dialog.$wrapper.find(".btn-feuille-presence").on("click", () =>
+            window.open(`/api/method/udshed.utils.cahier_texte.feuille_presence?planning_item=${encodeURIComponent(item.name)}`));
+        dialog.$wrapper.find(".btn-cahier-texte").on("click", () => {
+            dialog.hide();
+            Udshed.Dialogs.openCahierTexte(item.name);
+        });
         dialog.show();
+    },
+
+    // Cahier de texte et compte rendu d'une séance (enseignant, coordination, décanat).
+    openCahierTexte(planning_item, callback) {
+        frappe.xcall("udshed.utils.cahier_texte.seance", { planning_item }).then((s) => {
+            const visa = s.cahier_vise_par
+                ? __("Visé par {0} le {1}", [s.vise_par_nom, frappe.datetime.str_to_user(s.cahier_vise_le)])
+                : (s.cahier_rempli_par ? __("Rempli par {0} — non visé", [s.rempli_par_nom]) : __("Non rempli"));
+            const d = new frappe.ui.Dialog({
+                title: __("Cahier de texte — {0}", [s.intitule || s.cours]),
+                size: "large",
+                fields: [
+                    { fieldtype: "HTML", options: `<p class="text-muted">${frappe.utils.escape_html(frappe.datetime.str_to_user(s.date))}
+                        · ${frappe.utils.escape_html(s.horaire || "")} · ${frappe.utils.escape_html(s.type || "")}<br>${frappe.utils.escape_html(visa)}</p>` },
+                    { fieldtype: "Text", fieldname: "contenu", label: __("Contenu de la séance"), reqd: 1, default: s.cahier_contenu },
+                    { fieldtype: "Small Text", fieldname: "travaux", label: __("Travaux donnés aux étudiants"), default: s.cahier_travaux },
+                    { fieldtype: "Text", fieldname: "compte_rendu", label: __("Compte rendu (déroulement, difficultés, observations)"),
+                      default: s.compte_rendu }
+                ],
+                primary_action_label: __("Enregistrer"),
+                primary_action(v) {
+                    frappe.xcall("udshed.utils.cahier_texte.enregistrer", { planning_item, ...v }).then(() => {
+                        d.hide();
+                        frappe.show_alert({ message: __("Cahier de texte enregistré."), indicator: "green" });
+                        if (typeof callback === "function") callback();
+                    });
+                }
+            });
+            if (s.peut_viser && s.cahier_contenu && !s.cahier_vise_par) {
+                d.set_secondary_action_label(__("Viser"));
+                d.set_secondary_action(() => frappe.xcall("udshed.utils.cahier_texte.viser", { planning_item }).then(() => {
+                    d.hide();
+                    frappe.show_alert({ message: __("Cahier visé."), indicator: "green" });
+                    if (typeof callback === "function") callback();
+                }));
+            }
+            d.show();
+        });
     },
 
     openDuplicateWeekDialog(filter, currentWeekStart, callback) {

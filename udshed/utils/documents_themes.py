@@ -125,6 +125,9 @@ PAR_TYPE = {
 	"Liste d'émargement du concours": CONCOURS,
 	"Fiche de candidature": SCOLARITE, "Fiche de réinscription": SCOLARITE, "Fiche d'inscription": SCOLARITE,
 	"Reçu de paiement": BASE, "Planning hebdomadaire": PLANNING,
+	"Cahier de texte": FICHES, "Feuille de présence (cours)": FICHES, "Feuille de présence (CC)": FICHES,
+	"Répartition des groupes de surveillance": PV, "État des surveillances": PV, "Ticket de paiement": BASE,
+	"Décision de moratoire": SCOLARITE, "PV du conseil de discipline": SCOLARITE, "Dossier disciplinaire": SCOLARITE,
 }
 
 

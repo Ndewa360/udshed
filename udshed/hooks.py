@@ -46,6 +46,9 @@ role_home_page = {
 	"Doyen": "/desk/accueil-udshed",
 	"Vice-Doyen": "/desk/accueil-udshed",
 	"Directeur des Affaires Académiques": "/desk/accueil-udshed",
+	"Recteur": "/desk/accueil-udshed",
+	"Vice-Recteur": "/desk/accueil-udshed",
+	"Président": "/desk/accueil-udshed",
 	"Teacher": "/desk/accueil-udshed",
 	# Étudiant : directement son espace ; ses droits ne lui ouvrent que la barre « Mon espace étudiant ».
 	"Student": "/app/mon-espace-etudiant",
@@ -58,7 +61,7 @@ fixtures = [
     {
         "dt" : "Role",
         "filters": [
-            ["name","in",["System Manager","Workspace Manager","Script Manager","Teacher","Student","Guest","Desk User","Coordonateur","Planning Manager","Registration Manager","Agent de scolarité","Comptable","Correcteur","Responsable Diplomation","Responsable des partenariats","Responsable des stages","Doyen","Vice-Doyen","Directeur des Affaires Académiques"]]
+            ["name","in",["System Manager","Workspace Manager","Script Manager","Teacher","Student","Guest","Desk User","Coordonateur","Planning Manager","Registration Manager","Agent de scolarité","Comptable","Correcteur","Responsable Diplomation","Responsable des partenariats","Responsable des stages","Doyen","Vice-Doyen","Directeur des Affaires Académiques","Recteur","Vice-Recteur","Président"]]
         ]
     },
     {
@@ -219,6 +222,15 @@ permission_query_conditions = {
 	"Periode Stage": "udshed.perimetre_hooks.query_periode_stage",
 	"Convention Stage": "udshed.perimetre_hooks.query_convention_stage",
 	"Entreprise Partenaire": "udshed.perimetre_hooks.query_entreprise_partenaire",
+	"Demande Moratoire": "udshed.perimetre_hooks.query_demande_moratoire",
+	"Mesure Disciplinaire": "udshed.perimetre_hooks.query_mesure_disciplinaire",
+	"Ticket Paiement": "udshed.perimetre_hooks.query_ticket_paiement",
+	"Piece Enseignant": "udshed.perimetre_hooks.query_piece_enseignant",
+	"Groupe Surveillance": "udshed.perimetre_hooks.query_groupe_surveillance",
+	"Plan Surveillance": "udshed.perimetre_hooks.query_plan_surveillance",
+	"Surveillance Examen": "udshed.perimetre_hooks.query_surveillance_examen",
+	"Conseil Discipline": "udshed.perimetre_hooks.query_conseil_discipline",
+	"Materiel Pedagogique": "udshed.perimetre_hooks.query_materiel_pedagogique",
 }
 
 has_permission = {
@@ -249,6 +261,15 @@ has_permission = {
 	"Periode Stage": "udshed.perimetre_hooks.has_periode_stage",
 	"Convention Stage": "udshed.perimetre_hooks.has_convention_stage",
 	"Entreprise Partenaire": "udshed.perimetre_hooks.has_entreprise_partenaire",
+	"Demande Moratoire": "udshed.perimetre_hooks.has_demande_moratoire",
+	"Mesure Disciplinaire": "udshed.perimetre_hooks.has_mesure_disciplinaire",
+	"Ticket Paiement": "udshed.perimetre_hooks.has_ticket_paiement",
+	"Piece Enseignant": "udshed.perimetre_hooks.has_piece_enseignant",
+	"Groupe Surveillance": "udshed.perimetre_hooks.has_groupe_surveillance",
+	"Plan Surveillance": "udshed.perimetre_hooks.has_plan_surveillance",
+	"Surveillance Examen": "udshed.perimetre_hooks.has_surveillance_examen",
+	"Conseil Discipline": "udshed.perimetre_hooks.has_conseil_discipline",
+	"Materiel Pedagogique": "udshed.perimetre_hooks.has_materiel_pedagogique",
 }
 
 # Recherche des niveaux (table enfant de la filière) pour tous les champs Link qui y pointent :
@@ -290,8 +311,6 @@ standard_navbar_items = [
 
 # Automatisations (udshed/notifications) : réactions aux événements métier.
 doc_events = {
-	"Teaching Unit": {"on_update": "udshed.notifications.evenements.teaching_unit_modifie"},
-	"Planning Item": {"on_update": "udshed.notifications.evenements.seance_modifiee"},
 	"Convention Vacation": {"after_insert": "udshed.notifications.evenements.convention_creee"},
 	"Confirmation Saisie": {"on_update": "udshed.notifications.evenements.saisie_confirmee"},
 	"Deliberation Jury": {
@@ -309,6 +328,12 @@ doc_events = {
 					   "on_trash": "udshed.notifications.evenements.supprimer_jalon"},
 	"Inscription Academique": {"after_insert": "udshed.utils.frais.apres_inscription"},
 	"Academic Reregistration": {"after_insert": "udshed.utils.frais.apres_reinscription"},
+	# Lot UdM : un vacataire sans dossier renouvelé ne reçoit pas de cours ; matériel réservé au planning.
+	"Teaching Unit": {"on_update": "udshed.notifications.evenements.teaching_unit_modifie",
+					  "validate": "udshed.utils.dossier_enseignant.controler_affectations"},
+	"Planning Item": {"on_update": "udshed.notifications.evenements.seance_modifiee",
+					  "validate": "udshed.utils.materiel.controler_seance"},
+	"Echeance Etudiant": {"on_update": "udshed.utils.moratoire.echeance_modifiee"},
 }
 
 scheduler_events = {

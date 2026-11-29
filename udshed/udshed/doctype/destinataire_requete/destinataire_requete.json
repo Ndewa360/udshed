@@ -1,0 +1,40 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Destinataire Requete",
+ "owner": "Administrator",
+ "modified": "2026-11-30 09:00:00.000000",
+ "modified_by": "Administrator",
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "field_order": [
+  "type_requete",
+  "destinataire"
+ ],
+ "fields": [
+  {
+   "fieldname": "type_requete",
+   "fieldtype": "Select",
+   "label": "Type de requête",
+   "options": "Réclamation de note\nDemande de document\nCorrection d'état civil\nDemande de dérogation\nRequête financière\nRecours disciplinaire\nAutre",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "destinataire",
+   "fieldtype": "Select",
+   "label": "Destinataire par défaut",
+   "options": "Décanat (scolarité)\nDoyen / Vice-doyen\nComptabilité\nDirection des affaires académiques\nRecteur / Vice-Recteur\nPrésident",
+   "reqd": 1,
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [],
+ "istable": 1,
+ "editable_grid": 1
+}

@@ -25,10 +25,14 @@ def _sur(fn, *args):
 
 
 def quotidien():
+	from udshed.utils.cahier_texte import rappeler_cahiers
+	from udshed.utils.moratoire import suivre_moratoires
 	from udshed.utils.stages import rappel_soutenances
+	from udshed.utils.tickets import expirer_tickets
 
 	for fn in (relancer, reinscriptions, saisie_ouverte, saisie_rappels, rappel_examens, rappel_soutenances,
-			   jalons_non_prepares, echeances_frais, echecs_email, envoyer_resumes):
+			   jalons_non_prepares, suivre_moratoires, echeances_frais, expirer_tickets, rappeler_cahiers,
+			   echecs_email, envoyer_resumes):
 		_sur(fn)
 		frappe.db.commit()
 

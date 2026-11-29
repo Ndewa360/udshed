@@ -1,0 +1,295 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Demande Moratoire",
+ "owner": "Administrator",
+ "modified": "2026-11-30 10:00:00.000000",
+ "modified_by": "Administrator",
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "field_order": [
+  "student",
+  "nom_etudiant",
+  "filiere",
+  "cb1",
+  "academic_year",
+  "statut",
+  "date_demande",
+  "s_demande",
+  "echeance",
+  "reste_du",
+  "montant",
+  "cb2",
+  "date_souhaitee",
+  "motif",
+  "piece_justificative",
+  "s_avis",
+  "avis_comptable",
+  "commentaire_comptable",
+  "cb3",
+  "avis_par",
+  "avis_le",
+  "s_decision",
+  "date_moratoire",
+  "montant_accorde",
+  "motif_decision",
+  "cb4",
+  "decide_par",
+  "date_decision",
+  "code_verification"
+ ],
+ "fields": [
+  {
+   "fieldname": "student",
+   "fieldtype": "Link",
+   "label": "Étudiant",
+   "options": "Student",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "nom_etudiant",
+   "fieldtype": "Data",
+   "label": "Nom",
+   "fetch_from": "student.nom",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "filiere",
+   "fieldtype": "Link",
+   "label": "Filière",
+   "options": "Field of study",
+   "fetch_from": "student.filiere",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "academic_year",
+   "fieldtype": "Link",
+   "label": "Année académique",
+   "options": "Academic Year",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Demandée\nEn étude\nAccordée\nRefusée\nAnnulée\nRespectée\nNon respectée",
+   "default": "Demandée",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "date_demande",
+   "fieldtype": "Date",
+   "label": "Date de la demande",
+   "default": "Today",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s_demande",
+   "fieldtype": "Section Break",
+   "label": "Demande"
+  },
+  {
+   "fieldname": "echeance",
+   "fieldtype": "Link",
+   "label": "Échéance concernée",
+   "options": "Echeance Etudiant",
+   "description": "Vide : toutes les échéances non soldées de l'année."
+  },
+  {
+   "fieldname": "reste_du",
+   "fieldtype": "Currency",
+   "label": "Reste dû au moment de la demande",
+   "read_only": 1
+  },
+  {
+   "fieldname": "montant",
+   "fieldtype": "Currency",
+   "label": "Montant du moratoire",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "date_souhaitee",
+   "fieldtype": "Date",
+   "label": "Nouvelle échéance souhaitée",
+   "reqd": 1
+  },
+  {
+   "fieldname": "motif",
+   "fieldtype": "Small Text",
+   "label": "Motif",
+   "reqd": 1
+  },
+  {
+   "fieldname": "piece_justificative",
+   "fieldtype": "Attach",
+   "label": "Pièce justificative"
+  },
+  {
+   "fieldname": "s_avis",
+   "fieldtype": "Section Break",
+   "label": "Avis du service financier"
+  },
+  {
+   "fieldname": "avis_comptable",
+   "fieldtype": "Select",
+   "label": "Avis",
+   "options": "\nFavorable\nRéservé\nDéfavorable",
+   "read_only": 1
+  },
+  {
+   "fieldname": "commentaire_comptable",
+   "fieldtype": "Small Text",
+   "label": "Commentaire",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "avis_par",
+   "fieldtype": "Link",
+   "label": "Avis donné par",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "avis_le",
+   "fieldtype": "Datetime",
+   "label": "Avis donné le",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s_decision",
+   "fieldtype": "Section Break",
+   "label": "Décision du Rectorat"
+  },
+  {
+   "fieldname": "date_moratoire",
+   "fieldtype": "Date",
+   "label": "Échéance du moratoire",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "Date jusqu'à laquelle l'étudiant n'est ni en retard ni bloqué."
+  },
+  {
+   "fieldname": "montant_accorde",
+   "fieldtype": "Currency",
+   "label": "Montant accordé",
+   "read_only": 1
+  },
+  {
+   "fieldname": "motif_decision",
+   "fieldtype": "Small Text",
+   "label": "Observations / motif",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "decide_par",
+   "fieldtype": "Link",
+   "label": "Décidé par",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "date_decision",
+   "fieldtype": "Date",
+   "label": "Date de la décision",
+   "read_only": 1
+  },
+  {
+   "fieldname": "code_verification",
+   "fieldtype": "Data",
+   "label": "Code de vérification",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Comptable",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Recteur",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Vice-Recteur",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Registration Manager",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Directeur des Affaires Académiques",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "track_changes": 1,
+ "autoname": "format:MOR-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "title_field": "nom_etudiant",
+ "show_title_field_in_link": 1
+}

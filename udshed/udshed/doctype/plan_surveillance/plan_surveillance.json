@@ -1,0 +1,245 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Plan Surveillance",
+ "owner": "Administrator",
+ "modified": "2026-11-30 09:00:00.000000",
+ "modified_by": "Administrator",
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "field_order": [
+  "libelle",
+  "faculte",
+  "academic_year",
+  "session_examen",
+  "cb1",
+  "date_debut",
+  "date_fin",
+  "statut",
+  "s_rythme",
+  "rythme",
+  "calendrier",
+  "cb2",
+  "inclure_samedi",
+  "inclure_dimanche",
+  "seulement_jours_epreuve",
+  "s_groupes",
+  "groupes",
+  "s_affectations",
+  "affectations"
+ ],
+ "fields": [
+  {
+   "fieldname": "libelle",
+   "fieldtype": "Data",
+   "label": "Libellé",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "faculte",
+   "fieldtype": "Link",
+   "label": "Faculté",
+   "options": "Faculty",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "academic_year",
+   "fieldtype": "Link",
+   "label": "Année académique",
+   "options": "Academic Year",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "session_examen",
+   "fieldtype": "Link",
+   "label": "Session d'examen",
+   "options": "Session Examen"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "date_debut",
+   "fieldtype": "Date",
+   "label": "Du",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "date_fin",
+   "fieldtype": "Date",
+   "label": "Au",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Brouillon\nPublié",
+   "default": "Brouillon",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "s_rythme",
+   "fieldtype": "Section Break",
+   "label": "Rotation"
+  },
+  {
+   "fieldname": "rythme",
+   "fieldtype": "Select",
+   "label": "Un groupe par",
+   "options": "Créneau (demi-journée)\nJour",
+   "default": "Créneau (demi-journée)"
+  },
+  {
+   "fieldname": "calendrier",
+   "fieldtype": "Link",
+   "label": "Créneaux horaires",
+   "options": "Calendar Planing",
+   "depends_on": "eval:doc.rythme!=\"Jour\"",
+   "description": "Vide : matin (8 h – 12 h) et après-midi (13 h – 17 h)."
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "inclure_samedi",
+   "fieldtype": "Check",
+   "label": "Inclure le samedi",
+   "default": "1"
+  },
+  {
+   "fieldname": "inclure_dimanche",
+   "fieldtype": "Check",
+   "label": "Inclure le dimanche"
+  },
+  {
+   "fieldname": "seulement_jours_epreuve",
+   "fieldtype": "Check",
+   "label": "Seulement les créneaux où une épreuve est programmée",
+   "description": "Examens, CC et rattrapages des classes de la faculté inscrits au planning."
+  },
+  {
+   "fieldname": "s_groupes",
+   "fieldtype": "Section Break",
+   "label": "Groupes (ordre de passage)"
+  },
+  {
+   "fieldname": "groupes",
+   "fieldtype": "Table",
+   "label": "Groupes",
+   "options": "Plan Surveillance Groupe"
+  },
+  {
+   "fieldname": "s_affectations",
+   "fieldtype": "Section Break",
+   "label": "Répartition"
+  },
+  {
+   "fieldname": "affectations",
+   "fieldtype": "Table",
+   "label": "Affectations",
+   "options": "Affectation Surveillance"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Vice-Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Agent de scolarité",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Registration Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Directeur des Affaires Académiques",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Coordonateur",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "track_changes": 1,
+ "autoname": "format:PSV-{YYYY}-{####}",
+ "naming_rule": "Expression",
+ "title_field": "libelle"
+}

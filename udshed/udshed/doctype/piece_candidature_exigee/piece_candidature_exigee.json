@@ -1,0 +1,53 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Piece Candidature Exigee",
+ "owner": "Administrator",
+ "modified": "2026-11-30 09:00:00.000000",
+ "modified_by": "Administrator",
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "field_order": [
+  "piece",
+  "niveaux",
+  "obligatoire",
+  "champ_formulaire"
+ ],
+ "fields": [
+  {
+   "fieldname": "piece",
+   "fieldtype": "Data",
+   "label": "Pièce",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "niveaux",
+   "fieldtype": "Small Text",
+   "label": "Niveaux concernés",
+   "in_list_view": 1,
+   "description": "Séparés par des virgules (BTS 1, BTS 2, Licence 1, Licence 2, Licence 3, Master 1, Master 2). Vide : tous les niveaux."
+  },
+  {
+   "fieldname": "obligatoire",
+   "fieldtype": "Check",
+   "label": "Obligatoire",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "champ_formulaire",
+   "fieldtype": "Data",
+   "label": "Champ du formulaire",
+   "description": "Champ du formulaire de candidature qui contient déjà cette pièce (ex. id_photo)."
+  }
+ ],
+ "permissions": [],
+ "istable": 1,
+ "editable_grid": 1
+}

@@ -29,3 +29,4 @@ udshed.patches.documents_modeles
 udshed.patches.documents_design
 udshed.patches.planning_hachures
 udshed.patches.planning_coordonnateur
+udshed.patches.udm_cahier_charges

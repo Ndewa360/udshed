@@ -16,6 +16,7 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 				<button class="mee-onglet" data-onglet="documents" role="tab">${__("Mes documents")}</button>
 				<button class="mee-onglet" data-onglet="requetes" role="tab">${__("Mes requêtes")}</button>
 				<button class="mee-onglet" data-onglet="frais" role="tab">${__("Mes frais")}</button>
+				<button class="mee-onglet" data-onglet="discipline" role="tab">${__("Mon dossier disciplinaire")}</button>
 				<button class="mee-onglet" data-onglet="reinscription" role="tab">${__("Ma réinscription")}</button>
 			</div>
 			<div class="mee-zone"></div>
@@ -70,6 +71,7 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 		if (onglet === "documents") return documents();
 		if (onglet === "requetes") return requetes();
 		if (onglet === "frais") return frais();
+		if (onglet === "discipline") return discipline();
 		$zone.html(`<div class="mee-vide">${__("La réinscription se fait chaque année pendant la session ouverte.")}<br><br>
 			<a class="btn btn-primary btn-sm" href="/app/reinscription_etudiant">${__("Ouvrir ma réinscription")}</a></div>`);
 	}
@@ -180,16 +182,24 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 		frappe.call({ method: R + "mes_requetes" }).then((r) => {
 			const data = r.message || {};
 			const liste = (data.requetes || []).map((q) => `<tr><td>${esc(q.name)}</td><td>${esc(q.type_requete)}</td>
-				<td>${esc(q.objet)}</td><td>${esc(__(q.statut))}</td><td>${esc(q.reponse || "")}</td></tr>`).join("");
+				<td>${esc(q.destinataire || "")}</td><td>${esc(q.objet)}</td><td>${esc(__(q.statut))}</td><td>${esc(q.reponse || "")}</td></tr>`).join("");
 			$zone.html(`<div class="mb-2"><button class="btn btn-primary btn-sm mee-nouvelle">${__("Nouvelle requête")}</button></div>
 				${liste ? `<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr><th>${__("N°")}</th>
-				<th>${__("Type")}</th><th>${__("Objet")}</th><th>${__("Statut")}</th><th>${__("Réponse")}</th></tr></thead><tbody>${liste}</tbody></table></div>`
+				<th>${__("Type")}</th><th>${__("Adressée à")}</th><th>${__("Objet")}</th><th>${__("Statut")}</th><th>${__("Réponse")}</th></tr></thead><tbody>${liste}</tbody></table></div>`
 				: `<div class="mee-vide">${__("Aucune requête.")}</div>`}`);
 			$zone.find(".mee-nouvelle").on("click", () => {
+				const defauts = data.defauts || {};
 				const d = new frappe.ui.Dialog({
 					title: __("Nouvelle requête"),
 					fields: [
-						{ fieldtype: "Select", fieldname: "type_requete", label: __("Type"), reqd: 1, options: data.types || [] },
+						// Le destinataire est prérempli selon le type ; l'étudiant peut en choisir un autre.
+						{ fieldtype: "Select", fieldname: "type_requete", label: __("Type"), reqd: 1, options: data.types || [],
+						  change() {
+							const t = d.get_value("type_requete");
+							if (t && defauts[t]) d.set_value("destinataire", defauts[t]);
+						  } },
+						{ fieldtype: "Select", fieldname: "destinataire", label: __("Adressée à"), reqd: 1,
+						  options: data.destinataires || [], description: __("Prérempli selon le type de requête ; vous pouvez choisir un autre destinataire.") },
 						{ fieldtype: "Select", fieldname: "matiere", label: __("Matière concernée (réclamation de note)"),
 						  options: [""].concat((data.matieres || []).map((m) => ({ value: m.value, label: m.label }))),
 						  depends_on: "eval:doc.type_requete=='Réclamation de note'" },
@@ -206,6 +216,31 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 				});
 				d.show();
 			});
+		});
+	}
+
+	// Dossier disciplinaire : absences par année et par niveau, sanctions et récompenses (udshed/utils/discipline.py).
+	function discipline() {
+		$zone.html(`<div class="text-muted">${__("Chargement...")}</div>`);
+		frappe.call({ method: "udshed.utils.discipline.mon_dossier" }).then((r) => {
+			const d = r.message || {};
+			const abs = (d.absences || []).map((a) => `<tr><td>${esc(a.academic_year)}</td><td>${esc(a.niveau)}</td>
+				<td class="text-right">${esc(a.absents)}</td><td class="text-right">${esc(a.retards)}</td><td class="text-right">${esc(a.excuses)}</td>
+				<td>${(a.matieres || []).map((m) => esc(m.matiere) + " (" + esc(m.absents) + ")").join(", ")}</td></tr>`).join("");
+			const mes = (d.mesures || []).map((m) => `<tr><td>${esc(frappe.datetime.str_to_user(m.date))}</td>
+				<td><span class="indicator-pill ${m.nature === "Sanction" ? "red" : "green"}">${esc(__(m.nature))}</span></td>
+				<td>${esc(m.type_mesure)}</td><td>${esc(m.motif || "")}</td>
+				<td class="text-right">${m.montant ? esc(format_currency(m.montant)) : ""}</td><td>${esc(__(m.statut))}</td></tr>`).join("");
+			$zone.html(`<div class="mb-2"><a class="btn btn-default btn-sm" target="_blank"
+					href="/api/method/udshed.utils.discipline.telecharger_dossier?student=${encodeURIComponent(profil.name || "")}">${__("Télécharger mon dossier (PDF)")}</a></div>
+				<h6>${__("Absences")}</h6>
+				${abs ? `<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr><th>${__("Année")}</th><th>${__("Niveau")}</th>
+				<th class="text-right">${__("Absences")}</th><th class="text-right">${__("Retards")}</th><th class="text-right">${__("Excusées")}</th><th>${__("Matières")}</th></tr></thead>
+				<tbody>${abs}</tbody></table></div>` : `<div class="mee-vide">${__("Aucune absence enregistrée.")}</div>`}
+				<h6 class="mt-3">${__("Sanctions et récompenses")}</h6>
+				${mes ? `<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr><th>${__("Date")}</th><th>${__("Nature")}</th>
+				<th>${__("Mesure")}</th><th>${__("Motif")}</th><th class="text-right">${__("Montant")}</th><th>${__("Statut")}</th></tr></thead>
+				<tbody>${mes}</tbody></table></div>` : `<div class="mee-vide">${__("Aucune mesure.")}</div>`}`);
 		});
 	}
 
@@ -249,16 +284,84 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 			const couleur = { "Payée": "green", "En retard": "red", "À payer": "orange", "Exonérée": "blue" };
 			const bloque = (s.blocages || []).length
 				? `<div class="alert alert-danger">${__("Des frais en retard suspendent vos demandes de documents et votre réinscription. Régularisez auprès du service financier.")}</div>` : "";
+			// Ticket de paiement et demande de moratoire sur une échéance non soldée (utils/tickets.py, utils/moratoire.py).
+			const actions = (e) => (e.reste > 0 && e.statut !== "Exonérée")
+				? `<button class="btn btn-xs btn-default mee-ticket" data-e="${esc(e.name)}" data-reste="${esc(e.reste)}">${__("Ticket de paiement")}</button>
+				   <button class="btn btn-xs btn-default mee-moratoire" data-e="${esc(e.name)}" data-reste="${esc(e.reste)}">${__("Moratoire")}</button>` : "";
 			const ech = s.echeances.map((e) => `<tr><td>${esc(e.libelle)}<div class="text-muted small">${esc(e.academic_year)}</div></td>
 				<td>${esc(frappe.datetime.str_to_user(e.date_echeance))}</td><td class="text-right">${montant(e.montant)}</td>
 				<td class="text-right">${montant(e.montant_paye)}</td><td class="text-right">${montant(e.reste)}</td>
-				<td><span class="indicator-pill ${couleur[e.statut] || "gray"}">${esc(__(e.statut))}</span></td></tr>`).join("");
+				<td><span class="indicator-pill ${couleur[e.statut] || "gray"}">${esc(__(e.statut))}</span></td><td>${actions(e)}</td></tr>`).join("");
+			$zone.off("click.frais").on("click.frais", ".mee-ticket", function () {
+				const echeance = $(this).data("e"), reste = $(this).data("reste");
+				frappe.call({ method: "udshed.utils.tickets.options" }).then((o) => {
+					const moyens = ((o.message || {}).moyens || []);
+					const d = new frappe.ui.Dialog({
+						title: __("Générer un ticket de paiement"),
+						fields: [
+							{ fieldtype: "Select", fieldname: "moyen", label: __("Moyen de paiement"), reqd: 1, options: moyens.map((m) => m.moyen),
+							  change() {
+								const m = moyens.find((x) => x.moyen === d.get_value("moyen"));
+								d.fields_dict.aide.$wrapper.html(m && m.instructions ? `<p class="text-muted small">${esc(m.instructions)}</p>` : "");
+							  } },
+							{ fieldtype: "HTML", fieldname: "aide" },
+							{ fieldtype: "Data", fieldname: "etablissement_financier", label: __("Banque / microfinance"),
+							  depends_on: "eval:['Banque','Microfinance'].includes(doc.moyen)" },
+							{ fieldtype: "Currency", fieldname: "montant", label: __("Montant"), default: reste, reqd: 1 },
+						],
+						primary_action_label: __("Générer"),
+						primary_action: (v) => frappe.call({ method: "udshed.utils.tickets.generer_ticket", args: { echeance, ...v } })
+							.then((t) => {
+								d.hide();
+								window.open(`/api/method/udshed.utils.tickets.telecharger?ticket=${encodeURIComponent(t.message.name)}`);
+								frais(s.academic_year);
+							}),
+					});
+					d.show();
+				});
+			}).on("click.frais", ".mee-moratoire", function () {
+				const echeance = $(this).data("e"), reste = $(this).data("reste");
+				const d = new frappe.ui.Dialog({
+					title: __("Demander un moratoire"),
+					fields: [
+						{ fieldtype: "HTML", options: `<p class="text-muted small">${__("Votre demande est étudiée par le service financier puis décidée par le Rectorat. Accordé, le moratoire suspend le retard et les blocages jusqu'à la nouvelle échéance.")}</p>` },
+						{ fieldtype: "Currency", fieldname: "montant", label: __("Montant concerné"), default: reste, reqd: 1 },
+						{ fieldtype: "Date", fieldname: "date_souhaitee", label: __("Nouvelle échéance souhaitée"), reqd: 1 },
+						{ fieldtype: "Small Text", fieldname: "motif", label: __("Motif"), reqd: 1 },
+						{ fieldtype: "Attach", fieldname: "piece_justificative", label: __("Pièce justificative") },
+					],
+					primary_action_label: __("Envoyer la demande"),
+					primary_action: (v) => frappe.call({ method: "udshed.utils.moratoire.demander", args: { echeance, ...v } }).then(() => {
+						d.hide();
+						frappe.show_alert({ message: __("Demande de moratoire envoyée."), indicator: "green" });
+						frais(s.academic_year);
+					}),
+				});
+				d.show();
+			});
+			// Tickets et moratoires déjà demandés (chargés après la situation).
+			Promise.all([frappe.xcall("udshed.utils.tickets.mes_tickets"), frappe.xcall("udshed.utils.moratoire.mes_moratoires")])
+				.then(([t, m]) => {
+					const tickets = ((t || {}).tickets || []).map((x) => `<tr><td><b>${esc(x.code)}</b></td><td>${esc(x.raison)}${x.libelle ? " — " + esc(x.libelle) : ""}</td>
+						<td class="text-right">${montant(x.montant)}</td><td>${esc(x.moyen)}</td><td>${esc(__(x.statut))}</td>
+						<td><a href="/api/method/udshed.utils.tickets.telecharger?ticket=${encodeURIComponent(x.name)}" target="_blank">${__("Ticket")}</a></td></tr>`).join("");
+					const mor = (m || []).map((x) => `<tr><td>${esc(frappe.datetime.str_to_user(x.date_demande))}</td><td class="text-right">${montant(x.montant)}</td>
+						<td>${esc(frappe.datetime.str_to_user(x.date_souhaitee))}</td><td>${esc(__(x.statut))}${x.date_moratoire ? " — " + __("jusqu'au {0}", [esc(frappe.datetime.str_to_user(x.date_moratoire))]) : ""}
+						${x.motif_decision ? `<div class="text-muted small">${esc(x.motif_decision)}</div>` : ""}</td>
+						<td>${["Demandée", "En étude"].includes(x.statut) ? "" : `<a href="/api/method/udshed.utils.moratoire.telecharger_decision?demande=${encodeURIComponent(x.name)}" target="_blank">${__("Décision")}</a>`}</td></tr>`).join("");
+					$zone.append(`${tickets ? `<h6 class="mt-3">${__("Mes tickets de paiement")}</h6><p class="text-muted small">${__("Payez avec le moyen choisi en donnant le code du ticket : le service financier confirme le paiement et vous délivre le reçu.")}</p>
+						<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr><th>${__("Code")}</th><th>${__("Objet")}</th>
+						<th class="text-right">${__("Montant")}</th><th>${__("Moyen")}</th><th>${__("Statut")}</th><th></th></tr></thead><tbody>${tickets}</tbody></table></div>` : ""}
+						${mor ? `<h6 class="mt-3">${__("Mes demandes de moratoire")}</h6><div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr>
+						<th>${__("Demandée le")}</th><th class="text-right">${__("Montant")}</th><th>${__("Échéance souhaitée")}</th><th>${__("Décision")}</th><th></th></tr></thead>
+						<tbody>${mor}</tbody></table></div>` : ""}`);
+				});
 			const pai = (s.paiements || []).map((p) => `<tr><td>${esc(frappe.datetime.str_to_user(p.date_paiement))}</td>
 				<td class="text-right">${montant(p.montant)}</td><td>${esc(p.mode)}</td>
 				<td><a href="/api/method/udshed.utils.frais.recu?paiement=${encodeURIComponent(p.name)}" target="_blank">${__("Reçu")}</a></td></tr>`).join("");
 			$zone.html(`${choix}${bloque}<p><strong>${__("Reste à payer")} : ${montant(s.total_du)}</strong></p>
 				<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr><th>${__("Échéance")}</th><th>${__("Date")}</th>
-				<th class="text-right">${__("Montant")}</th><th class="text-right">${__("Payé")}</th><th class="text-right">${__("Reste")}</th><th>${__("Statut")}</th></tr></thead>
+				<th class="text-right">${__("Montant")}</th><th class="text-right">${__("Payé")}</th><th class="text-right">${__("Reste")}</th><th>${__("Statut")}</th><th></th></tr></thead>
 				<tbody>${ech}</tbody></table></div>
 				${pai ? `<h6 class="mt-3">${__("Paiements")}</h6><div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr>
 				<th>${__("Date")}</th><th class="text-right">${__("Montant")}</th><th>${__("Mode")}</th><th></th></tr></thead><tbody>${pai}</tbody></table></div>` : ""}`);

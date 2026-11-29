@@ -203,6 +203,155 @@ def query_periode_saisie_notes(user=None):
 	return f"{cond} or `tabPeriode Saisie Notes`.`faculte` in ({liste})" if facs else cond
 
 
+# ---------------------------------------------------------------------- #
+#  Lot « cahier des charges UdM »
+# ---------------------------------------------------------------------- #
+DAA = "Directeur des Affaires Académiques"
+
+
+def _esc(valeurs):
+	return ", ".join(frappe.db.escape(v) for v in valeurs)
+
+
+# Documents d'un étudiant (moratoire, discipline) : périmètre par filière + l'étudiant ne voit que les siens.
+def _etudiant_proprietaire(doctype):
+	from udshed import permissions as perms
+
+	base_q, base_h = globals()[f"query_{_slug(doctype)}"], globals()[f"has_{_slug(doctype)}"]
+
+	def query(user=None):
+		user = user or frappe.session.user
+		return _et(perms._query_proprietaire(doctype, user), base_q(user))
+
+	def has(doc, ptype=None, user=None, debug=False):
+		user = user or frappe.session.user
+		if perms._permission_proprietaire(doc, user) is False:
+			return False
+		return base_h(doc, ptype, user)
+
+	return query, has
+
+
+for _dt in ("Demande Moratoire", "Mesure Disciplinaire"):
+	REGLES[_dt] = ("student", "student")
+	globals()[f"query_{_slug(_dt)}"], globals()[f"has_{_slug(_dt)}"] = _fabriquer(_dt)
+	globals()[f"query_{_slug(_dt)}"], globals()[f"has_{_slug(_dt)}"] = _etudiant_proprietaire(_dt)
+
+
+# Requêtes : seules les personnes du DESTINATAIRE les voient (le doyen voit aussi celles du décanat).
+_query_requete_base, _has_requete_base = query_requete_etudiant, has_requete_etudiant  # noqa: F821
+
+
+def query_requete_etudiant(user=None):
+	from udshed import permissions as perms
+	from udshed.api.requetes import DECANAT, destinataires_visibles
+
+	user = user or frappe.session.user
+	base = _query_requete_base(user)
+	if perms._etudiant_seul(user):
+		return base
+	visibles = destinataires_visibles(user)
+	if visibles is None:
+		return base
+	if not visibles:
+		return _et(base, "1=0")
+	valeurs = list(visibles) + ([""] if DECANAT in visibles else [])
+	return _et(base, f"ifnull(`tabRequete Etudiant`.`destinataire`, '') in ({_esc(valeurs)})")
+
+
+def has_requete_etudiant(doc, ptype=None, user=None, debug=False):
+	from udshed import permissions as perms
+	from udshed.api.requetes import peut_traiter
+
+	user = user or frappe.session.user
+	if _has_requete_base(doc, ptype, user) is False:
+		return False
+	if perms._etudiant_seul(user) or ptype == "create":
+		return True
+	return peut_traiter(doc, user)
+
+
+# Tickets de paiement : le service financier voit tout ; un étudiant ou un enseignant, les siens.
+ROLES_TICKETS = {"System Manager", "Comptable", "Registration Manager", DAA}
+
+
+def _teacher_de(user):
+	return frappe.db.get_value("Teacher", {"user": user}, "name") or frappe.db.get_value("Teacher", {"email": user}, "name")
+
+
+def query_ticket_paiement(user=None):
+	from udshed import permissions as perms
+
+	user = user or frappe.session.user
+	if user == "Administrator" or set(frappe.get_roles(user)) & ROLES_TICKETS:
+		return ""
+	conds = []
+	student = perms._student_de(user)
+	if student:
+		conds.append(f"`tabTicket Paiement`.`student` = {frappe.db.escape(student)}")
+	teacher = _teacher_de(user)
+	if teacher:
+		conds.append(f"`tabTicket Paiement`.`teacher` = {frappe.db.escape(teacher)}")
+	return " or ".join(f"({c})" for c in conds) or "1=0"
+
+
+def has_ticket_paiement(doc, ptype=None, user=None, debug=False):
+	from udshed import permissions as perms
+
+	user = user or frappe.session.user
+	if user == "Administrator" or set(frappe.get_roles(user)) & ROLES_TICKETS:
+		return True
+	return bool((doc.get("student") and doc.get("student") == perms._student_de(user))
+				or (doc.get("teacher") and doc.get("teacher") == _teacher_de(user)))
+
+
+# Pièces du dossier enseignant : l'enseignant ne voit que les siennes (CV, diplômes…).
+ROLES_PIECES_ENS = {"System Manager", "Responsable des partenariats", "Doyen", "Vice-Doyen", DAA}
+
+
+def query_piece_enseignant(user=None):
+	user = user or frappe.session.user
+	if user == "Administrator" or set(frappe.get_roles(user)) & ROLES_PIECES_ENS:
+		return ""
+	teacher = _teacher_de(user)
+	return f"`tabPiece Enseignant`.`teacher` = {frappe.db.escape(teacher)}" if teacher else "1=0"
+
+
+def has_piece_enseignant(doc, ptype=None, user=None, debug=False):
+	user = user or frappe.session.user
+	if user == "Administrator" or set(frappe.get_roles(user)) & ROLES_PIECES_ENS:
+		return True
+	return bool(doc.get("teacher")) and doc.get("teacher") == _teacher_de(user)
+
+
+# Surveillance, discipline, matériel : périmètre par faculté (doyen, agents de scolarité de ses filières).
+DOCTYPES_FACULTE = {"Groupe Surveillance": False, "Plan Surveillance": False, "Surveillance Examen": False,
+					"Conseil Discipline": False, "Materiel Pedagogique": True}
+
+
+def _fabriquer_faculte(doctype, commun):
+	def query(user=None):
+		facs = _facultes_autorisees(user or frappe.session.user)
+		if facs is None:
+			return ""
+		cond = f"`tab{doctype}`.`faculte` in ({_esc(facs)})" if facs else "1=0"
+		if commun:
+			cond = f"ifnull(`tab{doctype}`.`faculte`, '') = '' or {cond}" if facs else f"ifnull(`tab{doctype}`.`faculte`, '') = ''"
+		return cond
+
+	def has(doc, ptype=None, user=None, debug=False):
+		facs = _facultes_autorisees(user or frappe.session.user)
+		if facs is None or ptype == "create" or (commun and not doc.get("faculte")):
+			return True
+		return doc.get("faculte") in facs
+
+	return query, has
+
+
+for _dt, _commun in DOCTYPES_FACULTE.items():
+	globals()[f"query_{_slug(_dt)}"], globals()[f"has_{_slug(_dt)}"] = _fabriquer_faculte(_dt, _commun)
+
+
 def hooks():
 	"""Valeurs des hooks permission_query_conditions et has_permission (voir hooks.py)."""
 	toutes = list(REGLES) + [dt for dt in DOCTYPES_STAGE if dt not in REGLES]

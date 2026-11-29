@@ -153,6 +153,7 @@ def generate_planning_pdf(filters):
 			"type": item.get("type"),
 			"batiment": item.get("batiment"),
 			"salle": item.get("salle"),
+			"materiels": item.get("materiels") or "",
 			"teachers": item.get("teachers") or [],
 			"mode": item.get("mode"),
 			"filiere": item.get("filiere"),

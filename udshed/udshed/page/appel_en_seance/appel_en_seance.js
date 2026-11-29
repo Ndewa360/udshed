@@ -27,10 +27,40 @@ frappe.pages["appel-en-seance"].on_page_load = function (wrapper) {
 	</style>`).appendTo(page.main);
 	const $racine = $(`<div class="app"></div>`).appendTo(page.main);
 
+	// Cahier de texte : même fenêtre que dans le planning (public/js/planning_calendar/dialog_box.js).
+	const cahier = (planning_item) => frappe.require("/assets/udshed/js/planning_calendar/dialog_box.js", () =>
+		Udshed.Dialogs.openCahierTexte(planning_item, liste));
+	const feuille = (args) => window.open("/api/method/udshed.utils.cahier_texte.feuille_presence?" + $.param(args));
+	const gestion = frappe.user_roles.some((r) => ["System Manager", "Coordonateur", "Agent de scolarité", "Registration Manager",
+		"Doyen", "Vice-Doyen", "Planning Manager"].includes(r));
+
+	function outils() {
+		page.clear_inner_toolbar && page.clear_inner_toolbar();
+		page.add_inner_button(__("Cahier de texte d'un cours (PDF)"), () => {
+			frappe.prompt([
+				{ fieldname: "teaching_unit", fieldtype: "Link", options: "Teaching Unit", label: __("Cours"), reqd: 1 },
+				{ fieldname: "debut", fieldtype: "Date", label: __("Du") },
+				{ fieldname: "fin", fieldtype: "Date", label: __("Au") },
+			], (v) => window.open("/api/method/udshed.utils.cahier_texte.telecharger?" + $.param(v)),
+			__("Télécharger le cahier de texte"));
+		});
+		if (gestion) {
+			page.add_inner_button(__("Feuille de présence d'une classe"), () => {
+				frappe.prompt([
+					{ fieldname: "filiere", fieldtype: "Link", options: "Field of study", label: __("Filière"), reqd: 1 },
+					{ fieldname: "niveau", fieldtype: "Link", options: "Field of study Level", label: __("Niveau"), reqd: 1,
+					  get_query: () => ({ filters: { parent: cur_dialog && cur_dialog.get_value("filiere") } }) },
+					{ fieldname: "type_feuille", fieldtype: "Select", options: ["Cours", "CC"], label: __("Feuille"), default: "Cours" },
+					{ fieldname: "date", fieldtype: "Date", label: __("Date"), default: frappe.datetime.get_today() },
+				], (v) => feuille({ ...v, type_feuille: v.type_feuille === "CC" ? "CC" : "Cours" }), __("Feuille de présence"));
+			});
+		}
+	}
+
 	function liste() {
 		page.clear_primary_action();
-		page.set_title(__("Appel en séance"));
-		$racine.html(`<p class="text-muted">${__("Vos séances des 7 derniers jours et de demain. Touchez une séance pour faire l'appel.")}</p>`);
+		page.set_title(__("Appel et cahier de texte"));
+		$racine.html(`<p class="text-muted">${__("Vos séances des 7 derniers jours et de demain : appel, cahier de texte et feuille de présence.")}</p>`);
 		frappe.call({ method: "udshed.utils.assiduite.mes_seances", type: "GET" }).then((r) => {
 			const seances = r.message || [];
 			if (!seances.length) {
@@ -40,13 +70,27 @@ frappe.pages["appel-en-seance"].on_page_load = function (wrapper) {
 			seances.forEach((s) => {
 				const etat = s.appel
 					? `<span class="indicator-pill ${s.absents ? "orange" : "green"} app-etat">${__("Appel fait")} · ${__("{0} absent(s)", [s.absents || 0])}</span>`
-					: `<span class="indicator-pill gray app-etat">${__("À faire")}</span>`;
-				$(`<div class="app-seance"><div><div><strong>${esc(s.intitule || s.cours)}</strong> · ${esc(s.type)}</div>
-					<div class="app-quand">${esc(frappe.datetime.str_to_user(s.date))}${s.salle ? " · " + esc(s.salle) : ""}</div></div>${etat}</div>`)
-					.on("click", () => appel(s.name)).appendTo($racine);
+					: `<span class="indicator-pill gray app-etat">${__("Appel à faire")}</span>`;
+				const etat_cahier = s.cahier === "vise" ? `<span class="indicator-pill green app-etat">${__("Cahier visé")}</span>`
+					: s.cahier === "rempli" ? `<span class="indicator-pill blue app-etat">${__("Cahier rempli")}</span>`
+					: `<span class="indicator-pill gray app-etat">${__("Cahier à remplir")}</span>`;
+				const $s = $(`<div class="app-seance"><div><div><strong>${esc(s.intitule || s.cours)}</strong> · ${esc(s.type)}</div>
+					<div class="app-quand">${esc(frappe.datetime.str_to_user(s.date))}${s.salle ? " · " + esc(s.salle) : ""}</div>
+					<div class="app-actions" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+						<button class="btn btn-xs btn-default app-a">${__("Appel")}</button>
+						<button class="btn btn-xs btn-default app-c">${__("Cahier de texte")}</button>
+						<button class="btn btn-xs btn-default app-f">${__("Feuille de présence")}</button></div></div>
+					<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">${etat}${etat_cahier}</div></div>`)
+					.appendTo($racine);
+				$s.find(".app-a").on("click", (e) => { e.stopPropagation(); appel(s.name); });
+				$s.find(".app-c").on("click", (e) => { e.stopPropagation(); cahier(s.name); });
+				$s.find(".app-f").on("click", (e) => { e.stopPropagation(); feuille({ planning_item: s.name }); });
+				$s.on("click", () => appel(s.name));
 			});
 		});
 	}
+
+	outils();
 
 	function appel(planning_item) {
 		frappe.call({ method: "udshed.utils.assiduite.preparer_appel", args: { planning_item }, type: "GET" }).then((r) => {

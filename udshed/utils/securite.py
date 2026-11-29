@@ -29,6 +29,9 @@ ROLES_PERSONNEL = frozenset(
 		"Doyen",
 		"Vice-Doyen",
 		"Directeur des Affaires Académiques",
+		"Recteur",
+		"Vice-Recteur",
+		"Président",
 		"Teacher",
 	}
 )

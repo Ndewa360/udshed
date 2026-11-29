@@ -341,6 +341,29 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 		if (d.remittance_receipt) docs_html += '<a href="' + d.remittance_receipt + '" target="_blank" class="btn btn-sm btn-outline-secondary">Reçu</a> ';
 		if (!docs_html) docs_html = '<span style="color:#6b6d7a;">Aucun document</span>';
 
+		// Pièces exigées selon le niveau (udshed/utils/pieces_candidature.py) et avis des enseignants permanents.
+		var esc = frappe.utils.escape_html;
+		var dossier = d.dossier || { pieces: [], manquantes: [] };
+		var couleur = { "Validée": "#15803d", "Rejetée": "#b42318", "Déposée": "#1d4ed8", "Manquante": "#b42318" };
+		var pieces_html = (dossier.pieces || []).map(function (p) {
+			var lien = p.fichier ? '<a href="' + esc(p.fichier) + '" target="_blank">' + __('Ouvrir') + '</a>' : '';
+			var actions = p.fichier && (d.droits || {}).decider
+				? ' <button class="btn btn-xs btn-default cc-piece" data-piece="' + esc(p.piece) + '" data-statut="Validée">' + __('Valider') + '</button>'
+				+ ' <button class="btn btn-xs btn-default cc-piece" data-piece="' + esc(p.piece) + '" data-statut="Rejetée">' + __('Rejeter') + '</button>' : '';
+			return '<tr><td style="padding:3px 6px 3px 0">' + esc(p.piece) + (p.obligatoire ? ' *' : '') + '</td>'
+				+ '<td style="color:' + (couleur[p.statut] || '#475467') + '">' + esc(p.statut) + (p.commentaire ? ' — ' + esc(p.commentaire) : '') + '</td>'
+				+ '<td>' + lien + actions + '</td></tr>';
+		}).join('');
+		var manquantes_html = (dossier.manquantes || []).length
+			? '<div style="margin-top:6px;color:#b42318;font-size:13px;"><strong>' + __('Dossier incomplet') + ' :</strong> ' + esc(dossier.manquantes.join(', ')) + '</div>'
+			: '<div style="margin-top:6px;color:#15803d;font-size:13px;">' + __('Toutes les pièces obligatoires sont fournies.') + '</div>';
+		var avis_html = (d.avis_enseignants || []).map(function (a) {
+			var c = { Favorable: '#15803d', 'Réservé': '#b54708', 'Défavorable': '#b42318' }[a.avis] || '#475467';
+			return '<div style="padding:3px 0;font-size:13px;"><strong style="color:' + c + '">' + esc(a.avis) + '</strong> — '
+				+ esc(a.nom_enseignant || '') + (a.commentaire ? ' : ' + esc(a.commentaire) : '') + '</div>';
+		}).join('') || '<span style="color:#6b6d7a;">' + __('Aucun avis pour le moment.') + '</span>';
+		docs_html += '<table style="width:100%;margin-top:8px;font-size:13px;"><tbody>' + pieces_html + '</tbody></table>' + manquantes_html;
+
 		var modal_html = `
 			<div class="cc-modal-overlay" id="cc-modal">
 				<div class="cc-modal">
@@ -394,6 +417,11 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 						</div>
 
 						<div class="cc-detail-section">
+							<h4>Avis des enseignants</h4>
+							${avis_html}
+						</div>
+
+						<div class="cc-detail-section">
 							<h4>Statut</h4>
 							<div><span class="cc-badge ${badge_class(d.candidature_status)}">${frappe.utils.escape_html(d.candidature_status)}</span></div>
 							<div style="margin-top:8px;font-size:13px;color:#3c3e44;"><strong>Admission :</strong> ${d.mode_admission === 'Concours' ? 'sur concours (' + frappe.utils.escape_html(d.concours) + ')' : 'sur dossier'}</div>
@@ -420,6 +448,24 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 		$page.find('#cc-modal').on('click', function (e) {
 			if ($(e.target).is('.cc-modal-overlay') || $(e.target).is('.cc-modal-close')) {
 				$page.find('#cc-modal-slot').empty();
+			}
+		});
+
+		// Contrôle d'une pièce du dossier
+		$page.find('.cc-piece').on('click', function () {
+			var piece = $(this).data('piece'), statut = $(this).data('statut');
+			var envoyer = function (commentaire) {
+				frappe.call({
+					method: 'udshed.utils.pieces_candidature.controler_piece',
+					args: { candidature: d.name, piece: piece, statut: statut, commentaire: commentaire || '' },
+					callback: function () { open_detail(d.name); }
+				});
+			};
+			if (statut === 'Rejetée') {
+				frappe.prompt({ fieldtype: 'Small Text', fieldname: 'motif', label: __('Ce qui ne va pas (envoyé au candidat)'), reqd: 1 },
+					function (v) { envoyer(v.motif); }, __('Rejeter la pièce'));
+			} else {
+				envoyer('');
 			}
 		});
 

@@ -648,8 +648,14 @@ def get_candidate_detail(name):
 			"mention": row.mention,
 		})
 
+	from udshed.utils import pieces_candidature
+
+	avis = frappe.get_all("Avis Candidature", filters={"candidature": doc.name},
+						  fields=["nom_enseignant", "avis", "commentaire", "date_avis"], order_by="date_avis desc")
 	return {
 		"droits": droits_candidature(doc),
+		"dossier": pieces_candidature.etat(doc),
+		"avis_enseignants": avis,
 		"name": doc.name,
 		"first_name": doc.first_name,
 		"last_name": doc.last_name,
@@ -705,6 +711,10 @@ def update_candidate_status(name, new_status, comment=None):
 		desister_candidature(name, comment)
 		return {"ok": True, "old_status": old_status, "new_status": new_status}
 	old_status = doc.candidature_status
+	if new_status in ("Accepté", "Autorisé à concourir"):
+		from udshed.utils import pieces_candidature
+
+		pieces_candidature.exiger_complet(doc)
 
 	doc.candidature_status = new_status
 	if comment:

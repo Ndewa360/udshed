@@ -1,6 +1,6 @@
 {
  "app": "udshed",
- "creation": "2026-11-29 21:00:00.000000",
+ "creation": "2026-11-30 10:00:00.000000",
  "docstatus": 0,
  "doctype": "Sidebar",
  "header_icon": "calendar",
@@ -74,6 +74,23 @@
    "idx": 4
   },
   {
+   "type": "Link",
+   "label": "Matériel pédagogique",
+   "link_type": "DocType",
+   "icon": "projector",
+   "child": 1,
+   "indent": 0,
+   "collapsible": 1,
+   "keep_closed": 0,
+   "show_arrow": 0,
+   "hidden": 0,
+   "added": 0,
+   "is_default_module": 0,
+   "open_in_new_tab": 0,
+   "link_to": "Materiel Pedagogique",
+   "idx": 5
+  },
+  {
    "type": "Section Break",
    "label": "Enseignements de l'année",
    "icon": "book",
@@ -87,7 +104,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 5
+   "idx": 6
   },
   {
    "type": "Link",
@@ -104,7 +121,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "grille-denseignement",
-   "idx": 6
+   "idx": 7
   },
   {
    "type": "Link",
@@ -121,7 +138,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "course-management",
-   "idx": 7
+   "idx": 8
   },
   {
    "type": "Link",
@@ -138,7 +155,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Teacher",
-   "idx": 8
+   "idx": 9
   },
   {
    "type": "Section Break",
@@ -154,7 +171,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 9
+   "idx": 10
   },
   {
    "type": "Link",
@@ -171,7 +188,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Course",
-   "idx": 10
+   "idx": 11
   },
   {
    "type": "Link",
@@ -188,10 +205,10 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Teaching Unit",
-   "idx": 11
+   "idx": 12
   }
  ],
- "modified": "2026-11-29 21:00:00.000000",
+ "modified": "2026-11-30 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Planning académique",

@@ -58,7 +58,112 @@ frappe.pages["mes-documents-enseignant"].on_page_load = function (wrapper) {
 			${lignes ? `<table><thead><tr><th>${__("Cours")}</th><th>${__("Classes")}</th><th>${__("Type")}</th>
 				<th class="n">${__("Prévu (h)")}</th><th class="n">${__("Fait (h)")}</th><th class="n">${__("Avancement")}</th></tr></thead>
 				<tbody>${lignes}</tbody></table>` : `<div class="vide">${__("Aucun cours ne vous est affecté pour cette année.")}</div>`}
+			<div class="md-dossier"></div><div class="md-surveillances"></div><div class="md-tickets"></div>
 		`);
+		dossier();
+		surveillances();
+		tickets();
+	}
+
+	// ---- Mon dossier : pièces (CV, diplômes…) et renouvellement de la vacation (udshed/utils/dossier_enseignant.py)
+	const DE = "udshed.utils.dossier_enseignant.";
+	const couleur = { "Validée": "green", "Déposée": "blue", "Rejetée": "red", "Manquante": "orange" };
+	function dossier() {
+		frappe.xcall(DE + "mon_dossier", { academic_year: annee }).then((d) => {
+			const exig = (d.exigences || []).map((e) => `<tr><td>${esc(e.piece)}${e.obligatoire ? " *" : ""}${e.annuelle ? ` <span class="text-muted small">(${__("chaque année")})</span>` : ""}</td>
+				<td><span class="indicator-pill ${couleur[e.statut] || "gray"}">${esc(__(e.statut))}</span>${e.commentaire ? `<div class="text-muted small">${esc(e.commentaire)}</div>` : ""}</td></tr>`).join("");
+			const pieces = (d.pieces || []).map((p) => `<tr><td>${esc(p.type_piece)}${p.libelle ? " — " + esc(p.libelle) : ""}</td><td>${esc(p.academic_year || "")}</td>
+				<td><a href="${esc(p.fichier)}" target="_blank">${__("Ouvrir")}</a></td><td>${esc(__(p.statut))}</td>
+				<td>${p.statut !== "Validée" ? `<button class="btn btn-xs btn-default md-retirer" data-p="${esc(p.name)}">${__("Retirer")}</button>` : ""}</td></tr>`).join("");
+			const conv = d.convention ? __("Convention {0} : {1}", [d.annee, __(d.convention.statut)]) : "";
+			const renouveler = d.statut === "Vacataire" && !d.convention
+				? `<button class="btn btn-primary btn-sm md-renouveler">${__("Renouveler mon dossier de vacation {0}", [d.annee])}</button>` : "";
+			$racine.find(".md-dossier").html(`<h5>${__("Mon dossier")}</h5>
+				${d.statut === "Vacataire" ? `<p class="text-muted">${__("En début d'année, renouvelez votre dossier de vacation avant de recevoir vos enseignements.")} ${esc(conv)}</p>` : ""}
+				<div class="mb-2"><button class="btn btn-default btn-sm md-deposer">${__("Déposer une pièce")}</button> ${renouveler}</div>
+				${exig ? `<table class="mb-3"><thead><tr><th>${__("Pièce exigée")}</th><th>${__("État")}</th></tr></thead><tbody>${exig}</tbody></table>` : ""}
+				${pieces ? `<table><thead><tr><th>${__("Pièce déposée")}</th><th>${__("Année")}</th><th></th><th>${__("Statut")}</th><th></th></tr></thead><tbody>${pieces}</tbody></table>` : ""}`);
+			$racine.find(".md-deposer").on("click", () => {
+				const dlg = new frappe.ui.Dialog({
+					title: __("Déposer une pièce"),
+					fields: [
+						{ fieldtype: "Select", fieldname: "type_piece", label: __("Pièce"), options: d.types || [], reqd: 1 },
+						{ fieldtype: "Data", fieldname: "libelle", label: __("Précision (ex. Doctorat en informatique)") },
+						{ fieldtype: "Check", fieldname: "annuelle", label: __("Pièce de l'année {0}", [d.annee]), default: 1 },
+						{ fieldtype: "Attach", fieldname: "fichier", label: __("Fichier"), reqd: 1 },
+					],
+					primary_action_label: __("Déposer"),
+					primary_action: (v) => frappe.xcall(DE + "deposer_piece", { type_piece: v.type_piece, file_url: v.fichier, libelle: v.libelle,
+						academic_year: v.annuelle ? d.annee : null }).then(() => { dlg.hide(); dossier(); }),
+				});
+				dlg.show();
+			});
+			$racine.find(".md-retirer").on("click", function () {
+				frappe.xcall(DE + "retirer_piece", { piece: $(this).data("p") }).then(dossier);
+			});
+			$racine.find(".md-renouveler").on("click", () =>
+				frappe.xcall(DE + "renouveler", { academic_year: d.annee }).then(() => {
+					frappe.show_alert({ message: __("Dossier renouvelé : le responsable des partenariats prépare votre convention."), indicator: "green" });
+					charger();
+				}));
+		}).catch(() => {});
+	}
+
+	// ---- Mes surveillances d'examens (udshed/utils/surveillance.py)
+	function surveillances() {
+		frappe.xcall("udshed.utils.surveillance.mes_surveillances").then((d) => {
+			const hh = (t) => (t || "").slice(0, 5);
+			const sv = (d.surveillances || []).map((s) => `<tr><td>${esc(frappe.datetime.str_to_user(s.date))} ${esc(hh(s.heure_debut))}</td>
+				<td>${esc(s.type_epreuve)} — ${esc(s.intitule || "")}</td><td>${esc(s.salle || "")}</td><td>${esc(s.role || "")}</td>
+				<td>${s.rapport_fait ? __("Rapport rédigé") : `<button class="btn btn-xs btn-default md-rapport" data-s="${esc(s.name)}">${__("Rédiger le rapport")}</button>`}</td></tr>`).join("");
+			const plans = (d.plans || []).map((p) => `<tr><td>${esc(frappe.datetime.str_to_user(p.date))}</td><td>${esc(p.creneau || "")}</td>
+				<td>${esc(p.groupe)}</td><td>${esc(p.plan)}</td></tr>`).join("");
+			if (!sv && !plans) { $racine.find(".md-surveillances").empty(); return; }
+			$racine.find(".md-surveillances").html(`<h5>${__("Mes surveillances")}</h5>
+				${sv ? `<table class="mb-3"><thead><tr><th>${__("Date")}</th><th>${__("Épreuve")}</th><th>${__("Salle")}</th><th>${__("Rôle")}</th><th></th></tr></thead><tbody>${sv}</tbody></table>` : ""}
+				${plans ? `<table><thead><tr><th>${__("Date")}</th><th>${__("Créneau")}</th><th>${__("Mon groupe")}</th><th>${__("Plan")}</th></tr></thead><tbody>${plans}</tbody></table>` : ""}`);
+			$racine.find(".md-rapport").on("click", function () {
+				const surveillance = $(this).data("s");
+				frappe.prompt([
+					{ fieldname: "nb_presents", fieldtype: "Int", label: __("Étudiants présents") },
+					{ fieldname: "nb_copies", fieldtype: "Int", label: __("Copies remises") },
+					{ fieldname: "incidents", fieldtype: "Small Text", label: __("Incidents (fraude, retard…)") },
+					{ fieldname: "rapport", fieldtype: "Text", label: __("Rapport"), reqd: 1 },
+				], (v) => frappe.xcall("udshed.utils.surveillance.rediger_rapport", { surveillance, ...v }).then(surveillances),
+				__("Rapport de surveillance"));
+			});
+		}).catch(() => {});
+	}
+
+	// ---- Tickets de paiement (udshed/utils/tickets.py)
+	function tickets() {
+		frappe.xcall("udshed.utils.tickets.mes_tickets").then((d) => {
+			const lignes = (d.tickets || []).map((t) => `<tr><td><b>${esc(t.code)}</b></td><td>${esc(t.raison)}${t.libelle ? " — " + esc(t.libelle) : ""}</td>
+				<td class="n">${esc(format_currency(t.montant))}</td><td>${esc(t.moyen)}</td><td>${esc(__(t.statut))}</td>
+				<td><a href="/api/method/udshed.utils.tickets.telecharger?ticket=${encodeURIComponent(t.name)}" target="_blank">${__("Ticket")}</a></td></tr>`).join("");
+			$racine.find(".md-tickets").html(`<h5>${__("Tickets de paiement")}</h5>
+				<div class="mb-2"><button class="btn btn-default btn-sm md-ticket">${__("Générer un ticket")}</button></div>
+				${lignes ? `<table><thead><tr><th>${__("Code")}</th><th>${__("Objet")}</th><th class="n">${__("Montant")}</th><th>${__("Moyen")}</th><th>${__("Statut")}</th><th></th></tr></thead><tbody>${lignes}</tbody></table>` : ""}`);
+			$racine.find(".md-ticket").on("click", () => {
+				const dlg = new frappe.ui.Dialog({
+					title: __("Générer un ticket de paiement"),
+					fields: [
+						{ fieldtype: "Select", fieldname: "raison", label: __("Raison"), reqd: 1,
+						  options: ["Frais d'examen / rattrapage", "Délivrance d'acte", "Autre"] },
+						{ fieldtype: "Data", fieldname: "libelle", label: __("Précision") },
+						{ fieldtype: "Currency", fieldname: "montant", label: __("Montant"), reqd: 1 },
+						{ fieldtype: "Select", fieldname: "moyen", label: __("Moyen de paiement"), reqd: 1, options: (d.moyens || []).map((m) => m.moyen) },
+					],
+					primary_action_label: __("Générer"),
+					primary_action: (v) => frappe.xcall("udshed.utils.tickets.generer_ticket_enseignant", v).then((t) => {
+						dlg.hide();
+						window.open(`/api/method/udshed.utils.tickets.telecharger?ticket=${encodeURIComponent(t.name)}`);
+						tickets();
+					}),
+				});
+				dlg.show();
+			});
+		}).catch(() => {});
 	}
 
 	$racine.on("click", "button[data-type]", function () {

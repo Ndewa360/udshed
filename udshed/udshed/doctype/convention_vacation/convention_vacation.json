@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Convention Vacation",
  "owner": "Administrator",
- "modified": "2026-11-26 22:30:00.000000",
+ "modified": "2026-11-30 09:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "section_convention",
@@ -15,6 +15,7 @@
   "academic_year",
   "column_break_conv",
   "statut",
+  "date_demande",
   "date_debut",
   "date_fin",
   "date_signature",
@@ -69,10 +70,16 @@
    "fieldname": "statut",
    "fieldtype": "Select",
    "label": "Statut",
-   "options": "Brouillon\nEnvoyée à l'enseignant\nSignée\nRésiliée",
+   "options": "Demandée\nBrouillon\nEnvoyée à l'enseignant\nSignée\nRésiliée",
    "default": "Brouillon",
    "in_list_view": 1,
    "in_standard_filter": 1
+  },
+  {
+   "fieldname": "date_demande",
+   "fieldtype": "Date",
+   "label": "Renouvellement demandé le",
+   "read_only": 1
   },
   {
    "fieldname": "date_debut",

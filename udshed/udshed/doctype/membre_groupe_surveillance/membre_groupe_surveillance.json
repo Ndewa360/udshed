@@ -1,0 +1,49 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Membre Groupe Surveillance",
+ "owner": "Administrator",
+ "modified": "2026-11-30 09:00:00.000000",
+ "modified_by": "Administrator",
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "field_order": [
+  "teacher",
+  "nom",
+  "role"
+ ],
+ "fields": [
+  {
+   "fieldname": "teacher",
+   "fieldtype": "Link",
+   "label": "Enseignant",
+   "options": "Teacher",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "nom",
+   "fieldtype": "Data",
+   "label": "Nom",
+   "fetch_from": "teacher.full_name",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "role",
+   "fieldtype": "Select",
+   "label": "Rôle",
+   "options": "Surveillant\nChef de groupe",
+   "default": "Surveillant",
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [],
+ "istable": 1,
+ "editable_grid": 1
+}

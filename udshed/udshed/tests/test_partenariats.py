@@ -59,6 +59,8 @@ class TestPartenariats(IntegrationTestCase):
 		reglages.base_paiement_vacations = vacations.BASE_FAIT
 		reglages.taux_retenue_vacations = 10
 		reglages.coef_vacation_cm = reglages.coef_vacation_td = reglages.coef_vacation_tp = 1
+		# Calcul des vacations : le renouvellement du dossier (convention de l'année) n'est pas l'objet de ces tests.
+		reglages.exiger_convention_vacataire = 0
 		reglages.save(ignore_permissions=True)
 		frappe.clear_document_cache("Udshed Setting", "Udshed Setting")
 

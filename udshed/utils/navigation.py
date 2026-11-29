@@ -16,7 +16,7 @@ BARRES = ["Admissions et scolarité", "Examens et notes", "Planning académique"
 ROLES_UDSHED = ["System Manager", "Registration Manager", "Agent de scolarité", "Coordonateur", "Responsable Diplomation",
 				"Comptable", "Planning Manager", "Teacher", "Correcteur", "Student",
 				"Responsable des partenariats", "Responsable des stages", "Doyen", "Vice-Doyen",
-				"Directeur des Affaires Académiques"]
+				"Directeur des Affaires Académiques", "Recteur", "Vice-Recteur", "Président"]
 
 
 def visibilite(user, toutes=False):

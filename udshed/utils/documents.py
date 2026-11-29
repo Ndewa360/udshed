@@ -40,7 +40,9 @@ CLASSE = [("classe.filiere", "Filière"), ("classe.code_filiere", "Code de la fi
 		  ("semestre", "Semestre")]
 
 
-COLONNES_TEXTE = {"nom", "etudiant", "intitule", "cours", "rubrique", "valeur", "observation", "matiere", "Nom", "Prénom"}
+COLONNES_TEXTE = {"nom", "etudiant", "intitule", "cours", "rubrique", "valeur", "observation", "matiere", "Nom", "Prénom",
+				  "contenu", "travaux", "faits", "decision", "motif", "membres", "surveillants", "rapport", "epreuve", "lieu",
+				  "libelle", "matieres", "mesure", "chef", "groupe"}
 
 
 def _cols(*paires, **options):
@@ -188,6 +190,92 @@ TYPES = {
 				   ("inscription.telephone", "Téléphone"), ("inscription.email", "E-mail")],
 		tableaux={"informations": ("Toutes les informations de l'inscription", _cols(("rubrique", "Rubrique"),
 																					("valeur", "Valeur")))}),
+	# ------------------------------------------------------------------ lot cahier des charges UdM
+	"Cahier de texte": dict(
+		sujet="Planning", format="A4 paysage",
+		variables=CLASSE + [("matiere.intitule", "Matière"), ("matiere.code", "Code de la matière"),
+							("enseignants", "Enseignant(s)"), ("periode", "Période"), ("stats.seances", "Séances"),
+							("stats.remplies", "Séances renseignées"), ("stats.visees", "Séances visées")],
+		tableaux={"seances": ("Séances du cours", _cols(
+			("num", "N°"), ("date", "Date"), ("horaire", "Horaire"), ("type", "Type"), ("contenu", "Contenu de la séance"),
+			("travaux", "Travaux donnés"), ("enseignant", "Enseignant"), ("visa", "Visa")))}),
+	"Feuille de présence (cours)": dict(
+		sujet="Scolarité", format="A4 portrait",
+		variables=CLASSE + [("matiere.intitule", "Matière"), ("matiere.code", "Code de la matière"),
+							("seance.date", "Date"), ("seance.horaire", "Horaire"), ("seance.type", "Type de séance"),
+							("seance.salle", "Salle"), ("seance.enseignant", "Enseignant"), ("stats.inscrits", "Inscrits")],
+		tableaux={"etudiants": ("Étudiants inscrits", _cols(("num", "N°"), ("matricule", "Matricule"),
+															("nom", "Nom et prénoms"), ("signature", "Signature")))}),
+	"Feuille de présence (CC)": dict(
+		sujet="Examens et résultats", format="A4 portrait",
+		variables=CLASSE + [("matiere.intitule", "Matière"), ("matiere.code", "Code de la matière"),
+							("seance.date", "Date"), ("seance.horaire", "Horaire"), ("seance.type", "Type d'évaluation"),
+							("seance.salle", "Salle"), ("seance.enseignant", "Enseignant"), ("stats.inscrits", "Inscrits")],
+		tableaux={"etudiants": ("Étudiants inscrits", _cols(
+			("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom et prénoms"), ("place", "N° de place"),
+			("signature_entree", "Signature (sujet)"), ("signature_sortie", "Signature (copie)")))}),
+	"Répartition des groupes de surveillance": dict(
+		sujet="Examens et résultats", format="A4 paysage",
+		variables=[("plan.libelle", "Plan"), ("plan.faculte", "Faculté"), ("plan.periode", "Période"),
+				   ("plan.rythme", "Rythme de rotation"), ("plan.statut", "Statut"), ("annee", "Année académique")],
+		tableaux={
+			"groupes": ("Composition des groupes", _cols(("groupe", "Groupe"), ("chef", "Chef de groupe"),
+														 ("membres", "Surveillants"), ("effectif", "Effectif"))),
+			"repartition": ("Répartition par date (rotation)", _cols(
+				("num", "N°"), ("date", "Date"), ("jour", "Jour"), ("creneau", "Créneau"), ("horaire", "Horaire"),
+				("groupe", "Groupe"), ("membres", "Surveillants"))),
+		}),
+	"État des surveillances": dict(
+		sujet="Examens et résultats", format="A4 paysage",
+		variables=[("faculte", "Faculté"), ("periode", "Période"), ("stats.total", "Surveillances"),
+				   ("stats.sans_rapport", "Sans rapport")],
+		tableaux={"surveillances": ("Surveillances de la période", _cols(
+			("num", "N°"), ("date", "Date"), ("horaire", "Horaire"), ("type", "Type"), ("epreuve", "Épreuve"),
+			("lieu", "Lieu"), ("surveillants", "Surveillants"), ("rapport", "Rapport de surveillance")))}),
+	"Ticket de paiement": dict(
+		sujet="Finances", format="A5 paysage",
+		variables=[("payeur.nom", "Payeur"), ("payeur.numero", "Matricule / n° de dossier"), ("payeur.type", "Type de payeur"),
+				   ("payeur.telephone", "Téléphone"), ("ticket.code", "Code du ticket"), ("ticket.numero", "N° du ticket"),
+				   ("ticket.raison", "Raison du paiement"), ("ticket.libelle", "Précision"), ("ticket.montant", "Montant"),
+				   ("ticket.montant_lettres", "Montant en lettres"), ("ticket.moyen", "Moyen de paiement"),
+				   ("ticket.etablissement_financier", "Banque / microfinance"),
+				   ("ticket.instructions", "Instructions du moyen de paiement"), ("ticket.date_emission", "Date d'émission"),
+				   ("ticket.date_limite", "Valable jusqu'au"), ("ticket.statut", "Statut"), ("annee", "Année académique")],
+		tableaux={}),
+	"Décision de moratoire": dict(
+		sujet="Finances", format="A4 portrait",
+		variables=[("etudiant.nom_complet", "Étudiant"), ("etudiant.matricule", "Matricule"), ("etudiant.filiere", "Filière"),
+				   ("etudiant.niveau", "Niveau"), ("annee", "Année académique"), ("moratoire.numero", "N° de la demande"),
+				   ("moratoire.date_demande", "Date de la demande"), ("moratoire.montant", "Montant demandé"),
+				   ("moratoire.montant_lettres", "Montant en lettres"), ("moratoire.date_souhaitee", "Échéance souhaitée"),
+				   ("moratoire.motif", "Motif"), ("moratoire.decision", "Décision (ACCORDÉ / REFUSÉ)"),
+				   ("moratoire.date_moratoire", "Échéance du moratoire"), ("moratoire.montant_accorde", "Montant accordé"),
+				   ("moratoire.date_decision", "Date de la décision"), ("moratoire.observations", "Observations"),
+				   ("moratoire.decide_par", "Décidé par"), ("moratoire.decide_par_titre", "Titre du signataire"), ("moratoire.code", "Code de vérification")],
+		tableaux={"echeances": ("Échéances concernées", _cols(
+			("libelle", "Échéance"), ("montant", "Montant"), ("reste", "Reste dû"), ("date_initiale", "Échéance initiale"),
+			("nouvelle_date", "Nouvelle échéance")))}),
+	"PV du conseil de discipline": dict(
+		sujet="Scolarité", format="A4 portrait",
+		variables=[("conseil.objet", "Objet"), ("conseil.date", "Date"), ("conseil.heure", "Heure"), ("conseil.lieu", "Lieu"),
+				   ("conseil.faculte", "Faculté"), ("conseil.president", "Président du conseil"),
+				   ("conseil.membres", "Membres"), ("conseil.rapport", "Rapport du conseil"), ("annee", "Année académique")],
+		tableaux={"cas": ("Étudiants et décisions", _cols(
+			("num", "N°"), ("matricule", "Matricule"), ("nom", "Nom"), ("faits", "Faits reprochés"),
+			("decision", "Décision"), ("observation", "Observation")))}),
+	"Dossier disciplinaire": dict(
+		sujet="Scolarité", format="A4 portrait",
+		variables=[("etudiant.nom_complet", "Étudiant"), ("etudiant.matricule", "Matricule"), ("etudiant.filiere", "Filière"),
+				   ("etudiant.niveau", "Niveau"), ("stats.absences", "Absences (total)"), ("stats.sanctions", "Sanctions actives"),
+				   ("stats.recompenses", "Récompenses")],
+		tableaux={
+			"absences": ("Absences par année et par niveau", _cols(
+				("annee", "Année"), ("niveau", "Niveau"), ("absents", "Absences"), ("retards", "Retards"),
+				("excuses", "Excusées"), ("matieres", "Matières concernées"))),
+			"mesures": ("Sanctions et récompenses", _cols(
+				("date", "Date"), ("annee", "Année"), ("nature", "Nature"), ("mesure", "Mesure"), ("motif", "Motif"),
+				("montant", "Montant"), ("statut", "Statut"))),
+		}),
 }
 
 
@@ -559,7 +647,97 @@ def exemple(type_acte):
 											 telephone="+237 6 99 00 00 01", email="claire@example.com"))
 		t["informations"] = {"colonnes": TYPES[type_acte]["tableaux"]["informations"][1],
 							 "lignes": [{"_section": "Parents"}, {"rubrique": "Père", "valeur": "M. Mbarga"}]}
+	else:
+		_exemple_udm(type_acte, base, etudiants)
 	return base
+
+
+def _exemple_udm(type_acte, base, etudiants):
+	"""Données d'exemple des documents du lot « cahier des charges UdM » (aperçu dans l'éditeur)."""
+	t = base["tableaux"]
+	cols = lambda source: TYPES[type_acte]["tableaux"][source][1]  # noqa: E731
+	matiere = frappe._dict(intitule="Algorithmique", code="INF111")
+	seance = frappe._dict(date="16 novembre 2026", horaire="Matin 08:00 - 12:00", type="Cours Magistral (CM)",
+						  salle="Bloc A — A1", enseignant="Dr Fotso")
+	if type_acte == "Cahier de texte":
+		base.update(matiere=matiere, enseignants="Dr Fotso", periode="du 2 au 27 novembre 2026",
+					stats=frappe._dict(seances=3, remplies=2, visees=1))
+		t["seances"] = {"colonnes": cols("seances"), "lignes": [
+			{"num": 1, "date": "02/11/2026", "horaire": "08:00 - 12:00", "type": "CM", "contenu": "Introduction : notion d'algorithme, pseudo-code.",
+			 "travaux": "Exercices 1 à 5", "enseignant": "Dr Fotso", "visa": "Visé"},
+			{"num": 2, "date": "09/11/2026", "horaire": "08:00 - 12:00", "type": "CM", "contenu": "Structures conditionnelles et boucles.",
+			 "travaux": "TP 1", "enseignant": "Dr Fotso", "visa": ""},
+			{"num": 3, "date": "16/11/2026", "horaire": "08:00 - 12:00", "type": "TD", "contenu": "", "travaux": "", "enseignant": "Dr Fotso",
+			 "visa": ""}]}
+	elif type_acte in ("Feuille de présence (cours)", "Feuille de présence (CC)"):
+		if type_acte.endswith("(CC)"):
+			seance.type = "Contrôle continu"
+		base.update(matiere=matiere, seance=seance, stats=frappe._dict(inscrits=len(etudiants)))
+		t["etudiants"] = {"colonnes": cols("etudiants"),
+						  "lignes": [{"num": i + 1, "matricule": m, "nom": n} for i, (m, n) in enumerate(etudiants)]}
+	elif type_acte == "Répartition des groupes de surveillance":
+		base.update(plan=frappe._dict(libelle="Examens du semestre 1", faculte="Faculté des Sciences",
+									  periode="du 11 au 16 janvier 2027", rythme="Créneau (demi-journée)", statut="Publié"))
+		t["groupes"] = {"colonnes": cols("groupes"), "lignes": [
+			{"groupe": "Groupe A", "chef": "Dr Fotso", "membres": "Dr Ngono, Dr Etoa", "effectif": 3},
+			{"groupe": "Groupe B", "chef": "Pr Abena", "membres": "Dr Mvondo, Dr Atangana", "effectif": 3}]}
+		t["repartition"] = {"colonnes": cols("repartition"), "lignes": [
+			{"num": i + 1, "date": f"{11 + i // 2}/01/2027", "jour": ["Lundi", "Mardi", "Mercredi"][i // 2],
+			 "creneau": "Matin" if i % 2 == 0 else "Après-midi", "horaire": "08:00 - 12:00" if i % 2 == 0 else "13:00 - 17:00",
+			 "groupe": "Groupe A" if i % 2 == 0 else "Groupe B",
+			 "membres": "Dr Fotso, Dr Ngono, Dr Etoa" if i % 2 == 0 else "Pr Abena, Dr Mvondo, Dr Atangana"}
+			for i in range(6)]}
+	elif type_acte == "État des surveillances":
+		base.update(faculte="Faculté des Sciences", periode="du 11 au 16 janvier 2027",
+					stats=frappe._dict(total=2, sans_rapport=1))
+		t["surveillances"] = {"colonnes": cols("surveillances"), "lignes": [
+			{"num": 1, "date": "11/01/2027", "horaire": "08:00 - 10:00", "type": "Examen", "epreuve": "Algorithmique",
+			 "lieu": "Bloc A — Amphi 1", "surveillants": "Dr Fotso (chef), Dr Ngono",
+			 "rapport": "Présents : 42. Copies : 42. Aucun incident."},
+			{"num": 2, "date": "11/01/2027", "horaire": "13:00 - 15:00", "type": "Contrôle continu", "epreuve": "Analyse",
+			 "lieu": "Bloc B — B2", "surveillants": "Pr Abena (chef), Dr Mvondo", "rapport": "Rapport non rédigé"}]}
+	elif type_acte == "Ticket de paiement":
+		base.update(payeur=frappe._dict(nom="MBARGA Claire", numero="26A0001", type="Étudiant", telephone="+237 6 99 00 00 01"),
+					ticket=frappe._dict(code="7F3K9QX2", numero="TKT-2026-00001", raison="Frais de scolarité",
+										libelle="Deuxième tranche", montant="150 000 FCFA",
+										montant_lettres="cent cinquante mille francs CFA", moyen="Orange Money",
+										etablissement_financier="", instructions="Payez au numéro marchand 123456 en indiquant le code du ticket.",
+										date_emission="16 novembre 2026", date_limite="23 novembre 2026", statut="Émis"))
+	elif type_acte == "Décision de moratoire":
+		base.update(etudiant=frappe._dict(nom_complet="MBARGA Claire", matricule="26A0001", filiere="Informatique",
+										  niveau="Licence 1"),
+					moratoire=frappe._dict(numero="MOR-2026-00001", date_demande="2 novembre 2026", montant="150 000 FCFA",
+										   montant_lettres="cent cinquante mille francs CFA", date_souhaitee="15 janvier 2027",
+										   motif="Retard du versement de la bourse.", decision="ACCORDÉ",
+										   date_moratoire="15 janvier 2027", montant_accorde="150 000 FCFA",
+										   date_decision="5 novembre 2026", observations="Moratoire accordé à titre exceptionnel.",
+										   decide_par="Pr ABENA Jean", decide_par_titre="Le Vice-Recteur",
+										   code="A1B2C3D4E5"))
+		t["echeances"] = {"colonnes": cols("echeances"), "lignes": [
+			{"libelle": "Deuxième tranche", "montant": "150 000 FCFA", "reste": "150 000 FCFA", "date_initiale": "30/11/2026",
+			 "nouvelle_date": "15/01/2027"}]}
+	elif type_acte == "PV du conseil de discipline":
+		base.update(conseil=frappe._dict(objet="Fraude à l'examen d'algorithmique", date="20 janvier 2027", heure="10:00",
+										 lieu="Salle du conseil", faculte="Faculté des Sciences", president="Le Doyen",
+										 membres="Pr Abena (vice-doyen), Dr Fotso (coordonnateur), M. Ndzi (délégué)",
+										 rapport="Le conseil a entendu les étudiants et l'enseignant surveillant."))
+		t["cas"] = {"colonnes": cols("cas"), "lignes": [
+			{"num": 1, "matricule": "26A0002", "nom": "NGONO Paul", "faits": "Usage d'un téléphone pendant l'épreuve.",
+			 "decision": "Blâme", "observation": "Note de l'épreuve annulée."},
+			{"num": 2, "matricule": "26A0003", "nom": "ETOA Brice", "faits": "Échange de copies.",
+			 "decision": "Exclusion temporaire (7 jours)", "observation": ""}]}
+	elif type_acte == "Dossier disciplinaire":
+		base.update(etudiant=frappe._dict(nom_complet="NGONO Paul", matricule="26A0002", filiere="Informatique",
+										  niveau="Licence 1"),
+					stats=frappe._dict(absences=7, sanctions=1, recompenses=1))
+		t["absences"] = {"colonnes": cols("absences"), "lignes": [
+			{"annee": "2026-2027", "niveau": "Licence 1", "absents": 7, "retards": 2, "excuses": 1,
+			 "matieres": "Algorithmique (4), Analyse (3)"}]}
+		t["mesures"] = {"colonnes": cols("mesures"), "lignes": [
+			{"date": "20/01/2027", "annee": "2026-2027", "nature": "Sanction", "mesure": "Blâme",
+			 "motif": "Usage d'un téléphone pendant l'épreuve.", "montant": "", "statut": "Active"},
+			{"date": "30/06/2027", "annee": "2026-2027", "nature": "Récompense", "mesure": "Prime d'assiduité",
+			 "motif": "Aucune absence au second semestre.", "montant": "25 000 FCFA", "statut": "Active"}]}
 
 
 # ---------------------------------------------------------------------- #
@@ -625,6 +803,8 @@ def carte_seance(item, vue_enseignant=False):
 		suite = " · ".join(item.get("teachers") or [])
 	if suite:
 		details.append(suite)
+	if item.get("materiels"):
+		details.append("Matériel : {0}".format(item["materiels"]))
 	carte = {"classe": item.get("css") or "cm", "etiquette": item.get("type") or "",
 			 "mode": mode if mode and mode != "En présentiel" else "", "titre": item.get("subject") or "",
 			 "sous_titre": item.get("course_label") if item.get("course_label") and item.get("course_label") != item.get("subject") else "",

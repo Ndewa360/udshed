@@ -1,0 +1,216 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Conseil Discipline",
+ "owner": "Administrator",
+ "modified": "2026-11-30 09:00:00.000000",
+ "modified_by": "Administrator",
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "field_order": [
+  "objet",
+  "date",
+  "lieu",
+  "cb1",
+  "faculte",
+  "academic_year",
+  "statut",
+  "s_composition",
+  "president",
+  "membres",
+  "s_cas",
+  "cas",
+  "s_rapport",
+  "rapport",
+  "pv_signe"
+ ],
+ "fields": [
+  {
+   "fieldname": "objet",
+   "fieldtype": "Data",
+   "label": "Objet",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "date",
+   "fieldtype": "Datetime",
+   "label": "Date et heure",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "lieu",
+   "fieldtype": "Data",
+   "label": "Lieu"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "faculte",
+   "fieldtype": "Link",
+   "label": "Faculté",
+   "options": "Faculty",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "academic_year",
+   "fieldtype": "Link",
+   "label": "Année académique",
+   "options": "Academic Year",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Brouillon\nConvoqué\nClôturé",
+   "default": "Brouillon",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "s_composition",
+   "fieldtype": "Section Break",
+   "label": "Composition"
+  },
+  {
+   "fieldname": "president",
+   "fieldtype": "Data",
+   "label": "Président du conseil"
+  },
+  {
+   "fieldname": "membres",
+   "fieldtype": "Table",
+   "label": "Membres",
+   "options": "Membre Conseil Discipline"
+  },
+  {
+   "fieldname": "s_cas",
+   "fieldtype": "Section Break",
+   "label": "Étudiants concernés"
+  },
+  {
+   "fieldname": "cas",
+   "fieldtype": "Table",
+   "label": "Cas examinés",
+   "options": "Cas Disciplinaire"
+  },
+  {
+   "fieldname": "s_rapport",
+   "fieldtype": "Section Break",
+   "label": "Rapport du conseil"
+  },
+  {
+   "fieldname": "rapport",
+   "fieldtype": "Text Editor",
+   "label": "Rapport"
+  },
+  {
+   "fieldname": "pv_signe",
+   "fieldtype": "Attach",
+   "label": "Procès-verbal signé (scan)"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Vice-Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Registration Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Agent de scolarité",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Directeur des Affaires Académiques",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Recteur",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Vice-Recteur",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "track_changes": 1,
+ "autoname": "format:CDI-{YYYY}-{####}",
+ "naming_rule": "Expression",
+ "title_field": "objet"
+}

@@ -101,8 +101,66 @@ $(document).ready(function () {
         }
 
         $("#adm-form, .adm-intro").hide();
-        $("#adm-resultat").html(html).show();
+        $("#adm-resultat").html(html + dossier_html()).show();
     }
+
+    // Pièces à fournir selon le niveau et ticket des frais de dossier (udshed/utils/pieces_candidature.py, tickets.py).
+    function dossier_html() {
+        var i = infos;
+        if (!i || !i.jeton_pieces) return "";
+        var lignes = (i.pieces || []).map(function (p, k) {
+            var etat = p.statut === "Validée" ? '<span style="color:#15803d">Validée</span>'
+                : p.statut === "Rejetée" ? '<span style="color:#b42318">À refaire' + (p.commentaire ? " : " + esc(p.commentaire) : "") + "</span>"
+                : p.fourni ? '<span style="color:#1d4ed8">Déposée</span>'
+                : (p.obligatoire ? '<span style="color:#b42318">Manquante</span>' : '<span style="color:#667085">Facultative</span>');
+            var bouton = p.statut === "Validée" ? "" : '<label class="btn btn-default btn-xs" style="margin:0;cursor:pointer">'
+                + (p.fourni ? "Remplacer" : "Déposer") + '<input type="file" class="adm-piece" data-k="' + k + '" accept=".pdf,.jpg,.jpeg,.png" style="display:none"></label>';
+            return '<tr><td style="padding:6px 4px;text-align:left">' + esc(p.piece) + (p.obligatoire ? " *" : "") + "</td><td>" + etat + "</td><td>" + bouton + "</td></tr>";
+        }).join("");
+        var ticket = "";
+        if (i.frais_dossier) {
+            ticket = '<h3 style="font-size:16px;margin:22px 0 8px">Frais de dossier : ' + esc(i.frais_dossier) + "</h3>"
+                + '<p style="font-size:13px" class="text-muted">Générez votre ticket, payez avec le moyen choisi en indiquant le code du ticket, puis gardez la preuve de paiement.</p>'
+                + '<select class="form-control adm-moyen" style="margin-bottom:8px">' + (i.moyens || []).map(function (m) { return "<option>" + esc(m) + "</option>"; }).join("") + "</select>"
+                + '<button class="btn btn-default btn-block adm-ticket">Générer mon ticket de paiement</button>';
+        }
+        return '<div class="adm-dossier" style="margin-top:22px;text-align:left"><h3 style="font-size:16px;margin:0 0 8px">Pièces de votre dossier</h3>'
+            + (lignes ? '<table style="width:100%;font-size:13px"><tbody>' + lignes + "</tbody></table>"
+                + '<p class="text-muted" style="font-size:12px;margin-top:6px">* pièce obligatoire — PDF, JPG ou PNG, 10 Mo au plus.</p>' : "")
+            + ticket + "</div>";
+    }
+
+    $("#adm-resultat").on("change", ".adm-piece", function () {
+        var fichier = this.files && this.files[0];
+        var piece = (infos.pieces || [])[$(this).data("k")];
+        if (!fichier || !piece) return;
+        if (fichier.size > 10 * 1024 * 1024) { erreur("Le fichier doit faire moins de 10 Mo."); return; }
+        var lecteur = new FileReader();
+        lecteur.onload = function () {
+            frappe.call({
+                method: "udshed.utils.pieces_candidature.deposer",
+                type: "POST",
+                args: { numero_dossier: numero, nom_candidat: nom, jeton: infos.jeton_pieces, piece: piece.piece,
+                        nom_fichier: fichier.name, contenu: lecteur.result },
+                callback: function () { piece.fourni = true; piece.statut = "Déposée"; afficher(); },
+                error: function (r) { erreur(message_serveur(r)); },
+            });
+        };
+        lecteur.readAsDataURL(fichier);
+    });
+
+    $("#adm-resultat").on("click", ".adm-ticket", function () {
+        frappe.call({
+            method: "udshed.utils.tickets.generer_ticket_candidat",
+            args: { numero_dossier: numero, nom_candidat: nom, moyen: $(".adm-moyen").val(), jeton: infos.jeton_pieces },
+            callback: function (r) {
+                if (!r.message) return;
+                window.open("/api/method/udshed.utils.tickets.telecharger?ticket=" + encodeURIComponent(r.message.name)
+                    + "&jeton=" + encodeURIComponent(r.message.jeton));
+            },
+            error: function (r) { erreur(message_serveur(r)); },
+        });
+    });
 
     $("#adm-resultat").on("click", ".adm-autre", function (e) {
         e.preventDefault();

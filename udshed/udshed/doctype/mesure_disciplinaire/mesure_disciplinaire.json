@@ -1,0 +1,296 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Mesure Disciplinaire",
+ "owner": "Administrator",
+ "modified": "2026-11-30 10:00:00.000000",
+ "modified_by": "Administrator",
+ "links": [],
+ "states": [],
+ "sort_field": "date",
+ "sort_order": "DESC",
+ "field_order": [
+  "student",
+  "nom_etudiant",
+  "filiere",
+  "niveau",
+  "cb1",
+  "academic_year",
+  "date",
+  "nature",
+  "type_mesure",
+  "s_detail",
+  "motif",
+  "conseil",
+  "cb2",
+  "date_debut",
+  "date_fin",
+  "statut",
+  "s_finances",
+  "montant",
+  "appliquer_aux_frais",
+  "cb3",
+  "echeance",
+  "paiement",
+  "decide_par"
+ ],
+ "fields": [
+  {
+   "fieldname": "student",
+   "fieldtype": "Link",
+   "label": "Étudiant",
+   "options": "Student",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "nom_etudiant",
+   "fieldtype": "Data",
+   "label": "Nom",
+   "fetch_from": "student.nom",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "filiere",
+   "fieldtype": "Link",
+   "label": "Filière",
+   "options": "Field of study",
+   "fetch_from": "student.filiere",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "niveau",
+   "fieldtype": "Data",
+   "label": "Niveau",
+   "fetch_from": "student.niveau_actuel",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "academic_year",
+   "fieldtype": "Link",
+   "label": "Année académique",
+   "options": "Academic Year",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "label": "Date",
+   "reqd": 1,
+   "default": "Today",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "nature",
+   "fieldtype": "Select",
+   "label": "Nature",
+   "options": "Sanction\nRécompense",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "type_mesure",
+   "fieldtype": "Select",
+   "label": "Mesure",
+   "options": "Avertissement\nBlâme\nExclusion temporaire\nExclusion définitive\nTravaux d'intérêt général\nPénalité financière\nFélicitations\nEncouragements\nPrime d'excellence\nPrime d'assiduité\nPrime de mérite\nAutre",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "s_detail",
+   "fieldtype": "Section Break",
+   "label": "Détail"
+  },
+  {
+   "fieldname": "motif",
+   "fieldtype": "Small Text",
+   "label": "Motif",
+   "reqd": 1
+  },
+  {
+   "fieldname": "conseil",
+   "fieldtype": "Link",
+   "label": "Conseil de discipline",
+   "options": "Conseil Discipline",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "date_debut",
+   "fieldtype": "Date",
+   "label": "Du",
+   "depends_on": "eval:doc.type_mesure==\"Exclusion temporaire\""
+  },
+  {
+   "fieldname": "date_fin",
+   "fieldtype": "Date",
+   "label": "Au",
+   "depends_on": "eval:doc.type_mesure==\"Exclusion temporaire\""
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Active\nLevée",
+   "default": "Active",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "s_finances",
+   "fieldtype": "Section Break",
+   "label": "Effet financier"
+  },
+  {
+   "fieldname": "montant",
+   "fieldtype": "Currency",
+   "label": "Montant (prime ou pénalité)"
+  },
+  {
+   "fieldname": "appliquer_aux_frais",
+   "fieldtype": "Check",
+   "label": "Appliquer aux frais de l'étudiant",
+   "default": "1",
+   "description": "Pénalité : ajoutée à ses frais (nouvelle échéance). Prime : déduite de ce qu'il doit (paiement « Prime »)."
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "echeance",
+   "fieldtype": "Link",
+   "label": "Échéance créée (pénalité)",
+   "options": "Echeance Etudiant",
+   "read_only": 1
+  },
+  {
+   "fieldname": "paiement",
+   "fieldtype": "Link",
+   "label": "Paiement « Prime » créé",
+   "options": "Paiement Etudiant",
+   "read_only": 1
+  },
+  {
+   "fieldname": "decide_par",
+   "fieldtype": "Link",
+   "label": "Décidé par",
+   "options": "User",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Vice-Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Registration Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Agent de scolarité",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Directeur des Affaires Académiques",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Recteur",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Vice-Recteur",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Comptable",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "track_changes": 1,
+ "autoname": "format:MDI-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "title_field": "nom_etudiant"
+}

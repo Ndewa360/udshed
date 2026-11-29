@@ -1,0 +1,288 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Ticket Paiement",
+ "owner": "Administrator",
+ "modified": "2026-11-30 10:00:00.000000",
+ "modified_by": "Administrator",
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "field_order": [
+  "code",
+  "statut",
+  "cb0",
+  "date_emission",
+  "date_limite",
+  "s_payeur",
+  "type_payeur",
+  "student",
+  "candidat",
+  "teacher",
+  "cb1",
+  "nom_payeur",
+  "numero_payeur",
+  "telephone",
+  "s_objet",
+  "raison",
+  "libelle",
+  "echeance",
+  "academic_year",
+  "cb2",
+  "montant",
+  "moyen",
+  "etablissement_financier",
+  "s_paiement",
+  "date_paiement",
+  "reference_transaction",
+  "montant_recu",
+  "cb3",
+  "paiement",
+  "encaisse_par"
+ ],
+ "fields": [
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "Code du ticket",
+   "read_only": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "bold": 1,
+   "description": "À communiquer à l'opérateur ou à la banque comme référence du paiement."
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Émis\nPayé\nAnnulé\nExpiré",
+   "default": "Émis",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "cb0",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "date_emission",
+   "fieldtype": "Date",
+   "label": "Date d'émission",
+   "default": "Today",
+   "read_only": 1
+  },
+  {
+   "fieldname": "date_limite",
+   "fieldtype": "Date",
+   "label": "Valable jusqu'au"
+  },
+  {
+   "fieldname": "s_payeur",
+   "fieldtype": "Section Break",
+   "label": "Payeur"
+  },
+  {
+   "fieldname": "type_payeur",
+   "fieldtype": "Select",
+   "label": "Type de payeur",
+   "options": "Étudiant\nCandidat\nEnseignant\nAutre",
+   "reqd": 1,
+   "default": "Étudiant",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "student",
+   "fieldtype": "Link",
+   "label": "Étudiant",
+   "options": "Student",
+   "depends_on": "eval:doc.type_payeur==\"Étudiant\""
+  },
+  {
+   "fieldname": "candidat",
+   "fieldtype": "Link",
+   "label": "Candidat",
+   "options": "Session Inscription Candidate",
+   "depends_on": "eval:doc.type_payeur==\"Candidat\""
+  },
+  {
+   "fieldname": "teacher",
+   "fieldtype": "Link",
+   "label": "Enseignant",
+   "options": "Teacher",
+   "depends_on": "eval:doc.type_payeur==\"Enseignant\""
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "nom_payeur",
+   "fieldtype": "Data",
+   "label": "Nom du payeur",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "numero_payeur",
+   "fieldtype": "Data",
+   "label": "Matricule / n° de dossier / code"
+  },
+  {
+   "fieldname": "telephone",
+   "fieldtype": "Data",
+   "label": "Téléphone"
+  },
+  {
+   "fieldname": "s_objet",
+   "fieldtype": "Section Break",
+   "label": "Objet du paiement"
+  },
+  {
+   "fieldname": "raison",
+   "fieldtype": "Select",
+   "label": "Raison du paiement",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "options": "Frais de scolarité\nFrais de dossier de candidature\nFrais d'examen / rattrapage\nDélivrance d'acte\nPénalité disciplinaire\nAutre"
+  },
+  {
+   "fieldname": "libelle",
+   "fieldtype": "Data",
+   "label": "Précision"
+  },
+  {
+   "fieldname": "echeance",
+   "fieldtype": "Link",
+   "label": "Échéance",
+   "options": "Echeance Etudiant",
+   "depends_on": "eval:doc.type_payeur==\"Étudiant\""
+  },
+  {
+   "fieldname": "academic_year",
+   "fieldtype": "Link",
+   "label": "Année académique",
+   "options": "Academic Year"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "montant",
+   "fieldtype": "Currency",
+   "label": "Montant",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "moyen",
+   "fieldtype": "Select",
+   "label": "Moyen de paiement",
+   "options": "Orange Money\nMTN Mobile Money\nBanque\nMicrofinance\nEspèces",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "etablissement_financier",
+   "fieldtype": "Data",
+   "label": "Banque / microfinance",
+   "depends_on": "eval:[\"Banque\",\"Microfinance\"].includes(doc.moyen)"
+  },
+  {
+   "fieldname": "s_paiement",
+   "fieldtype": "Section Break",
+   "label": "Encaissement"
+  },
+  {
+   "fieldname": "date_paiement",
+   "fieldtype": "Date",
+   "label": "Date du paiement",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reference_transaction",
+   "fieldtype": "Data",
+   "label": "Référence de la transaction",
+   "read_only": 1
+  },
+  {
+   "fieldname": "montant_recu",
+   "fieldtype": "Currency",
+   "label": "Montant reçu",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "paiement",
+   "fieldtype": "Link",
+   "label": "Paiement enregistré",
+   "options": "Paiement Etudiant",
+   "read_only": 1
+  },
+  {
+   "fieldname": "encaisse_par",
+   "fieldtype": "Link",
+   "label": "Encaissé par",
+   "options": "User",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Comptable",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Registration Manager",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Directeur des Affaires Académiques",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "track_changes": 1,
+ "autoname": "format:TKT-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "title_field": "nom_payeur",
+ "show_title_field_in_link": 1
+}

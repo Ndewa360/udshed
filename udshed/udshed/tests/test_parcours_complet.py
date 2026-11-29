@@ -136,6 +136,9 @@ class TestParcoursComplet(IntegrationTestCase):
 			"birth_certificate": "/files/a.pdf", "access_diploma_copy": "/files/b.pdf", "id_photo": "/files/c.png",
 			"remittance_receipt": "/files/d.pdf",
 			"choix_de_formation": [{"choix": "1er choix", "filiere": self.fos.name, "niveau": self.levels["Licence 1"].name}],
+			# Pièces exigées pour une entrée en Licence 1 (utils/pieces_candidature.py).
+			"pieces": [{"piece": "Bulletins de première", "fichier": "/files/e.pdf"},
+					   {"piece": "Bulletins de terminale", "fichier": "/files/f.pdf"}],
 		})
 		frappe.set_user("Guest")
 		try:

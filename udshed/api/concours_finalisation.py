@@ -161,6 +161,20 @@ def consulter_admission(numero_dossier, nom_candidat):
 		"mode": _("Sur concours") if cand.mode_admission == "Concours" else _("Sur étude de dossier"),
 		"depose_le": format_date(cand.creation),
 	}
+	# Dossier à compléter (pièces selon le niveau) et ticket des frais de dossier : jeton signé de la page.
+	if statut not in ("Refusé", STATUT_DESISTE, "Inscrit"):
+		from udshed.utils import pieces_candidature, tickets
+
+		dossier_pieces = pieces_candidature.etat(cand)
+		frais = frappe.db.get_value("Session Inscription", cand.session_inscription, "frais_dossier") \
+			if cand.session_inscription else 0
+		res.update({
+			"jeton_pieces": pieces_candidature.creer_jeton(cand.name),
+			"pieces": [{"piece": p["piece"], "obligatoire": p["obligatoire"], "fourni": bool(p["fichier"]),
+						"statut": p["statut"], "commentaire": p["commentaire"]} for p in dossier_pieces["pieces"]],
+			"frais_dossier": frappe.format(frais, {"fieldtype": "Currency"}) if frais else "",
+			"moyens": [m["moyen"] for m in tickets.moyens_disponibles()] if frais else [],
+		})
 	if statut == "Accepté":
 		res.update({
 			"etat": "admis",

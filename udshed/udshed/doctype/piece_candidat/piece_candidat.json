@@ -1,0 +1,52 @@
+{
+ "actions": [],
+ "creation": "2026-11-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Piece Candidat",
+ "owner": "Administrator",
+ "modified": "2026-11-30 09:00:00.000000",
+ "modified_by": "Administrator",
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "field_order": [
+  "piece",
+  "fichier",
+  "statut",
+  "commentaire"
+ ],
+ "fields": [
+  {
+   "fieldname": "piece",
+   "fieldtype": "Data",
+   "label": "Pièce",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "fichier",
+   "fieldtype": "Attach",
+   "label": "Fichier",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Déposée\nValidée\nRejetée",
+   "default": "Déposée",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "commentaire",
+   "fieldtype": "Data",
+   "label": "Commentaire"
+  }
+ ],
+ "permissions": [],
+ "istable": 1,
+ "editable_grid": 1
+}

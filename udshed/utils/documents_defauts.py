@@ -191,7 +191,121 @@ def _elements(type_acte, L):
 			   "{{ inscription.lieu_naissance }}\nTéléphone : {{ inscription.telephone }} — E-mail : {{ inscription.email }}", 10),
 			_tableau(L, 82, "informations", 140, 8.5),
 		] + _signatures(L, 236, ["Signature de l'étudiant", "Le service de la scolarité"])
+	udm = _elements_udm(type_acte, L)
+	if udm:
+		return udm
 	return _entete(L) + [_titre(L, 35, type_acte.upper())]
+
+
+def _bandeau(L, y, texte, h=9, taille=11):
+	"""Titre dans un bandeau bleu clair (même allure que le planning)."""
+	return [{"type": "cadre", "x": 10, "y": y, "w": L - 20, "h": h, "bordure": 0.3, "couleur": "#b7c4dc", "fond": "#eef3fb",
+			 "arrondi": 1},
+			{"type": "cadre", "x": 10, "y": y, "w": 1.6, "h": h, "bordure": 0, "couleur": BLEU, "fond": BLEU},
+			_t(14, y + 1.5, L - 28, h - 2, texte, taille, gras=True, align="center", couleur="#0f172a")]
+
+
+def _elements_udm(type_acte, L):
+	"""Modèles par défaut du lot « cahier des charges UdM »."""
+	if type_acte == "Cahier de texte":
+		return _entete(L) + _bandeau(L, 35, "CAHIER DE TEXTE — {{ matiere.intitule }} ({{ matiere.code }})") + [
+			_t(10, 46, L - 20, 6, CLASSE_LIGNE, 9, align="center"),
+			_t(10, 52, L - 20, 6, "Enseignant(s) : {{ enseignants }}{% if periode %} · Période {{ periode }}{% endif %} · "
+								  "Séances : {{ stats.seances }} · renseignées : {{ stats.remplies }} · visées : {{ stats.visees }}",
+			   8.5, align="center", couleur=GRIS),
+			_tableau(L, 60, "seances", 120, 8, hauteur_ligne=10),
+		] + _signatures(L, 186, ["L'enseignant", "Le coordonnateur (visa)", "Le chef de département"])
+	if type_acte in ("Feuille de présence (cours)", "Feuille de présence (CC)"):
+		cc = type_acte.endswith("(CC)")
+		titre = "FEUILLE DE PRÉSENCE — CONTRÔLE CONTINU" if cc else "FEUILLE DE PRÉSENCE"
+		return _entete(L) + _bandeau(L, 35, titre) + [
+			_t(10, 46, L - 20, 6, CLASSE_LIGNE, 9, align="center"),
+			_t(10, 52, L - 20, 12, "{% if matiere.intitule %}Matière : {{ matiere.intitule }} ({{ matiere.code }}) · {% endif %}"
+								   "Date : {{ seance.date }}{% if seance.horaire %} · {{ seance.horaire }}{% endif %}"
+								   "{% if seance.type %} · {{ seance.type }}{% endif %}\n"
+								   "{% if seance.salle %}Salle : {{ seance.salle }} · {% endif %}"
+								   "{% if seance.enseignant %}Enseignant : {{ seance.enseignant }}{% endif %}", 9, align="center"),
+			_tableau(L, 66, "etudiants", 160, 9, hauteur_ligne=8,
+					 texte_apres="Inscrits : {{ stats.inscrits }} · Présents : ______ · Absents : ______", taille_apres=9),
+		] + _signatures(L, 232, ["L'enseignant", "Le(s) surveillant(s)"] if cc else ["L'enseignant", "Le délégué de classe"])
+	if type_acte == "Répartition des groupes de surveillance":
+		return _entete(L) + _bandeau(L, 35, "RÉPARTITION DES GROUPES DE SURVEILLANCE — {{ plan.libelle }}") + [
+			_t(10, 46, L - 20, 6, "{{ plan.faculte }} · Année académique {{ annee }} · {{ plan.periode }} · "
+								  "Un groupe par {{ plan.rythme }}", 9, align="center"),
+			_tableau(L, 55, "groupes", 30, 8.5, w=L - 20),
+			_tableau(L, 90, "repartition", 90, 8.5),
+		] + _signatures(L, 186, ["Le Vice-Doyen", "Le Doyen"])
+	if type_acte == "État des surveillances":
+		return _entete(L) + _bandeau(L, 35, "ÉTAT DES SURVEILLANCES D'EXAMENS ET DE CONTRÔLES CONTINUS") + [
+			_t(10, 46, L - 20, 6, "{{ faculte }} · {{ periode }} · {{ stats.total }} surveillance(s) · "
+								  "{{ stats.sans_rapport }} sans rapport", 9, align="center"),
+			_tableau(L, 55, "surveillances", 125, 8),
+		] + _signatures(L, 186, ["Le responsable de la scolarité", "Le Vice-Doyen"])
+	if type_acte == "Ticket de paiement":
+		return [
+			{"type": "logo", "x": 10, "y": 8, "w": 18, "h": 18},
+			_t(32, 9, L - 42, 7, "{{ etablissement.nom }}", 12, gras=True, couleur=BLEU),
+			_t(32, 16, L - 42, 6, "{{ etablissement.adresse }} {{ etablissement.telephone }}", 8, couleur=GRIS),
+			{"type": "cadre", "x": 10, "y": 28, "w": L - 20, "h": 0.6, "bordure": 0.3, "couleur": BLEU},
+			_t(10, 31, L - 20, 8, "TICKET DE PAIEMENT", 14, gras=True, align="center", couleur=BLEU),
+			{"type": "cadre", "x": L / 2 - 40, "y": 41, "w": 80, "h": 14, "bordure": 0.5, "couleur": BLEU, "fond": "#eef3fb",
+			 "arrondi": 2},
+			_t(L / 2 - 40, 43, 80, 5, "Code à indiquer lors du paiement", 7.5, align="center", couleur=GRIS),
+			_t(L / 2 - 40, 47.5, 80, 7, "{{ ticket.code }}", 15, gras=True, align="center", couleur="#0f172a"),
+			_t(12, 60, L - 24, 26,
+			   "Payeur : {{ payeur.nom }} ({{ payeur.type }}{% if payeur.numero %} — {{ payeur.numero }}{% endif %})\n"
+			   "Raison : {{ ticket.raison }}{% if ticket.libelle %} — {{ ticket.libelle }}{% endif %}"
+			   "{% if annee %} · {{ annee }}{% endif %}\n"
+			   "Montant : {{ ticket.montant }} ({{ ticket.montant_lettres }})\n"
+			   "Moyen de paiement : {{ ticket.moyen }}{% if ticket.etablissement_financier %} — "
+			   "{{ ticket.etablissement_financier }}{% endif %}", 9.5),
+			_t(12, 88, L - 24, 16, "{{ ticket.instructions }}", 9, couleur="#1f2937"),
+			_t(12, 106, L - 24, 6, "Émis le {{ ticket.date_emission }} · valable jusqu'au {{ ticket.date_limite }} · "
+								   "N° {{ ticket.numero }}", 8, couleur=GRIS),
+			_t(12, 113, L - 24, 10, "Ce ticket n'est pas un reçu : le reçu est délivré par le service financier après "
+									"confirmation du paiement.", 7.5, couleur="#b42318"),
+		]
+	if type_acte == "Décision de moratoire":
+		return _entete(L) + [
+			_titre(L, 36, "DÉCISION SUR UNE DEMANDE DE MORATOIRE"),
+			_t(10, 46, L - 20, 6, "Demande N° {{ moratoire.numero }} du {{ moratoire.date_demande }} — Année académique {{ annee }}",
+			   9, align="center", couleur=GRIS),
+			_t(14, 56, L - 28, 26,
+			   "Étudiant : {{ etudiant.nom_complet }} — matricule {{ etudiant.matricule }}\n"
+			   "Filière : {{ etudiant.filiere }} — {{ etudiant.niveau }}\n"
+			   "Montant demandé : {{ moratoire.montant }} ({{ moratoire.montant_lettres }})\n"
+			   "Échéance souhaitée : {{ moratoire.date_souhaitee }}\nMotif : {{ moratoire.motif }}", 10),
+			{"type": "cadre", "x": 14, "y": 86, "w": L - 28, "h": 30, "bordure": 0.4, "couleur": BLEU, "fond": "#eef3fb",
+			 "arrondi": 2},
+			_t(18, 89, L - 36, 8, "MORATOIRE {{ moratoire.decision }}", 13, gras=True, couleur=BLEU),
+			_t(18, 98, L - 36, 17,
+			   "{% if moratoire.date_moratoire %}Échéance du moratoire : {{ moratoire.date_moratoire }} — "
+			   "montant : {{ moratoire.montant_accorde }}\n{% endif %}{{ moratoire.observations }}", 9.5),
+			_tableau(L, 122, "echeances", 40, 9),
+		] + [_t(L - 95, 205, 85, 22, "Fait le {{ moratoire.date_decision }}\n{{ moratoire.decide_par_titre }}\n"
+										"{{ moratoire.decide_par }}", 10, align="center", gras=True),
+			 _t(10, 232, L - 20, 6, "Code de vérification : {{ moratoire.code }}", 8, couleur=GRIS)]
+	if type_acte == "PV du conseil de discipline":
+		return _entete(L) + [
+			_titre(L, 36, "PROCÈS-VERBAL DU CONSEIL DE DISCIPLINE"),
+			_t(10, 46, L - 20, 6, "{{ conseil.faculte }} — Année académique {{ annee }}", 9, align="center", couleur=GRIS),
+			_t(14, 55, L - 28, 30,
+			   "Le {{ conseil.date }} à {{ conseil.heure }}, {{ conseil.lieu }}, s'est réuni le conseil de discipline "
+			   "sous la présidence de {{ conseil.president }}.\nObjet : {{ conseil.objet }}\n"
+			   "Membres présents : {{ conseil.membres }}", 10),
+			_tableau(L, 88, "cas", 90, 8.5, texte_apres="{{ conseil.rapport }}", taille_apres=9),
+		] + _signatures(L, 236, ["Le secrétaire de séance", "Le président du conseil"])
+	if type_acte == "Dossier disciplinaire":
+		return _entete(L) + [
+			_titre(L, 36, "DOSSIER DISCIPLINAIRE"),
+			_t(10, 47, L - 20, 12, "{{ etudiant.nom_complet }} — matricule {{ etudiant.matricule }}\n"
+								   "{{ etudiant.filiere }} · {{ etudiant.niveau }}", 10, align="center"),
+			_t(10, 61, L - 20, 6, "Absences : {{ stats.absences }} · Sanctions actives : {{ stats.sanctions }} · "
+								  "Récompenses : {{ stats.recompenses }}", 9, align="center", gras=True),
+			_tableau(L, 70, "absences", 40, 8.5),
+			_tableau(L, 115, "mesures", 80, 8.5),
+		] + _signatures(L, 236, ["Le responsable de la scolarité"])
+	return None
 
 
 def modeles():

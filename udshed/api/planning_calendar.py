@@ -333,6 +333,19 @@ def get_week_planning(academic_year, week_start, filiere=None, niveau=None, teac
 			))
 			for row in rows:
 				row["pointage_manuel"] = 1 if row.name in manuels else 0
+		# Matériel pédagogique réservé (affiché sur la carte et repris dans la fenêtre de modification).
+		if rows and frappe.db.table_exists("Planning Materiel"):
+			from udshed.utils.materiel import noms_par_seance
+
+			noms = noms_par_seance([r.name for r in rows])
+			choisis = {}
+			for m in frappe.get_all("Planning Materiel", filters={"parenttype": "Planning Item",
+																   "parent": ["in", [r.name for r in rows]]},
+									fields=["parent", "materiel"]):
+				choisis.setdefault(m.parent, []).append(m.materiel)
+			for row in rows:
+				row["materiels"] = noms.get(row.name, "")
+				row["materiels_ids"] = choisis.get(row.name, [])
 		if filiere and niveau:
 			_afficher_selon_la_grille(rows, academic_year, filiere, niveau)
 		_attach_progress(rows)
@@ -491,8 +504,29 @@ def periodes_stage(academic_year, week_start, filiere=None, niveau=None):
 						  order_by="date_debut asc")
 
 
+def _materiels(valeur):
+	"""Liste des matériels choisis au planning (JSON ou liste de noms, éventuellement {materiel, quantite})."""
+	if valeur in (None, ""):
+		return None
+	liste = frappe.parse_json(valeur) if isinstance(valeur, str) else valeur
+	lignes = []
+	for m in liste or []:
+		nom, qte = (m.get("materiel"), m.get("quantite") or 1) if isinstance(m, dict) else (m, 1)
+		if nom:
+			lignes.append({"materiel": nom, "quantite": frappe.utils.cint(qte) or 1})
+	return lignes
+
+
 @frappe.whitelist()
-def create_planning(academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, pendant_stage=0):
+def materiels_disponibles(day_of_week, half_day, planning_item=None):
+	"""Matériel pédagogique libre sur ce créneau (dialogue du planning)."""
+	from udshed.utils import materiel
+
+	return materiel.disponibles(parse_date(day_of_week), _resolve_period(half_day), planning_item)
+
+
+@frappe.whitelist()
+def create_planning(academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, pendant_stage=0, materiels=None):
 	"""Crée une séance. `filiere` / `niveau` : classe affichée dans la page (celle
 	que l'utilisateur planifie) ; les conflits sont contrôlés par Planning Item.
 	Séance TPE : sans enseignant ni salle à réserver."""
@@ -516,6 +550,7 @@ def create_planning(academic_year, cours, course_type, day_of_week, half_day, ba
 				"salle": salle,
 				"mode": mode,
 				"pendant_stage": frappe.utils.cint(pendant_stage),
+				"materiels": _materiels(materiels) or [],
 			})
 			planning.insert(ignore_permissions=True)
 		return {"status": True, "data": planning.as_dict()}
@@ -527,7 +562,7 @@ def create_planning(academic_year, cours, course_type, day_of_week, half_day, ba
 
 
 @frappe.whitelist()
-def update_planning(planning_item_name, academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, statut=None, pendant_stage=None):
+def update_planning(planning_item_name, academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, statut=None, pendant_stage=None, materiels=None):
 	try:
 		planning_item = frappe.get_doc("Planning Item", planning_item_name)
 		period = _resolve_period(half_day)
@@ -565,6 +600,9 @@ def update_planning(planning_item_name, academic_year, cours, course_type, day_o
 				_throw("Statut de séance invalide : {0}".format(statut))
 		planning_item.batiment = batiment
 		planning_item.salle = salle
+		choix = _materiels(materiels)
+		if choix is not None:
+			planning_item.set("materiels", choix)
 		with planning_permission.as_coordinator(scope):
 			planning_item.save(ignore_permissions=True)
 		return {"status": True, "data": planning_item.as_dict()}
