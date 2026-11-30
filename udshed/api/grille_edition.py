@@ -84,12 +84,15 @@ def _classes_ue(ue_name):
 
 
 def _ue_de_la_classe(ue_code, academic_year, filiere, niveau):
-	"""UE de l'année portant ce code et contenant au moins un cours de la classe."""
-	nom = frappe.db.get_value("Teaching Unit Value", {"code": ue_code, "academic_year": academic_year}, "name")
+	"""UE de l'année portant ce code et contenant au moins un cours de la classe (une UE homonyme d'une autre
+	classe, d'un autre intitulé, est une UE liée distincte : utils/liaisons.py)."""
+	from udshed.utils import liaisons
+
+	nom = liaisons.ue_de_la_classe(ue_code, academic_year, filiere, niveau)
 	if not nom:
+		if frappe.db.exists("Teaching Unit Value", {"code": ue_code, "academic_year": academic_year}):
+			frappe.throw(_("Cette UE n'appartient pas à la grille de cette classe."))
 		frappe.throw(_("UE introuvable."), frappe.DoesNotExistError)
-	if (filiere, str(niveau)) not in _classes_ue(nom):
-		frappe.throw(_("Cette UE n'appartient pas à la grille de cette classe."))
 	return nom
 
 
@@ -137,6 +140,10 @@ def renommer_code_cours(teaching_unit, nouveau_code):
 		["name", "intitule_cours"],
 		as_dict=True,
 	)
+	lier_avec = None
+	if occupe and not (grille.classes_du_cours(occupe.name) & grille.classes_du_cours(tu.name)):
+		# Code d'une matière d'autres classes : chaque classe garde son intitulé, les matières sont liées.
+		lier_avec, occupe = occupe.name, None
 	if occupe:
 		frappe.throw(
 			_("Le code {0} est déjà utilisé en {1} par le cours « {2} ». Choisissez un autre code.").format(
@@ -166,6 +173,10 @@ def renommer_code_cours(teaching_unit, nouveau_code):
 	nouveau_nom = _renommer("Teaching Unit", tu.name, _nom_suivant("Teaching Unit", nouveau))
 	# Copies du code en texte.
 	frappe.db.sql("UPDATE `tabResultat UE Matiere` SET code = %s WHERE teaching_unit = %s", (nouveau, nouveau_nom))
+	if lier_avec:
+		from udshed.utils import liaisons
+
+		liaisons.lier_cours([lier_avec, nouveau_nom])
 	return nouveau_nom
 
 
@@ -176,9 +187,14 @@ def renommer_code_ue(ue_name, nouveau_code):
 		frappe.throw(_("Ce code d'UE est réservé."))
 	if nouveau == ue.code:
 		return ue.name
-	occupe = frappe.db.get_value(
-		"Teaching Unit Value", {"code": nouveau, "academic_year": ue.academic_year, "name": ["!=", ue.name]}, "name"
-	)
+	from udshed.utils import liaisons
+
+	intitule = frappe.db.get_value("Teaching Unit Value", ue.name, "intitule")
+	homonymes = frappe.get_all("Teaching Unit Value", filters={"code": nouveau, "academic_year": ue.academic_year,
+																"name": ["!=", ue.name]}, fields=["name", "intitule"])
+	occupe = next((h.name for h in homonymes if liaisons.norm(h.intitule) == liaisons.norm(intitule)
+				   or liaisons.classes_ue(h.name) & liaisons.classes_ue(ue.name)), None)
+	lier_avec = homonymes[0].name if homonymes and not occupe else None
 	if occupe:
 		frappe.throw(
 			_("L'UE {0} existe déjà en {1}. Pour regrouper les deux UE, déplacez les cours vers celle-ci.").format(
@@ -189,6 +205,8 @@ def renommer_code_ue(ue_name, nouveau_code):
 	frappe.db.set_value("Teaching Unit Value", ue.name, "code", nouveau)
 	nouveau_nom = _renommer("Teaching Unit Value", ue.name, _nom_suivant("Teaching Unit Value", nouveau))
 	frappe.db.sql("UPDATE `tabResultat UE` SET ue_code = %s WHERE teaching_unit_value = %s", (nouveau, nouveau_nom))
+	if lier_avec:
+		liaisons.lier_ues([lier_avec, nouveau_nom])
 	return nouveau_nom
 
 
@@ -213,11 +231,19 @@ def infos_ue(ue_code, academic_year, faculty, filiere, niveau, semestre):
 
 @frappe.whitelist()
 def enregistrer_ue(ue_code, academic_year, faculty, filiere, niveau, semestre, code=None, intitule=None,
-				   appliquer_aux_autres_classes=0, optionnelle=None):
-	"""Code, intitulé et caractère optionnel d'une UE. L'UE est commune à toutes les classes qui y ont des cours."""
+				   appliquer_aux_autres_classes=0, optionnelle=None, pour_cette_classe=0):
+	"""Code, intitulé et caractère optionnel d'une UE. Une UE commune à plusieurs classes se modifie pour toutes
+	(`appliquer_aux_autres_classes`) ou seulement pour cette classe (`pour_cette_classe` : UE propre de même code,
+	son intitulé, liée à l'UE commune ; ses matières sont liées une à une)."""
 	planning_permission.assert_can_manage_grid(academic_year, faculty, filiere, niveau, semestre)
 	nom = _ue_de_la_classe(ue_code, academic_year, filiere, niveau)
 	ue = frappe.get_doc("Teaching Unit Value", nom)
+	if frappe.utils.cint(pour_cette_classe) and sorted(c for c in _classes_ue(nom) if c != (filiere, str(niveau))):
+		from udshed.utils import liaisons
+
+		nouvel_intitule = str(intitule or "").strip() or ue.intitule
+		nom = liaisons.separer_ue(nom, filiere, niveau, nouvel_intitule)
+		ue = frappe.get_doc("Teaching Unit Value", nom)
 	intitule = str(intitule or "").strip() if intitule is not None else ue.intitule
 	if not intitule:
 		frappe.throw(_("L'intitulé de l'UE ne peut pas être vide."))
@@ -229,7 +255,8 @@ def enregistrer_ue(ue_code, academic_year, faculty, filiere, niveau, semestre, c
 	autres = sorted(c for c in _classes_ue(nom) if c != (filiere, str(niveau)))
 	if autres and not frappe.utils.cint(appliquer_aux_autres_classes):
 		frappe.throw(
-			_("Cette UE est aussi utilisée par {0} : la modification vaudra pour ces classes.").format(
+			_("Cette UE est aussi utilisée par {0} : la modification vaudra pour ces classes, sauf si vous choisissez "
+			  "« seulement pour cette classe » (UE propre, liée).").format(
 				", ".join(_libelle_classe(f, n) for f, n in autres)
 			),
 			title=_("UE partagée"),
@@ -264,10 +291,23 @@ def changer_ue(teaching_unit, ue_code, academic_year, faculty, filiere, niveau, 
 def _ue_cible(ue_code, ue_intitule, tu, filiere):
 	if not frappe.db.get_value("Field of study", filiere, "has_uv_in_grid"):
 		frappe.throw(_("Cette filière n'organise pas sa grille en UE."))
+	from udshed.utils import liaisons
+
 	code = _code_propre(ue_code, _("UE"))
-	cible = frappe.db.get_value(
-		"Teaching Unit Value", {"code": code, "academic_year": tu.academic_year}, ["name", "semestre"], as_dict=True
-	)
+	cible = None
+	for f, n in sorted(grille.classes_du_cours(tu.name)):
+		nom = liaisons.ue_de_la_classe(code, tu.academic_year, f, n)
+		if nom:
+			cible = frappe.db.get_value("Teaching Unit Value", nom, ["name", "semestre"], as_dict=True)
+			break
+	if not cible:
+		homonymes = liaisons.ues_du_code(code, tu.academic_year)
+		voulu = str(ue_intitule or "").strip()
+		meme = next((h for h in homonymes if not voulu or liaisons.norm(h.intitule) == liaisons.norm(voulu)), None)
+		if meme:
+			cible = frappe._dict(name=meme.name, semestre=meme.semestre)
+		elif homonymes:
+			return liaisons.creer_ue_liee(code, voulu, tu.academic_year, tu.semestre, homonymes[0].name)
 	if cible:
 		if cible.semestre and tu.semestre and cible.semestre != tu.semestre:
 			frappe.throw(_("L'UE {0} est au {1} alors que le cours est au {2}.").format(code, cible.semestre, tu.semestre))
@@ -314,16 +354,21 @@ def infos_cours(teaching_unit, academic_year, faculty, filiere, niveau, semestre
 
 @frappe.whitelist()
 def enregistrer_cours(teaching_unit, academic_year, faculty, filiere, niveau, semestre, valeurs,
-					  appliquer_au_tronc_commun=0):
+					  appliquer_au_tronc_commun=0, pour_cette_classe=0):
 	"""Enregistre la fiche complète d'un cours en une transaction.
 
 	`valeurs` : code, intitule_cours, credits, nombre_dheure_cm/td/tp/tpe,
 	ue_code (+ ue_intitule pour une nouvelle UE), enseignants [{enseignant, type_de_cours}].
-	Les clés absentes ne sont pas modifiées.
+	Les clés absentes ne sont pas modifiées. Cours commun : `pour_cette_classe=1` donne à la classe sa propre
+	matière (même code, ses valeurs), liée à la matière commune (utils/liaisons.py).
 	"""
 	planning_permission.assert_can_manage_grid(academic_year, faculty, filiere, niveau, semestre)
 	valeurs = frappe.parse_json(valeurs) if isinstance(valeurs, str) else (valeurs or {})
 	tu, autres = tg._classe_du_cours(teaching_unit, filiere, niveau)
+	if autres and frappe.utils.cint(pour_cette_classe):
+		from udshed.utils import liaisons
+
+		tu, autres = tg._classe_du_cours(liaisons.separer_cours(tu.name, filiere, niveau), filiere, niveau)
 	ancienne_ue = tu.unite_de_valeur
 	avertissements = []
 

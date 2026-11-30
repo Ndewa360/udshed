@@ -99,7 +99,13 @@ def _ue_cible(ue_source, annee_cible, cache):
 		if not src:
 			cache[ue_source] = None
 		else:
-			nom = frappe.db.get_value("Teaching Unit Value", {"code": src.code, "academic_year": annee_cible}, "name")
+			# Même code ET même intitulé : la même UE ; UE homonymes d'intitulés différents (UE liées de classes
+			# différentes) : recopiées séparément, puis liées (utils/liaisons.py).
+			from udshed.utils.liaisons import norm
+
+			nom = next((u.name for u in frappe.get_all("Teaching Unit Value", filters={
+				"code": src.code, "academic_year": annee_cible}, fields=["name", "intitule"])
+				if src.code == "UNKNOW" or norm(u.intitule) == norm(src.intitule)), None)
 			if not nom:
 				nom = frappe.get_doc({
 					"doctype": "Teaching Unit Value", "code": src.code, "intitule": src.intitule,
@@ -132,9 +138,16 @@ def dupliquer_grilles(annee_cible, annee_source, classes, copier_enseignants=1, 
 
 	stats = {"cours_crees": 0, "cours_rattaches": 0, "classes_deja_presentes": 0, "ue_creees": 0, "liaisons": 0}
 	cache_ue, correspondance = {}, {}
+	from udshed.utils.liaisons import norm
+
 	for tu_source, lignes in sorted(par_cours.items()):
 		src = frappe.get_doc("Teaching Unit", tu_source)
-		existant = frappe.db.get_value("Teaching Unit", {"course": src.course, "academic_year": annee_cible}, "name")
+		# La même matière dans la nouvelle année : même code, même intitulé et même UE (sinon une matière distincte,
+		# liée si la source l'était).
+		ue_voulue = _ue_cible(src.unite_de_valeur, annee_cible, cache_ue)
+		existant = next((t.name for t in frappe.get_all("Teaching Unit", filters={
+			"course": src.course, "academic_year": annee_cible}, fields=["name", "intitule_cours", "unite_de_valeur"])
+			if norm(t.intitule_cours) == norm(src.intitule_cours) and t.unite_de_valeur == ue_voulue), None)
 		if existant:
 			cible = frappe.get_doc("Teaching Unit", existant)
 			presentes = {(r.filiere, str(r.niveau)) for r in cible.course_levels}
@@ -181,6 +194,22 @@ def dupliquer_grilles(annee_cible, annee_source, classes, copier_enseignants=1, 
 			for m in membres:
 				frappe.db.set_value("Teaching Unit", m, "groupe_cours_commun", nouveau)
 			stats["liaisons"] += 1
+
+	# UE liées de l'année source : leurs copies sont liées, et leurs matières appairées (bijection).
+	from udshed.utils import liaisons
+
+	if frappe.utils.cint(copier_liaisons) and liaisons._actif():
+		groupes_ue = {}
+		for ue_source, ue_cible in cache_ue.items():
+			if ue_source == "__crees__" or not ue_cible:
+				continue
+			groupe = frappe.db.get_value("Teaching Unit Value", ue_source, liaisons.CHAMP_UE)
+			if groupe:
+				groupes_ue.setdefault(groupe, set()).add(ue_cible)
+		for membres in groupes_ue.values():
+			if len(membres) >= 2:
+				liaisons.lier_ues(sorted(membres))
+				stats["liaisons"] += 1
 
 	stats["ue_creees"] = cache_ue.get("__crees__", 0)
 	return stats

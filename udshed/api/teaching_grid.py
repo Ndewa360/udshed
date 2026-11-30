@@ -148,6 +148,7 @@ def grille_classe(academic_year, faculty, filiere, niveau, semestre):
             CourseFieldOfStudyLevelItem.course_poid,
             CourseFieldOfStudy.faculte,
             TeachingUnitValue.code.as_("ue_code"),
+            TeachingUnitValue.name.as_("ue_name"),
             TeachingUnitValue.intitule.as_("ue_intitule"),
             TeachingUnitValue.optionnelle.as_("ue_optionnelle")
         )
@@ -212,6 +213,7 @@ def grille_classe(academic_year, faculty, filiere, niveau, semestre):
         else:
             result[doc.ue_code] = {
                 "ue_code":doc.ue_code,
+                "ue_name": doc.ue_name,
                 "ue_title":doc.ue_intitule,
                 "ue_optionnelle": int(doc.ue_optionnelle or 0),
                 "ue_credits":float(doc.course_poid),
@@ -259,7 +261,19 @@ def grille_classe(academic_year, faculty, filiere, niveau, semestre):
             libelles[(f, n)] = f"{nom} — {grille.libelle_niveau(n)}"
         return libelles[(f, n)]
 
+    from udshed.utils import liaisons
+
     for ue in result.keys():
+        # UE liée (même code, intitulé propre à chaque classe) : UE des autres classes et état de la correspondance.
+        groupe = frappe.db.get_value("Teaching Unit Value", result[ue].get("ue_name"), liaisons.CHAMP_UE) \
+            if liaisons._actif() and result[ue].get("ue_name") else None
+        if groupe:
+            etat = liaisons.etat_groupe(groupe)
+            result[ue]["ue_liee"] = {
+                "complete": etat["complete"],
+                "ues": [{"code": u["code"], "intitule": u["intitule"], "classes": u["classes"]}
+                        for u in etat["ues"] if u["name"] != result[ue].get("ue_name")],
+            }
         result[ue]["courses"] = sorted(
             result[ue]["courses"], key=lambda course: (_cle_alphabetique(course["title"]), course["code"])
         )
@@ -477,7 +491,7 @@ def _analyser_grille(data_grid, academic_year, filiere, niveau, semestre, entete
     Sert à la prévisualisation et, à l'identique, à l'import réel : ce qui est
     affiché est exactement ce qui sera appliqué.
     """
-    from udshed.utils import grille
+    from udshed.utils import grille, liaisons
 
     filiere_doc = frappe.get_doc("Field of study", filiere)
     avec_ue = bool(filiere_doc.has_uv_in_grid)
@@ -493,8 +507,10 @@ def _analyser_grille(data_grid, academic_year, filiere, niveau, semestre, entete
         return data[index] if index is not None and index < len(data) else ""
 
     if not avec_ue:
-        ue_courante = {"code": "UNKNOW", "intitule": _("(sans UE)"), "ligne": None, "cours": [],
-                       "statut": "existante" if frappe.db.exists("Teaching Unit Value", {"code": "UNKNOW", "academic_year": academic_year}) else "nouvelle"}
+        # Pseudo-UE « sans UE » : une seule, commune à toutes les classes de l'année.
+        sans_ue = frappe.db.get_value("Teaching Unit Value", {"code": "UNKNOW", "academic_year": academic_year}, "name")
+        ue_courante = {"code": "UNKNOW", "intitule": _("(sans UE)"), "ligne": None, "cours": [], "ue": sans_ue,
+                       "statut": "partagee" if sans_ue else "nouvelle", "avertissements": [], "liee_a": []}
         ues.append(ue_courante)
 
     for index, data in enumerate(data_grid):
@@ -514,9 +530,13 @@ def _analyser_grille(data_grid, academic_year, filiere, niveau, semestre, entete
 
         est_ue = bool(code_ue) and (type_ligne.upper() == "UE" or not code_cours)
         if est_ue:
-            existante = frappe.db.exists("Teaching Unit Value", {"code": code_ue, "academic_year": academic_year})
+            # Même code et même intitulé : UE commune ; intitulé différent : UE propre à la classe, liée
+            # (udshed/utils/liaisons.py). L'intitulé d'une UE d'une autre classe n'est jamais modifié.
+            r = liaisons.resoudre_ue(code_ue, intitule, academic_year, filiere, niveau)
             ue_courante = {"code": code_ue, "intitule": intitule, "ligne": ligne, "cours": [],
-                           "statut": "existante" if existante else "nouvelle"}
+                           "statut": r["statut"], "ue": r["ue"], "lier_avec": r.get("lier_avec"),
+                           "liee_a": [liaisons._libelle(f, n) for f, n in r.get("liee_a", [])],
+                           "avertissements": _avertissements_ue(r)}
             ues.append(ue_courante)
             continue
         if not code_cours:
@@ -566,35 +586,25 @@ def _analyser_grille(data_grid, academic_year, filiere, niveau, semestre, entete
                 else:
                     enseignants.append({"enseignant": teacher, "type_de_cours": type_cours})
 
-        existant = frappe.db.get_value("Teaching Unit", {"course": code_cours, "academic_year": academic_year}, "name")
+        # Même code : matière commune seulement avec le même intitulé et la même UE ; sinon matière propre à la
+        # classe (son intitulé est gardé), liée à celle de l'autre classe.
+        r = liaisons.resoudre_cours(code_cours, intitule, academic_year, filiere, niveau,
+                                    ue_courante["statut"], ue_courante.get("ue"))
+        existant = r["teaching_unit"]
         element = {"ligne": ligne, "code": code_cours, "ue": ue_courante["code"], "teaching_unit": existant,
                    "enseignants": enseignants, "enseignants_ignores": ignores, "avertissements": list(ignores),
-                   "autres_classes": [], "changements": [], **valeurs}
+                   "autres_classes": [], "changements": [], "statut": r["statut"], "lier_avec": r.get("lier_avec"),
+                   **valeurs}
         avertissement = grille.coherence_credits(valeurs["credits"], valeurs)
         if avertissement:
             element["avertissements"].append(avertissement)
-
-        if not existant:
-            element["statut"] = "nouveau"
-        else:
-            classes = grille.classes_du_cours(existant)
-            autres = sorted(c for c in classes if c != (filiere, str(niveau)))
+        reference = existant or r.get("lier_avec")
+        if reference:
+            autres = sorted(c for c in grille.classes_du_cours(reference) if c != (filiere, str(niveau)))
             element["autres_classes"] = [f"{f} {grille.libelle_niveau(n)}" for f, n in autres]
-            element["statut"] = "mis_a_jour" if (filiere, str(niveau)) in classes else "ajout_classe"
-            if element["statut"] == "mis_a_jour":
-                element["changements"] = _changements(existant, element, filiere, niveau, bool(autres))
-            if autres:
-                tu = frappe.get_doc("Teaching Unit", existant)
-                differences = [
-                    champ for champ in ("intitule_cours", *grille.CHAMPS_HEURES)
-                    if not _meme_valeur(tu.get(champ), valeurs[champ])
-                ]
-                if differences:
-                    element["avertissements"].append(
-                        _("Cours partagé avec {0} : intitulé, heures et enseignants communs sont conservés ; seuls les crédits de cette classe sont importés.").format(
-                            ", ".join(element["autres_classes"])
-                        )
-                    )
+        if r["statut"] == "mis_a_jour":
+            element["changements"] = _changements(existant, element, filiere, niveau, bool(r.get("partage")))
+        element["avertissements"].extend(_avertissements_cours(r, element, valeurs))
         ue_courante["cours"].append(element)
         cours.append(element)
 
@@ -615,9 +625,12 @@ def _analyser_grille(data_grid, academic_year, filiere, niveau, semestre, entete
     ues = [u for u in ues if u["cours"] or u["code"] != "UNKNOW"]
     stats = {
         "ues_nouvelles": sum(1 for u in ues if u["statut"] == "nouvelle"),
-        "ues_existantes": sum(1 for u in ues if u["statut"] == "existante"),
+        "ues_existantes": sum(1 for u in ues if u["statut"] in ("existante", "partagee", "conservee")),
+        "ues_liees": sum(1 for u in ues if u["statut"] in ("liee", "separee")),
+        "cours_lies": sum(1 for c in cours if c["statut"] in ("lie", "separe")),
+        "cours_communs_conserves": sum(1 for c in cours if c["statut"] == "conserve"),
         "cours_nouveaux": sum(1 for c in cours if c["statut"] == "nouveau"),
-        "cours_mis_a_jour": sum(1 for c in cours if c["statut"] == "mis_a_jour"),
+        "cours_mis_a_jour": sum(1 for c in cours if c["statut"] in ("mis_a_jour", "conserve")),
         "cours_ajoutes_a_la_classe": sum(1 for c in cours if c["statut"] == "ajout_classe"),
         "cours_retires": sum(1 for r in retraits if not r["bloque"]),
         "retraits_bloques": sum(1 for r in retraits if r["bloque"]),
@@ -678,15 +691,69 @@ def previsualiser_import_grille(file_url, academic_year, faculty, filiere, nivea
     return _analyser_fichier(file_url, academic_year, filiere, niveau, semestre)
 
 
-def _appliquer_ue(ue, academic_year, semestre):
-    nom = frappe.db.exists("Teaching Unit Value", {"code": ue["code"], "academic_year": academic_year})
-    if nom:
-        doc = frappe.get_doc("Teaching Unit Value", nom)
+def _avertissements_ue(r):
+    """Messages de la prévisualisation pour une UE (udshed/utils/liaisons.py)."""
+    from udshed.utils import liaisons
+
+    classes = ", ".join(liaisons._libelle(f, n) for f, n in r.get("liee_a", []))
+    if r["statut"] == "liee":
+        return [_("Même code qu'une UE de {0} avec un autre intitulé : UE propre à cette classe, intitulé conservé, "
+                  "UE liées (leurs matières seront liées une à une).").format(classes)]
+    if r["statut"] == "separee":
+        return [_("UE commune avec {0} d'un autre intitulé : cette classe prend son propre intitulé, UE liées.").format(classes)]
+    if r["statut"] == "conservee":
+        return [_("UE commune avec {0} conservée (intitulé inchangé) : des données de la classe en dépendent — {1}.").format(
+            classes, "; ".join(r.get("bloquants") or []))]
+    return []
+
+
+def _avertissements_cours(r, element, valeurs):
+    from udshed.utils import grille
+
+    classes = ", ".join(element["autres_classes"])
+    if r["statut"] == "lie":
+        intitule = frappe.db.get_value("Teaching Unit", r.get("lier_avec"), "intitule_cours") or ""
+        return [_("Même code que « {0} » ({1}) : matière propre à cette classe, intitulé conservé, matières liées.").format(
+            intitule, classes)]
+    if r["statut"] == "separe":
+        return [_("Matière commune avec {0} : cette classe garde son propre intitulé, matières liées.").format(classes)]
+    if r["statut"] == "conserve":
+        return [_("Matière commune avec {0} conservée : {1}. Intitulé, heures et enseignants communs inchangés ; seuls "
+                  "les crédits de cette classe sont importés.").format(classes, r.get("bloquants") or "")]
+    if r["statut"] in ("mis_a_jour", "ajout_classe") and element["autres_classes"] and element["teaching_unit"]:
+        tu = frappe.get_doc("Teaching Unit", element["teaching_unit"])
+        if any(not _meme_valeur(tu.get(c), valeurs[c]) for c in grille.CHAMPS_HEURES):
+            return [_("Matière commune avec {0} : heures et enseignants communs conservés ; seuls les crédits de cette "
+                      "classe sont importés.").format(classes)]
+    return []
+
+
+def _appliquer_ue(ue, academic_year, semestre, filiere=None, niveau=None):
+    """Crée / met à jour l'UE d'une classe. Jamais l'intitulé d'une UE utilisée par une autre classe."""
+    from udshed.utils import liaisons
+
+    if "statut" not in ue and filiere:
+        r = liaisons.resoudre_ue(ue["code"], ue["intitule"], academic_year, filiere, niveau)
+        ue = {**ue, **r}
+    statut = ue.get("statut")
+    if statut in ("partagee", "conservee") and ue.get("ue"):
+        return ue["ue"]
+    if statut == "existante" and ue.get("ue"):
+        doc = frappe.get_doc("Teaching Unit Value", ue["ue"])
         if ue["code"] != "UNKNOW" and (doc.intitule != ue["intitule"] or doc.semestre != semestre):
             doc.intitule = ue["intitule"]
             doc.semestre = semestre
             doc.save(ignore_permissions=True)
         return doc.name
+    if statut == "liee" and ue.get("lier_avec"):
+        return liaisons.creer_ue_liee(ue["code"], ue["intitule"], academic_year, semestre, ue["lier_avec"])
+    if statut == "separee" and ue.get("ue"):
+        return liaisons.separer_ue(ue["ue"], filiere, niveau, ue["intitule"])
+    # Nouvelle UE (ou appel sans classe : même code et même intitulé = UE commune réutilisée).
+    if not filiere:
+        for u in liaisons.ues_du_code(ue["code"], academic_year):
+            if ue["code"] == "UNKNOW" or liaisons.norm(u.intitule) == liaisons.norm(ue["intitule"]):
+                return u.name
     return frappe.get_doc({
         "doctype": "Teaching Unit Value",
         "code": ue["code"],
@@ -696,11 +763,26 @@ def _appliquer_ue(ue, academic_year, semestre):
     }).insert(ignore_permissions=True).name
 
 
-def _appliquer_cours(element, ue_name, academic_year, filiere, niveau, semestre):
+# Statuts d'UE pour lesquels la classe a sa propre UE (ses matières lui sont donc propres).
+_UE_PROPRES = ("nouvelle", "existante", "liee", "separee")
+
+
+def _appliquer_cours(element, ue_name, academic_year, filiere, niveau, semestre, ue_statut="existante"):
+    """Crée / met à jour la matière de la classe. La résolution est refaite après l'application de l'UE (une UE
+    séparée a déjà déplacé les matières de la classe)."""
+    from udshed.utils import grille, liaisons
+
+    statut_ue = "existante" if ue_statut in _UE_PROPRES else ue_statut
+    r = liaisons.resoudre_cours(element["code"], element["intitule_cours"], academic_year, filiere, niveau,
+                                statut_ue, ue_name)
     credits = element["credits"]
-    if element["teaching_unit"]:
-        tu = frappe.get_doc("Teaching Unit", element["teaching_unit"])
-        partage = bool(element["autres_classes"])
+    classe = (filiere, str(niveau))
+    if r["statut"] == "separe":
+        tu = frappe.get_doc("Teaching Unit", liaisons.separer_cours(r["teaching_unit"], filiere, niveau, ue=ue_name))
+        partage = False
+    elif r["teaching_unit"]:
+        tu = frappe.get_doc("Teaching Unit", r["teaching_unit"])
+        partage = bool(grille.classes_du_cours(tu.name) - {classe})
     else:
         if not frappe.db.exists("Course", element["code"]):
             frappe.get_doc({
@@ -716,7 +798,7 @@ def _appliquer_cours(element, ue_name, academic_year, filiere, niveau, semestre)
         partage = False
 
     if not partage:
-        # Cours propre à la classe : la grille fait foi pour tout son contenu.
+        # Matière propre à la classe : la grille fait foi pour tout son contenu.
         tu.intitule_cours = element["intitule_cours"]
         tu.unite_de_valeur = ue_name
         tu.semestre = semestre
@@ -732,7 +814,7 @@ def _appliquer_cours(element, ue_name, academic_year, filiere, niveau, semestre)
                 tu.append("table_enseignant", e)
 
     # Crédits propres à la classe : ligne mise à jour ou ajoutée (jamais dupliquée).
-    ligne = next((r for r in tu.course_levels if r.filiere == filiere and str(r.niveau) == str(niveau)), None)
+    ligne = next((r_ for r_ in tu.course_levels if r_.filiere == filiere and str(r_.niveau) == str(niveau)), None)
     if ligne:
         ligne.course_poid = credits
     else:
@@ -742,6 +824,8 @@ def _appliquer_cours(element, ue_name, academic_year, filiere, niveau, semestre)
         tu.insert(ignore_permissions=True)
     else:
         tu.save(ignore_permissions=True)
+    if r["statut"] == "lie" and r.get("lier_avec"):
+        liaisons.lier_cours([r["lier_avec"], tu.name])
     return tu.name
 
 
@@ -753,9 +837,10 @@ def import_grid(file_url, academic_year, faculty, filiere, niveau, semestre):
     annule l'import (aucune grille à moitié effacée). Les cours retirés du
     fichier ne sont détachés de la classe que s'ils n'ont aucune donnée
     (notes, inscriptions, séances…) pour elle ; sinon ils sont conservés et
-    signalés.
+    signalés. Chaque classe garde ses intitulés : un code commun à une autre
+    classe avec un autre intitulé donne une UE / une matière liée (utils/liaisons.py).
     """
-    from udshed.utils import grille
+    from udshed.utils import grille, liaisons
 
     planning_permission.assert_can_manage_grid(academic_year, faculty, filiere, niveau, semestre)
     analyse = _analyser_fichier(file_url, academic_year, filiere, niveau, semestre)
@@ -770,17 +855,27 @@ def import_grid(file_url, academic_year, faculty, filiere, niveau, semestre):
         )
 
     record_stat = {
-        "ues_created": 0, "ues_updated": 0, "ues_deleted": 0,
-        "courses_created": 0, "courses_updated": 0, "courses_deleted": 0,
-        "courses_kept": 0,
+        "ues_created": 0, "ues_updated": 0, "ues_deleted": 0, "ues_linked": 0,
+        "courses_created": 0, "courses_updated": 0, "courses_deleted": 0, "courses_linked": 0,
+        "courses_kept": 0, "paires_a_verifier": 0,
     }
     try:
+        groupes = set()
         for ue in analyse["ues"]:
-            ue_name = _appliquer_ue(ue, academic_year, semestre)
-            record_stat["ues_created" if ue["statut"] == "nouvelle" else "ues_updated"] += 1
+            ue_name = _appliquer_ue(ue, academic_year, semestre, filiere, niveau)
+            if ue["statut"] in ("liee", "separee"):
+                record_stat["ues_linked"] += 1
+            else:
+                record_stat["ues_created" if ue["statut"] == "nouvelle" else "ues_updated"] += 1
             for element in ue["cours"]:
-                _appliquer_cours(element, ue_name, academic_year, filiere, niveau, semestre)
-                record_stat["courses_created" if element["statut"] == "nouveau" else "courses_updated"] += 1
+                _appliquer_cours(element, ue_name, academic_year, filiere, niveau, semestre, ue["statut"])
+                if element["statut"] in ("lie", "separe"):
+                    record_stat["courses_linked"] += 1
+                else:
+                    record_stat["courses_created" if element["statut"] == "nouveau" else "courses_updated"] += 1
+            groupe = frappe.db.get_value("Teaching Unit Value", ue_name, liaisons.CHAMP_UE) if liaisons._actif() else None
+            if groupe:
+                groupes.add(groupe)
         for retrait in analyse["retraits"]:
             if retrait["bloque"]:
                 record_stat["courses_kept"] += 1
@@ -788,6 +883,11 @@ def import_grid(file_url, academic_year, faculty, filiere, niveau, semestre):
             resultat = grille.retirer_cours_de_classe(retrait["teaching_unit"], filiere, niveau, forcer=True)
             record_stat["courses_deleted"] += 1 if resultat["retire"] else 0
             record_stat["ues_deleted"] += 1 if resultat["ue_supprimee"] else 0
+        # UE liées : leurs matières sont liées une à une (correspondance proposée, corrigeable dans la grille).
+        for groupe in sorted(groupes):
+            etat = liaisons.appairer_groupe(groupe)
+            if etat and not etat["complete"]:
+                record_stat["paires_a_verifier"] += 1
     except Exception:
         # Tout ou rien : l'ancienne version renvoyait {"status": False} sans
         # relancer, la requête était alors validée avec une grille partielle.
@@ -965,18 +1065,23 @@ def _nombre_positif(valeur, libelle, entier=False):
 
 
 @frappe.whitelist()
-def modifier_cours(teaching_unit, academic_year, faculty, filiere, niveau, semestre, valeurs, appliquer_au_tronc_commun=0):
+def modifier_cours(teaching_unit, academic_year, faculty, filiere, niveau, semestre, valeurs, appliquer_au_tronc_commun=0,
+                   pour_cette_classe=0):
     """Modifie un cours de la grille d'une classe.
 
     `valeurs` : intitule_cours, credits (crédits de CETTE classe), nombre_dheure_cm/td/tp/tpe.
-    L'intitulé et les heures sont communs à toutes les classes d'un tronc commun :
-    les modifier sur un cours partagé exige `appliquer_au_tronc_commun=1`.
+    L'intitulé et les heures sont communs à toutes les classes d'un tronc commun : les modifier sur un cours
+    partagé exige `appliquer_au_tronc_commun=1` (toutes les classes) ou `pour_cette_classe=1` (la classe prend sa
+    propre matière, de même code, liée à la matière commune : utils/liaisons.py).
     """
-    from udshed.utils import grille
+    from udshed.utils import grille, liaisons
 
     planning_permission.assert_can_manage_grid(academic_year, faculty, filiere, niveau, semestre)
     valeurs = frappe.parse_json(valeurs) if isinstance(valeurs, str) else (valeurs or {})
     tu, autres = _classe_du_cours(teaching_unit, filiere, niveau)
+    if autres and frappe.utils.cint(pour_cette_classe):
+        nouveau = liaisons.separer_cours(tu.name, filiere, niveau)
+        tu, autres = _classe_du_cours(nouveau, filiere, niveau)
 
     communs = {}
     if "intitule_cours" in valeurs:
@@ -990,7 +1095,8 @@ def modifier_cours(teaching_unit, academic_year, faculty, filiere, niveau, semes
     modifies = {k: v for k, v in communs.items() if tu.get(k) != v}
     if autres and modifies and not frappe.utils.cint(appliquer_au_tronc_commun):
         frappe.throw(
-            _("Ce cours est partagé avec {0} : l'intitulé et les heures seront modifiés pour toutes ces classes.").format(
+            _("Ce cours est partagé avec {0} : l'intitulé et les heures seront modifiés pour toutes ces classes, "
+              "sauf si vous choisissez « seulement pour cette classe » (matière propre, liée).").format(
                 ", ".join(autres)
             ),
             title=_("Cours de tronc commun"),
@@ -1019,11 +1125,18 @@ def modifier_ue(ue_code, intitule, academic_year, faculty, filiere, niveau, seme
     intitule = str(intitule or "").strip()
     if not intitule:
         frappe.throw(_("L'intitulé de l'UE ne peut pas être vide."))
-    nom = frappe.db.get_value("Teaching Unit Value", {"code": ue_code, "academic_year": academic_year}, "name")
+    from udshed.utils import liaisons
+
+    nom = liaisons.ue_de_la_classe(ue_code, academic_year, filiere, niveau)
     if not nom:
         frappe.throw(_("UE introuvable."), frappe.DoesNotExistError)
-    frappe.db.set_value("Teaching Unit Value", nom, "intitule", intitule)
-    return {"ue": nom}
+    autres = liaisons.classes_ue(nom) - {(filiere, str(niveau))}
+    if autres:
+        # UE commune : la classe prend sa propre UE (même code, son intitulé), liée à l'UE commune.
+        nom = liaisons.separer_ue(nom, filiere, niveau, intitule)
+    else:
+        frappe.db.set_value("Teaching Unit Value", nom, "intitule", intitule)
+    return {"ue": nom, "separee": bool(autres)}
 
 
 @frappe.whitelist()
@@ -1056,37 +1169,47 @@ def ajouter_cours(academic_year, faculty, filiere, niveau, semestre, code, credi
         frappe.throw(_("Le code du cours est obligatoire."))
     poids = _nombre_positif(credits, _("Crédits"))
 
-    existant = frappe.db.get_value("Teaching Unit", {"course": code, "academic_year": academic_year}, "name")
-    if existant:
-        tu = frappe.get_doc("Teaching Unit", existant)
-        if (filiere, str(niveau)) in grille.classes_du_cours(existant):
-            frappe.throw(_("Le cours {0} est déjà dans la grille de cette classe.").format(code))
-        tu.append("course_levels", {"filiere": filiere, "niveau": niveau, "course_poid": poids})
-        tu.save(ignore_permissions=True)
-        return {"teaching_unit": tu.name, "rattache": True, "avertissement": grille.coherence_credits(poids, tu)}
+    from udshed.utils import liaisons
 
-    intitule = str(intitule_cours or "").strip()
+    if liaisons.cours_de_la_classe(code, academic_year, filiere, niveau):
+        frappe.throw(_("Le cours {0} est déjà dans la grille de cette classe.").format(code))
+    autres_tu = liaisons.autres_cours_du_code(code, academic_year, filiere, niveau)
+    intitule = str(intitule_cours or "").strip() or (autres_tu[0].intitule_cours if autres_tu else "")
     if not intitule:
         frappe.throw(_("L'intitulé du cours est obligatoire."))
-    heures = {
-        "nombre_dheure_cm": _nombre_positif(nombre_dheure_cm, "CM", entier=True),
-        "nombre_dheure_td": _nombre_positif(nombre_dheure_td, "TD", entier=True),
-        "nombre_dheure_tp": _nombre_positif(nombre_dheure_tp, "TP", entier=True),
-        "nombre_dheure_tpe": _nombre_positif(nombre_dheure_tpe, "TPE", entier=True),
-    }
 
     if frappe.db.get_value("Field of study", filiere, "has_uv_in_grid"):
         ue_code = str(ue_code or "").strip()
+        if not ue_code and autres_tu and autres_tu[0].unite_de_valeur:
+            ue_code = frappe.db.get_value("Teaching Unit Value", autres_tu[0].unite_de_valeur, "code")
         if not ue_code:
             frappe.throw(_("Choisissez l'UE du cours."))
     else:
         ue_code = "UNKNOW"
-    # UE existante réutilisée telle quelle ; sinon créée avec l'intitulé fourni.
-    ue_name = frappe.db.get_value("Teaching Unit Value", {"code": ue_code, "academic_year": academic_year}, "name")
+    # UE de la classe ; sinon UE commune de même intitulé, ou UE propre liée (intitulé différent), ou nouvelle.
+    ue_name = liaisons.ue_de_la_classe(ue_code, academic_year, filiere, niveau)
+    statut_ue = "existante"
     if not ue_name:
-        ue_name = _appliquer_ue(
-            {"code": ue_code, "intitule": str(ue_intitule or "").strip() or ue_code}, academic_year, semestre
-        )
+        homonymes = liaisons.ues_du_code(ue_code, academic_year)
+        ue_intitule = str(ue_intitule or "").strip() or (homonymes[0].intitule if homonymes else "") or ue_code
+        r_ue = liaisons.resoudre_ue(ue_code, ue_intitule, academic_year, filiere, niveau)
+        statut_ue = "existante" if r_ue["statut"] in ("nouvelle", "liee") else r_ue["statut"]
+        ue_name = _appliquer_ue({"code": ue_code, "intitule": ue_intitule, **r_ue}, academic_year, semestre, filiere, niveau)
+
+    r = liaisons.resoudre_cours(code, intitule, academic_year, filiere, niveau, statut_ue, ue_name)
+    if r["statut"] == "ajout_classe":
+        # Même code, même intitulé, même UE : matière commune (tronc commun), crédits propres à la classe.
+        tu = frappe.get_doc("Teaching Unit", r["teaching_unit"])
+        tu.append("course_levels", {"filiere": filiere, "niveau": niveau, "course_poid": poids})
+        tu.save(ignore_permissions=True)
+        return {"teaching_unit": tu.name, "rattache": True, "avertissement": grille.coherence_credits(poids, tu)}
+    modele = frappe.get_doc("Teaching Unit", r["lier_avec"]) if r.get("lier_avec") else None
+    heures = {
+        champ: _nombre_positif(valeur, libelle, entier=True) if valeur not in (None, "", 0, "0") or not modele
+        else int(modele.get(champ) or 0)
+        for champ, valeur, libelle in (("nombre_dheure_cm", nombre_dheure_cm, "CM"), ("nombre_dheure_td", nombre_dheure_td, "TD"),
+                                       ("nombre_dheure_tp", nombre_dheure_tp, "TP"), ("nombre_dheure_tpe", nombre_dheure_tpe, "TPE"))
+    }
 
     if not frappe.db.exists("Course", code):
         frappe.get_doc({"doctype": "Course", "code": code, "intitule": intitule, "semestre": semestre, **heures}).insert(
@@ -1103,7 +1226,14 @@ def ajouter_cours(academic_year, faculty, filiere, niveau, semestre, code, credi
         **heures,
         "course_levels": [{"filiere": filiere, "niveau": niveau, "course_poid": poids}],
     }).insert(ignore_permissions=True)
-    return {"teaching_unit": tu.name, "rattache": False, "avertissement": grille.coherence_credits(poids, tu)}
+    if r.get("lier_avec"):
+        # Même code, autre intitulé ou autre UE : matière propre à la classe, liée (même enseignement).
+        liaisons.lier_cours([r["lier_avec"], tu.name])
+    groupe = frappe.db.get_value("Teaching Unit Value", ue_name, liaisons.CHAMP_UE) if liaisons._actif() else None
+    if groupe:
+        liaisons.appairer_groupe(groupe)
+    return {"teaching_unit": tu.name, "rattache": False, "lie": bool(r.get("lier_avec")),
+            "avertissement": grille.coherence_credits(poids, tu)}
 
 
 @frappe.whitelist()

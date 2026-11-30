@@ -11,22 +11,22 @@ class TeachingUnitValue(Document):
 		self._valider_code_par_annee()
 
 	def _valider_code_par_annee(self):
-		"""Un code d'UE est unique au sein d'une année académique.
+		"""Une même année, deux UE ne partagent un code que si leurs intitulés diffèrent : ce sont alors les UE
+		de classes différentes, liées (udshed/utils/liaisons.py). Même code et même intitulé = une seule UE commune.
 
-		Le code peut être réutilisé d'une année sur l'autre (import de la grille
-		de l'année suivante avec les mêmes codes), mais pas dupliqué la même
-		année.
+		Le code peut être réutilisé d'une année sur l'autre (import de la grille de l'année suivante).
 		"""
 		if not (self.code and self.academic_year):
 			return
+		from udshed.utils.liaisons import norm
 
 		filters = {"code": self.code, "academic_year": self.academic_year}
 		if self.name:
 			filters["name"] = ["!=", self.name]
-
-		if frappe.db.exists("Teaching Unit Value", filters):
-			frappe.throw(
-				_("Le code d'UE {0} existe déjà pour l'année académique {1}.").format(
-					frappe.bold(self.code), frappe.bold(self.academic_year)
+		for autre in frappe.get_all("Teaching Unit Value", filters=filters, fields=["name", "intitule"]):
+			if norm(autre.intitule) == norm(self.intitule):
+				frappe.throw(
+					_("L'UE {0} « {1} » existe déjà pour l'année académique {2}.").format(
+						frappe.bold(self.code), self.intitule or "", frappe.bold(self.academic_year)
+					)
 				)
-			)

@@ -11,7 +11,8 @@
   "column_break_hpol",
   "intitule",
   "semestre",
-  "optionnelle"
+  "optionnelle",
+  "groupe_ue_commune"
  ],
  "fields": [
   {
@@ -59,13 +60,21 @@
    "default": "0",
    "in_list_view": 1,
    "description": "Pas obligatoire pour valider le niveau : non validée, elle ne compte ni dans les crédits exigés ni dans les dettes ; validée, ses crédits sont acquis."
+  },
+  {
+   "fieldname": "groupe_ue_commune",
+   "fieldtype": "Data",
+   "label": "Groupe d'UE liées",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "description": "UE de même code et d'intitulés différents selon les classes : chaque classe garde son intitulé ; leurs matières sont liées une à une (grille › Matières liées)."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-30 20:00:00.000000",
+ "modified": "2026-11-30 22:00:00.000000",
  "modified_by": "admin@udshed.com",
  "module": "Udshed",
  "name": "Teaching Unit Value",

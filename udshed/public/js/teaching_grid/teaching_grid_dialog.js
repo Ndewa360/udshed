@@ -213,9 +213,10 @@ open_course_editor(filters, cours, onDone = () => {}) {
                     || (info.avec_ue && valeurs.ue_code !== info.ue_code)
                     || valeurs.optionnelle !== (info.optionnelle || 0)
                     || cle(valeurs.enseignants) !== cle(info.enseignants || []);
-                const envoyer = (confirme) => frappe.call({
+                const envoyer = (confirme, pour_cette_classe) => frappe.call({
                     method: "udshed.api.grille_edition.enregistrer_cours",
-                    args: { ...filters, teaching_unit: info.teaching_unit, valeurs, appliquer_au_tronc_commun: confirme ? 1 : 0 },
+                    args: { ...filters, teaching_unit: info.teaching_unit, valeurs, appliquer_au_tronc_commun: confirme ? 1 : 0,
+                            pour_cette_classe: pour_cette_classe ? 1 : 0 },
                     freeze: true,
                     freeze_message: __("Enregistrement du cours…"),
                     callback: (r) => {
@@ -227,14 +228,105 @@ open_course_editor(filters, cours, onDone = () => {}) {
                     },
                     error: (err) => Udshed.Messages.error(err, __("Modification refusée")),
                 });
-                const messages = [];
-                if (partage && communModifie) messages.push(__("Les modifications vaudront pour toutes les classes du tronc commun."));
-                if (valeurs.code !== info.code) messages.push(__("Le code {0} deviendra {1} partout où ce cours est utilisé.", [esc(info.code), esc(valeurs.code)]));
-                if (messages.length) {
-                    frappe.confirm(messages.join("<br>") + "<br>" + __("Continuer ?"), () => envoyer(Boolean(partage)));
+                if (partage && communModifie) {
+                    Udshed.TeachingGrid.Dialog.choisir_portee(
+                        __("Ce cours est commun à plusieurs classes (tronc commun)."),
+                        () => envoyer(true, false), () => envoyer(false, true));
+                } else if (valeurs.code !== info.code) {
+                    frappe.confirm(__("Le code {0} deviendra {1} partout où ce cours est utilisé.", [esc(info.code), esc(valeurs.code)])
+                        + "<br>" + __("Continuer ?"), () => envoyer(false, false));
                 } else {
-                    envoyer(false);
+                    envoyer(false, false);
                 }
+            },
+        });
+        d.show();
+    });
+},
+
+// Cours ou UE commun à plusieurs classes : modifier pour toutes, ou seulement pour cette classe (qui prend alors sa
+// propre matière / UE, de même code, liée à la commune : chaque classe garde son intitulé).
+choisir_portee(message, onToutes, onClasse) {
+    const d = new frappe.ui.Dialog({
+        title: __("Élément commun à plusieurs classes"),
+        fields: [{ fieldtype: "HTML", options: `<p>${message}</p><p class="text-muted small">${__("« Seulement pour cette classe » : la classe garde le même code avec ses propres valeurs ; les deux restent liés (même enseignement).")}</p>` }],
+        primary_action_label: __("Seulement pour cette classe"),
+        primary_action() { d.hide(); onClasse(); },
+        secondary_action_label: __("Pour toutes les classes"),
+        secondary_action() { d.hide(); onToutes(); },
+    });
+    d.show();
+},
+
+// UE liées entre classes : chaque matière d'une UE correspond à exactement une matière de l'autre (bijection).
+open_liaisons_ue(filters, ueCode, onDone = () => {}) {
+    const esc = frappe.utils.escape_html;
+    const API = "udshed.api.liaisons_grille.";
+    frappe.call({ method: API + "etat_ue", args: { ...filters, ue_code: ueCode } }).then((r) => {
+        const etat = r.message || {};
+        if (!etat.groupe) {
+            const d = new frappe.ui.Dialog({
+                title: __("Lier l'UE {0} à une UE d'une autre classe", [ueCode]),
+                fields: [
+                    { fieldtype: "HTML", options: `<p class="text-muted small">${__("Deux UE liées représentent la même UE dans des classes différentes : chacune garde son intitulé, et chaque matière de l'une est liée à une matière de l'autre (planifiées ensemble).")}</p>` },
+                    { fieldtype: "Select", fieldname: "autre_ue", label: __("UE de l'autre classe"), reqd: 1,
+                      options: [{ value: "", label: "" }].concat((etat.liables || []).map((u) => ({
+                          value: u.name, label: `${u.code} — ${u.intitule || ""} (${(u.classes || []).join(", ")})` }))) },
+                ],
+                primary_action_label: __("Lier"),
+                primary_action(v) {
+                    frappe.call({ method: API + "lier", args: { ...filters, ue_code: ueCode, autre_ue: v.autre_ue }, freeze: true })
+                        .then(() => { d.hide(); onDone(); Udshed.TeachingGrid.Dialog.open_liaisons_ue(filters, ueCode, onDone); });
+                },
+            });
+            d.show();
+            return;
+        }
+        const ues = etat.ues || [];
+        const moi = ues.find((u) => u.name === etat.ue) || ues[0];
+        const autres = ues.filter((u) => u.name !== moi.name);
+        const actuelles = {};
+        (etat.lignes || []).forEach((l) => { if (l[moi.name]) actuelles[l[moi.name]] = l; });
+        const lignes = moi.matieres.map((m) => `<tr><td><b>${esc(m.code)}</b> — ${esc(m.intitule)}</td>${autres.map((u) => `
+            <td><select class="form-control input-sm tg-paire" data-moi="${esc(m.teaching_unit)}" data-ue="${esc(u.name)}">
+                <option value="">${__("— aucune —")}</option>
+                ${u.matieres.map((x) => `<option value="${esc(x.teaching_unit)}" ${(actuelles[m.teaching_unit] || {})[u.name] === x.teaching_unit ? "selected" : ""}>${esc(x.code)} — ${esc(x.intitule)}</option>`).join("")}
+            </select></td>`).join("")}</tr>`).join("");
+        const d = new frappe.ui.Dialog({
+            title: __("Matières liées — UE {0}", [moi.code]), size: "extra-large",
+            fields: [{ fieldtype: "HTML", fieldname: "table", options: `
+                ${etat.complete ? "" : `<div class="alert alert-warning small">${__("Correspondance incomplète : chaque matière doit être liée à exactement une matière de chaque UE liée (les UE doivent avoir le même nombre de matières).")}</div>`}
+                <p class="text-muted small">${__("Chaque classe garde ses intitulés. Choisissez, pour chaque matière de cette classe, la matière correspondante de l'autre classe.")}</p>
+                <table class="table table-bordered table-sm"><thead><tr>
+                    <th>${esc(moi.code)} — ${esc(moi.intitule)}<br><small class="text-muted">${esc((moi.classes || []).join(", "))}</small></th>
+                    ${autres.map((u) => `<th>${esc(u.code)} — ${esc(u.intitule)}<br><small class="text-muted">${esc((u.classes || []).join(", "))}</small></th>`).join("")}
+                </tr></thead><tbody>${lignes}</tbody></table>` }],
+            primary_action_label: __("Enregistrer la correspondance"),
+            primary_action() {
+                const parMoi = {};
+                d.$wrapper.find(".tg-paire").each(function () {
+                    const tu = $(this).val(), m = $(this).data("moi");
+                    parMoi[m] = parMoi[m] || { [moi.name]: m };
+                    if (tu) parMoi[m][$(this).data("ue")] = tu;
+                });
+                const choisies = Object.values(parMoi).flatMap((l) => Object.values(l));
+                if (new Set(choisies).size !== choisies.length) {
+                    Udshed.Messages.validation(__("Une matière ne peut être liée qu'à une seule autre matière."));
+                    return;
+                }
+                frappe.call({ method: API + "enregistrer_paires", args: { ...filters, ue_code: ueCode, lignes: Object.values(parMoi) }, freeze: true })
+                    .then((x) => {
+                        d.hide();
+                        if ((x.message || {}).complete) Udshed.Messages.success(__("Matières liées enregistrées."));
+                        else Udshed.Messages.warning(__("Correspondance enregistrée, mais incomplète."));
+                        onDone();
+                    });
+            },
+            secondary_action_label: __("Délier les UE"),
+            secondary_action() {
+                frappe.confirm(__("Délier l'UE {0} ? Ses matières ne seront plus liées à celles des autres classes.", [esc(moi.code)]), () =>
+                    frappe.call({ method: API + "delier", args: { ...filters, ue_code: ueCode }, freeze: true })
+                        .then(() => { d.hide(); onDone(); }));
             },
         });
         d.show();
@@ -265,10 +357,11 @@ open_ue_editor(filters, ueCode, onDone = () => {}) {
                 ],
                 primary_action_label: __("Enregistrer"),
                 primary_action(v) {
-                    const envoyer = () => frappe.call({
+                    const envoyer = (pour_cette_classe) => frappe.call({
                         method: "udshed.api.grille_edition.enregistrer_ue",
                         args: { ...filters, ue_code: info.code, code: (v.code || "").trim(), intitule: (v.intitule || "").trim(),
-                                optionnelle: v.optionnelle ? 1 : 0, appliquer_aux_autres_classes: autres.length ? 1 : 0 },
+                                optionnelle: v.optionnelle ? 1 : 0, appliquer_aux_autres_classes: autres.length ? 1 : 0,
+                                pour_cette_classe: pour_cette_classe ? 1 : 0 },
                         freeze: true,
                         callback: () => { d.hide(); Udshed.Messages.success(__("UE enregistrée.")); onDone(); },
                         error: (err) => Udshed.Messages.error(err, __("Modification refusée")),
@@ -276,11 +369,14 @@ open_ue_editor(filters, ueCode, onDone = () => {}) {
                     const change = (v.code || "").trim() !== info.code || (v.intitule || "").trim() !== info.intitule
                         || (v.optionnelle ? 1 : 0) !== (info.optionnelle || 0);
                     if (autres.length && change) {
-                        frappe.confirm(__("Cette UE est partagée avec {0}. Continuer ?", [esc(autres.join(", "))]), envoyer);
+                        Udshed.TeachingGrid.Dialog.choisir_portee(
+                            __("Cette UE est partagée avec {0}.", [esc(autres.join(", "))]), () => envoyer(false), () => envoyer(true));
                     } else {
-                        envoyer();
+                        envoyer(false);
                     }
                 },
+                secondary_action_label: __("Matières liées / lier l'UE"),
+                secondary_action() { d.hide(); Udshed.TeachingGrid.Dialog.open_liaisons_ue(filters, info.code, onDone); },
             });
             d.show();
         },
@@ -291,7 +387,7 @@ open_add_course_dialog(filters, onDone = () => {}) {
     const d = new frappe.ui.Dialog({
         title: __("Ajouter un cours à la grille"),
         fields: [
-            { fieldtype: "HTML", options: `<div class="text-muted small">${__("Si le code existe déjà pour l'année, le cours est rattaché à cette classe (tronc commun) avec ses propres crédits.")}</div>` },
+            { fieldtype: "HTML", options: `<div class="text-muted small">${__("Si le code existe déjà pour l'année avec le même intitulé, le cours est rattaché à cette classe (tronc commun) avec ses propres crédits. Avec un autre intitulé, la classe garde le sien : une matière liée est créée.")}</div>` },
             { fieldtype: "Data", fieldname: "code", label: __("Code du cours"), reqd: 1 },
             { fieldtype: "Data", fieldname: "intitule_cours", label: __("Intitulé") },
             { fieldtype: "Float", fieldname: "credits", label: __("Crédits (pour cette classe)"), reqd: 1, default: 3 },
@@ -431,6 +527,16 @@ show_import_dialog(filters, onAfterImported = (data) => {}) {
         nouveau: ["green", __("Nouveau")],
         mis_a_jour: ["blue", __("Mis à jour")],
         ajout_classe: ["orange", __("Ajouté à la classe (tronc commun)")],
+        lie: ["purple", __("Matière propre, liée")],
+        separe: ["purple", __("Séparé pour cette classe, lié")],
+        conserve: ["orange", __("Tronc commun conservé")],
+    };
+    const STATUTS_UE = {
+        nouvelle: ["green", __("Nouvelle UE")],
+        liee: ["purple", __("UE propre, liée")],
+        separee: ["purple", __("UE séparée pour cette classe, liée")],
+        conservee: ["orange", __("UE commune conservée")],
+        partagee: ["blue", __("UE commune")],
     };
     let analyse = null;
 
@@ -444,9 +550,11 @@ show_import_dialog(filters, onAfterImported = (data) => {}) {
               }</ul></div>`
             : `<div class="alert alert-success">${__("Aucune erreur : le fichier peut être importé.")}</div>`;
         const lignes = data.ues.map((ue) => {
+            const [coulUe, libUe] = STATUTS_UE[ue.statut] || ["", ""];
+            const avertUe = (ue.avertissements || []).map((a) => `<div class="text-warning small">⚠ ${esc(a)}</div>`).join("");
             const tete = ue.code === "UNKNOW" ? "" : `
-                <tr class="tg-prev-ue"><td>${esc(ue.code)}</td><td colspan="4">${esc(ue.intitule)}</td>
-                <td>${ue.statut === "nouvelle" ? `<span class="indicator-pill green">${__("Nouvelle UE")}</span>` : ""}</td></tr>`;
+                <tr class="tg-prev-ue"><td>${esc(ue.code)}</td><td colspan="4">${esc(ue.intitule)}${avertUe}</td>
+                <td>${libUe ? `<span class="indicator-pill ${coulUe}">${libUe}</span>` : ""}</td></tr>`;
             const cours = ue.cours.map((c) => {
                 let [couleur, libelle] = STATUTS[c.statut] || ["gray", c.statut];
                 if (c.statut === "mis_a_jour" && !(c.changements || []).length) [couleur, libelle] = ["gray", __("Inchangé")];
@@ -474,8 +582,9 @@ show_import_dialog(filters, onAfterImported = (data) => {}) {
         return `
             <div class="tg-prev">
                 <div class="tg-prev-cards">
-                    ${card(s.ues_nouvelles + s.ues_existantes, __("UE"))}
+                    ${card(s.ues_nouvelles + s.ues_existantes + (s.ues_liees || 0), __("UE"))}
                     ${card(s.cours_nouveaux, __("Cours nouveaux"), "green")}
+                    ${card((s.cours_lies || 0) + (s.ues_liees || 0), __("Liaisons (intitulés conservés)"), (s.cours_lies || s.ues_liees) ? "blue" : "")}
                     ${card(s.cours_modifies + s.cours_ajoutes_a_la_classe, __("Cours modifiés"), "blue")}
                     ${card(s.cours_retires, __("Retirés"), s.cours_retires ? "orange" : "")}
                     ${card(fmt(s.total_credits), __("Crédits"))}
@@ -494,7 +603,7 @@ show_import_dialog(filters, onAfterImported = (data) => {}) {
                 ${retraits}
             </div>
             <style>
-                .tg-prev-cards{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:12px}.tg-prev-diff s{color:var(--text-muted)}
+                .tg-prev-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}.tg-prev-diff s{color:var(--text-muted)}
                 .tg-prev-card{border:1px solid var(--border-color);border-radius:8px;padding:8px;text-align:center}
                 .tg-prev-card .v{font-size:18px;font-weight:700}.tg-prev-card .l{font-size:11px;color:var(--text-muted)}
                 .tg-prev-card.green .v{color:var(--green-600)}.tg-prev-card.blue .v{color:var(--blue-600)}.tg-prev-card.orange .v{color:var(--orange-600)}

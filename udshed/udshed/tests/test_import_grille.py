@@ -145,15 +145,24 @@ class TestImportGrille(IntegrationTestCase):
 		modifie = [[self.ue, "", "Mathématiques", 5, "UE"],
 		           ["", self.c1, "Analyse renommée", 5, "ENS", 99, 10, 0, 20, "", "", ""]]
 		analyse = teaching_grid.previsualiser_import_grille(**self.args(self.fichier(modifie)))
-		self.assertTrue(any("partagé" in a for a in analyse["cours"][0]["avertissements"]))
+		# Intitulé différent : la classe garde le sien (matière propre, liée) — utils/liaisons.py.
+		self.assertEqual(analyse["cours"][0]["statut"], "separe")
+		self.assertTrue(any("liées" in a for a in analyse["cours"][0]["avertissements"]))
 		teaching_grid.import_grid(**self.args(self.fichier(modifie)))
 		tu.reload()
+		# L'autre classe garde la matière commune intacte (intitulé, heures, enseignants, crédits).
 		self.assertEqual(tu.intitule_cours, "Analyse")
 		self.assertEqual(tu.nombre_dheure_cm, 30)
 		self.assertEqual([r.enseignant for r in tu.table_enseignant], [self.prof.name])
-		poids = {str(r.niveau): r.course_poid for r in tu.course_levels}
-		self.assertEqual(poids[str(self.niveau.name)], 5)
-		self.assertEqual(poids[str(autre_niveau.name)], 4)
+		self.assertEqual({str(r.niveau): r.course_poid for r in tu.course_levels}, {str(autre_niveau.name): 4})
+		from udshed.utils import liaisons
+
+		propre = frappe.get_doc("Teaching Unit", liaisons.cours_de_la_classe(self.c1, self.annee.name, self.filiere.name,
+																			 self.niveau.name))
+		self.assertNotEqual(propre.name, tu.name)
+		self.assertEqual((propre.intitule_cours, propre.nombre_dheure_cm), ("Analyse renommée", 99))
+		self.assertEqual(propre.course_levels[0].course_poid, 5)
+		self.assertEqual(propre.groupe_cours_commun, tu.groupe_cours_commun)
 
 	def test_colonnes_reconnues_par_entetes(self):
 		"""Format préparé à la main : pas de colonne TYPE, une seule colonne

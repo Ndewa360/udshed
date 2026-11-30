@@ -150,6 +150,14 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
                     const info = JSON.parse(value);
                     const esc = frappe.utils.escape_html;
                     let html = '';
+                    if (info.ue_liee) {
+                        // UE liée : même code, intitulé propre à chaque classe ; matières liées une à une.
+                        const autres = (info.ue_liee.ues || []).map((u) => `• ${u.code} — ${u.intitule} (${(u.classes || []).join(', ')})`).join('\n');
+                        const bulle = __('UE liée (même UE, intitulé propre à chaque classe) :') + '\n' + autres;
+                        html += `<a class="indicator-pill purple tg-ue-liee" data-ue="${esc(info.ue_code)}" title="${esc(bulle)}" style="cursor:pointer">🔗 ${__('UE liée')}</a> `;
+                        if (!info.ue_liee.complete) html += `<span class="indicator-pill orange" title="${esc(__('Correspondance des matières incomplète : cliquez « UE liée » pour la compléter.'))}">⚠ ${__('Matières à lier')}</span>`;
+                        return html;
+                    }
                     if (info.partage) {
                         const classes = (info.partage_classes || []).map((c) => `• ${c}`).join('\n');
                         const bulle = __('Tronc commun : même cours, intitulé et heures communs.') + '\n'
@@ -189,7 +197,7 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
                     '',
                     '',
                     '',
-                    '',
+                    ue.ue_liee ? JSON.stringify({ ue_liee: ue.ue_liee, ue_code: ue.ue_code }) : '',
                 ]);
             }
             
@@ -458,9 +466,10 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
     save_course(cours, valeurs) {
         const me = this;
         const commun = Object.keys(valeurs).some((k) => k !== "credits");
-        const envoyer = (confirme) => frappe.call({
+        const envoyer = (confirme, pour_cette_classe) => frappe.call({
             method: "udshed.api.teaching_grid.modifier_cours",
-            args: { teaching_unit: cours.teaching_unit, ...me.filters, valeurs, appliquer_au_tronc_commun: confirme ? 1 : 0 },
+            args: { teaching_unit: cours.teaching_unit, ...me.filters, valeurs, appliquer_au_tronc_commun: confirme ? 1 : 0,
+                    pour_cette_classe: pour_cette_classe ? 1 : 0 },
             callback: (r) => {
                 const res = r.message || {};
                 if (res.avertissement) Udshed.Messages.warning(res.avertissement);
@@ -473,23 +482,29 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
             }
         });
         if (commun && cours.classes_partagees) {
-            frappe.confirm(
-                __("Ce cours est partagé avec {0} autre(s) classe(s) (tronc commun). L'intitulé et les heures seront modifiés pour toutes ces classes. Continuer ?", [cours.classes_partagees]),
-                () => envoyer(true),
-                () => me.refresh()
+            Udshed.TeachingGrid.Dialog.choisir_portee(
+                __("Ce cours est partagé avec {0} autre(s) classe(s) (tronc commun).", [cours.classes_partagees]),
+                () => envoyer(true, false),
+                () => envoyer(false, true)
             );
             return;
         }
-        envoyer(false);
+        envoyer(false, false);
     }
 
     save_ue(ue_code, intitule) {
         const me = this;
         if (!String(intitule || "").trim()) return me.refresh();
+        // UE commune : la classe prend son propre intitulé (UE de même code, liée) ; les autres classes gardent le leur.
         frappe.call({
             method: "udshed.api.teaching_grid.modifier_ue",
             args: { ue_code, intitule: String(intitule).trim(), ...me.filters },
-            callback: () => { Udshed.Messages.success(__("UE renommée.")); me.refresh(); },
+            callback: (r) => {
+                Udshed.Messages.success((r.message || {}).separee
+                    ? __("UE renommée pour cette classe : les autres classes gardent leur intitulé (UE liées).")
+                    : __("UE renommée."));
+                me.refresh();
+            },
             error: (err) => { Udshed.Messages.error(err, __("Modification refusée")); me.refresh(); }
         });
     }
@@ -817,6 +832,11 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
             e.preventDefault();
             e.stopPropagation();
             me.ouvrir_fiche_cours($(e.currentTarget).attr('data-code'));
+        });
+        this.$root.on('click', '.tg-ue-liee', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            Udshed.TeachingGrid.Dialog.open_liaisons_ue(me.filters, $(e.currentTarget).attr('data-ue'), () => me.refresh());
         });
         this.$root.on('click', '.tg-edit-ue', (e) => {
             e.preventDefault();
