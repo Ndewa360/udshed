@@ -1,6 +1,6 @@
 {
  "app": "udshed",
- "creation": "2026-11-30 20:00:00.000000",
+ "creation": "2026-11-30 23:00:00.000000",
  "docstatus": 0,
  "doctype": "Sidebar",
  "header_icon": "file-pen-line",
@@ -92,6 +92,23 @@
   },
   {
    "type": "Link",
+   "label": "Saisie groupée (plusieurs classes)",
+   "link_type": "Page",
+   "icon": "layers",
+   "child": 1,
+   "indent": 0,
+   "collapsible": 1,
+   "keep_closed": 0,
+   "show_arrow": 0,
+   "hidden": 0,
+   "added": 0,
+   "is_default_module": 0,
+   "open_in_new_tab": 0,
+   "link_to": "saisie-groupee",
+   "idx": 6
+  },
+  {
+   "type": "Link",
    "label": "Saisie des notes du concours",
    "link_type": "Page",
    "icon": "pencil-line",
@@ -105,7 +122,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "saisie-notes-concours",
-   "idx": 6
+   "idx": 7
   },
   {
    "type": "Section Break",
@@ -121,7 +138,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 7
+   "idx": 8
   },
   {
    "type": "Link",
@@ -138,7 +155,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Periode Saisie Notes",
-   "idx": 8
+   "idx": 9
   },
   {
    "type": "Link",
@@ -155,7 +172,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Derogation Saisie",
-   "idx": 9
+   "idx": 10
   },
   {
    "type": "Link",
@@ -172,7 +189,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Confirmation Saisie",
-   "idx": 10
+   "idx": 11
   },
   {
    "type": "Section Break",
@@ -188,7 +205,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 11
+   "idx": 12
   },
   {
    "type": "Link",
@@ -205,7 +222,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "resultats-academiques",
-   "idx": 12
+   "idx": 13
   },
   {
    "type": "Link",
@@ -222,7 +239,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Proces Verbal Recapitulatif",
-   "idx": 13
+   "idx": 14
   },
   {
    "type": "Link",
@@ -239,7 +256,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "PV par UE",
-   "idx": 14
+   "idx": 15
   },
   {
    "type": "Link",
@@ -256,7 +273,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Liste Etudiants A Rattraper",
-   "idx": 15
+   "idx": 16
   },
   {
    "type": "Link",
@@ -273,7 +290,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "releve_notes",
-   "idx": 16
+   "idx": 17
   },
   {
    "type": "Section Break",
@@ -289,7 +306,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 17
+   "idx": 18
   },
   {
    "type": "Link",
@@ -306,7 +323,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Deliberation Jury",
-   "idx": 18
+   "idx": 19
   },
   {
    "type": "Link",
@@ -323,7 +340,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Correction Note",
-   "idx": 19
+   "idx": 20
   },
   {
    "type": "Link",
@@ -340,7 +357,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Equivalence UE",
-   "idx": 20
+   "idx": 21
   },
   {
    "type": "Section Break",
@@ -356,7 +373,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 21
+   "idx": 22
   },
   {
    "type": "Link",
@@ -373,7 +390,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Groupe Surveillance",
-   "idx": 22
+   "idx": 23
   },
   {
    "type": "Link",
@@ -390,7 +407,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Plan Surveillance",
-   "idx": 23
+   "idx": 24
   },
   {
    "type": "Link",
@@ -407,7 +424,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Surveillance Examen",
-   "idx": 24
+   "idx": 25
   },
   {
    "type": "Section Break",
@@ -423,7 +440,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 25
+   "idx": 26
   },
   {
    "type": "Link",
@@ -440,7 +457,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "appel-en-seance",
-   "idx": 26
+   "idx": 27
   },
   {
    "type": "Link",
@@ -457,10 +474,10 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Appel Seance",
-   "idx": 27
+   "idx": 28
   }
  ],
- "modified": "2026-11-30 20:00:00.000000",
+ "modified": "2026-11-30 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Examens et notes",
