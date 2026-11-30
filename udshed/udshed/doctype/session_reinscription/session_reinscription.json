@@ -11,7 +11,7 @@
   "academic_year",
   "column_break_2l35",
   "statut",
-  "p\u00e9riode_section",
+  "période_section",
   "date_ouverture",
   "column_break_bmef",
   "date_cloture",
@@ -37,19 +37,19 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "Planifi\u00e9e",
-   "description": "Planifi\u00e9e : ouverte automatiquement \u00e0 la date d'ouverture. Ouverte : ferm\u00e9e automatiquement apr\u00e8s la date de cl\u00f4ture.",
+   "default": "Planifiée",
+   "description": "Planifiée : ouverte automatiquement à la date d'ouverture. Ouverte : fermée automatiquement après la date de clôture.",
    "fieldname": "statut",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Statut",
-   "options": "Planifi\u00e9e\nOuverte\nFerm\u00e9e\nArchiv\u00e9e",
+   "options": "Planifiée\nOuverte\nFermée\nArchivée",
    "reqd": 1
   },
   {
-   "fieldname": "p\u00e9riode_section",
+   "fieldname": "période_section",
    "fieldtype": "Section Break",
-   "label": "P\u00e9riode"
+   "label": "Période"
   },
   {
    "fieldname": "date_ouverture",
@@ -66,7 +66,7 @@
    "fieldname": "date_cloture",
    "fieldtype": "Date",
    "in_list_view": 1,
-   "label": "Date de cl\u00f4ture",
+   "label": "Date de clôture",
    "reqd": 1
   },
   {
@@ -79,17 +79,17 @@
    "label": "Ciblage (facultatif)"
   },
   {
-   "description": "Laisser vide pour une session g\u00e9n\u00e9rale (tous les \u00e9tudiants). Sinon, seuls les \u00e9tudiants correspondant \u00e0 au moins une ligne peuvent se r\u00e9inscrire.",
+   "description": "Laisser vide pour une session générale (tous les étudiants). Sinon, seuls les étudiants correspondant à au moins une ligne peuvent se réinscrire.",
    "fieldname": "cibles",
    "fieldtype": "Table",
-   "label": "Fili\u00e8res / niveaux concern\u00e9s",
+   "label": "Filières / niveaux concernés",
    "options": "Session Reinscription Cible"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-25 21:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Session Reinscription",
@@ -109,23 +109,12 @@
    "write": 1
   },
   {
-   "create": 1,
    "email": 1,
    "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Coordonateur",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "email": 1,
-   "export": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Agent de scolarit\u00e9",
+   "role": "Agent de scolarité",
    "share": 1
   },
   {

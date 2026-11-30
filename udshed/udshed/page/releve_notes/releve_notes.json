@@ -3,7 +3,7 @@
  "doctype": "Page",
  "icon": "fa-solid fa-file-lines",
  "idx": 0,
- "modified": "2026-11-26 22:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "releve_notes",
@@ -12,12 +12,6 @@
  "roles": [
   {
    "role": "System Manager"
-  },
-  {
-   "role": "Coordonateur"
-  },
-  {
-   "role": "Teacher"
   },
   {
    "role": "Agent de scolarité"

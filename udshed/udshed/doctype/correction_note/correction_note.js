@@ -2,7 +2,8 @@
 frappe.ui.form.on("Correction Note", {
 	refresh(frm) {
 		if (frm.is_new() || frm.doc.statut !== "En attente") return;
-		const peut = frappe.user.has_role(["System Manager", "Registration Manager", "Coordonateur"]);
+		// Approbation : doyen / vice-doyen de la faculté (le serveur vérifie le périmètre).
+		const peut = frappe.user.has_role(["System Manager", "Doyen", "Vice-Doyen"]);
 		if (!peut) return;
 		frm.add_custom_button(__("Approuver et appliquer"), () => {
 			frappe.confirm(__("Appliquer la correction ? Les résultats, la progression et la réinscription seront recalculés."), () =>

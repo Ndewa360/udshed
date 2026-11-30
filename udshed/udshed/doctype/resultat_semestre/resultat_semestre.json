@@ -34,7 +34,7 @@
    "fieldname": "student",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "\u00c9tudiant",
+   "label": "Étudiant",
    "options": "Student",
    "reqd": 1
   },
@@ -52,7 +52,7 @@
    "fieldname": "academic_year",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Ann\u00e9e Acad\u00e9mique",
+   "label": "Année Académique",
    "options": "Academic Year",
    "reqd": 1
   },
@@ -80,7 +80,7 @@
    "fieldname": "mps",
    "fieldtype": "Float",
    "in_list_view": 1,
-   "label": "MPS (Moy. Pond\u00e9r\u00e9e Semestrielle)",
+   "label": "MPS (Moy. Pondérée Semestrielle)",
    "non_negative": 1,
    "precision": "2",
    "read_only": 1
@@ -89,7 +89,7 @@
    "fieldname": "mpc",
    "fieldtype": "Float",
    "in_list_view": 1,
-   "label": "MPC (Moy. Pond\u00e9r\u00e9e Cumul\u00e9e)",
+   "label": "MPC (Moy. Pondérée Cumulée)",
    "non_negative": 1,
    "precision": "2",
    "read_only": 1
@@ -101,14 +101,14 @@
   {
    "fieldname": "total_credits",
    "fieldtype": "Int",
-   "label": "Total Cr\u00e9dits",
+   "label": "Total Crédits",
    "non_negative": 1,
    "read_only": 1
   },
   {
    "fieldname": "credits_obtenus",
    "fieldtype": "Int",
-   "label": "Cr\u00e9dits Obtenus",
+   "label": "Crédits Obtenus",
    "non_negative": 1,
    "read_only": 1
   },
@@ -117,28 +117,28 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Mention",
-   "options": "\nExcellent / Tr\u00e8s Honorable avec F\u00e9licitations du Jury\nTr\u00e8s Bien / Tr\u00e8s Honorable\nTr\u00e8s Bien\nAssez Bien\nPassable\nInsuffisant\n\u00c9chec",
+   "options": "\nExcellent / Très Honorable avec Félicitations du Jury\nTrès Bien / Très Honorable\nTrès Bien\nAssez Bien\nPassable\nInsuffisant\nÉchec",
    "read_only": 1
   },
   {
    "fieldname": "section_break_decision",
    "fieldtype": "Section Break",
-   "label": "D\u00e9cision"
+   "label": "Décision"
   },
   {
    "default": "En attente",
    "fieldname": "decision",
    "fieldtype": "Select",
    "in_list_view": 1,
-   "label": "D\u00e9cision",
-   "options": "\nAdmis\nAjourn\u00e9\nEn attente",
+   "label": "Décision",
+   "options": "\nAdmis\nAjourné\nEn attente",
    "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Resultat Semestre",
@@ -158,15 +158,15 @@
    "write": 1
   },
   {
-   "create": 1,
-   "email": 1,
+   "create": 0,
+   "email": 0,
    "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "Coordonateur",
-   "share": 1,
-   "write": 1
+   "share": 0,
+   "write": 0
   },
   {
    "role": "Doyen",
@@ -185,7 +185,7 @@
    "print": 1
   },
   {
-   "role": "Directeur des Affaires Acad\u00e9miques",
+   "role": "Directeur des Affaires Académiques",
    "permlevel": 0,
    "read": 1,
    "report": 1,

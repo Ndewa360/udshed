@@ -393,11 +393,13 @@ def assert_can_manage_grid(academic_year=None, faculty=None, filiere=None, nivea
 
 
 def assert_can_manage_notes(teaching_unit=None, user=None):
+	"""Saisie des notes depuis le planning : uniquement l'enseignant chargé de la matière (utils/acces.py)."""
+	from udshed.utils import acces
+
 	scope = get_scope(user)
+	if teaching_unit:
+		acces.exiger_saisie_matiere(teaching_unit, user)
+		return scope
 	if not scope["can_grade"]:
 		frappe.throw(_("Accès refusé : vous n'avez pas accès à la saisie des notes."), frappe.PermissionError)
-	if scope["is_admin"] or scope["can_plan"]:
-		return scope
-	if teaching_unit and teaching_unit not in scope["teaching_units"]:
-		frappe.throw(_("Accès refusé : cette unité d'enseignement est hors de votre périmètre."), frappe.PermissionError)
 	return scope

@@ -19,7 +19,7 @@ from frappe import _
 from frappe.utils import add_days, get_datetime, now_datetime
 
 TYPES = {"cc": "Contrôle continu", "examen": "Examen de session normale", "rattrapage": "Rattrapage"}
-EXEMPTS = {"System Manager", "Coordonateur", "Planning Manager", "Registration Manager", "Agent de scolarité",
+EXEMPTS = {"System Manager", "Registration Manager", "Agent de scolarité",
 		   "Doyen", "Vice-Doyen", "Directeur des Affaires Académiques"}
 
 

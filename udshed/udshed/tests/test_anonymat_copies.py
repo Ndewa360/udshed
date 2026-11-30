@@ -92,6 +92,16 @@ class TestAnonymatCopies(IntegrationTestCase):
     def generer(self):
         return generer_codes(self.session.name)
 
+    def enseignant_des_matieres(self):
+        """Correcteur des copies = l'enseignant de la matière (udshed/utils/acces.py) : affecté aux deux matières."""
+        prof = make_teacher()
+        for tu in (self.tu, self.tu2):
+            tu.reload()
+            tu.append("table_enseignant", {"enseignant": prof.name, "type_de_cours": "Cours Magistral (CM)"})
+            tu.save(ignore_permissions=True)
+        user = frappe.get_doc("User", frappe.db.get_value("Teacher", prof.name, "user"))
+        return user
+
     # ------------------------------------------------------------------ #
     #  Génération
     # ------------------------------------------------------------------ #
@@ -170,7 +180,7 @@ class TestAnonymatCopies(IntegrationTestCase):
     #  Confidentialité pour le correcteur
     # ------------------------------------------------------------------ #
     def test_correcteur_ne_voit_pas_identite(self):
-        correcteur = make_user_with_role("Correcteur")
+        correcteur = self.enseignant_des_matieres()
         self.generer()
         copie = frappe.get_all(
             "Copie Examen",
@@ -199,8 +209,18 @@ class TestAnonymatCopies(IntegrationTestCase):
         finally:
             frappe.set_user("Administrator")
 
+        # Un enseignant qui n'a pas ces matières ne voit aucune copie.
+        frappe.set_user(make_user_with_role("Teacher").email)
+        try:
+            self.assertEqual(charger_copies(self.session.name)["copies"], [])
+            self.assertFalse(frappe.has_permission("Copie Examen", doc=copie.name))
+            with self.assertRaises(frappe.PermissionError):
+                enregistrer_correction(copie.name, note="10")
+        finally:
+            frappe.set_user("Administrator")
+
     def test_correcteur_peut_corriger(self):
-        correcteur = make_user_with_role("Correcteur")
+        correcteur = self.enseignant_des_matieres()
         self.generer()
         copie = frappe.get_all(
             "Copie Examen",

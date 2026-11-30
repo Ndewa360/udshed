@@ -13,7 +13,7 @@ from udshed.api.school_setting import get_logo_data_uri
 from udshed.api import planning_permission
 from udshed.utils import securite
 
-STAFF_ROLES = {"System Manager", "Coordonateur", "Agent de scolarité", "Comptable", "Registration Manager"}
+STAFF_ROLES = {"System Manager", "Agent de scolarité", "Comptable", "Registration Manager"}
 
 # Champs du dossier repris de la dernière inscription / réinscription.
 CHAMPS_DOSSIER = (
@@ -38,7 +38,7 @@ CHAMPS_MODIFIABLES = (
 )
 
 # Rôles autorisés à gérer les niveaux (identiques à la page web /admin-niveaux).
-ROLES_GESTION_NIVEAUX = ("System Manager", "Coordonateur", "Planning Manager")
+ROLES_GESTION_NIVEAUX = ("System Manager", "Planning Manager")
 
 
 def _exiger_gestion_niveaux():

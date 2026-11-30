@@ -131,7 +131,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-28 14:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Examen Anonymat",
@@ -147,18 +147,6 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
-   "write": 1
-  },
-  {
-   "create": 1,
-   "delete": 0,
-   "email": 0,
-   "export": 0,
-   "print": 1,
-   "read": 1,
-   "report": 0,
-   "role": "Coordonateur",
-   "share": 0,
    "write": 1
   },
   {

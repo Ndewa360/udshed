@@ -51,7 +51,7 @@ STATUT_ADMINISTRATIF = "Décision administrative requise"
 
 STATUTS_AUTORISANT_REINSCRIPTION = (STATUT_ADMIS, STATUT_REDOUBLEMENT)
 CHAMPS_DECISION = ("statut", "filiere_cible", "niveau_cible")
-ROLES_CORRECTION = {"System Manager", "Coordonateur", "Agent de scolarité", "Registration Manager"}
+ROLES_CORRECTION = {"System Manager", "Agent de scolarité", "Registration Manager"}
 
 # Champs recalculés : la ligne n'est réécrite que si l'un d'eux change.
 CHAMPS_CALCULES = (

@@ -247,6 +247,9 @@ def query_requete_etudiant(user=None):
 	from udshed import permissions as perms
 	from udshed.api.requetes import DECANAT, destinataires_visibles
 
+	from udshed.api.requetes import ENSEIGNANT
+	from udshed.utils.acces import teacher_de
+
 	user = user or frappe.session.user
 	base = _query_requete_base(user)
 	if perms._etudiant_seul(user):
@@ -254,22 +257,33 @@ def query_requete_etudiant(user=None):
 	visibles = destinataires_visibles(user)
 	if visibles is None:
 		return base
-	if not visibles:
+	conds = []
+	if visibles:
+		valeurs = list(visibles) + ([""] if DECANAT in visibles else [])
+		conds.append(f"ifnull(`tabRequete Etudiant`.`destinataire`, '') in ({_esc(valeurs)})")
+		# Requête de son service transférée à l'enseignant pour avis : le service la suit.
+		conds.append(f"`tabRequete Etudiant`.`destinataire` = {frappe.db.escape(ENSEIGNANT)} and "
+					 f"ifnull(`tabRequete Etudiant`.`destinataire_precedent`, '') in ({_esc(valeurs)})")
+	teacher = teacher_de(user)
+	if teacher:  # enseignant : uniquement les requêtes qui lui ont été transférées
+		conds.append(f"`tabRequete Etudiant`.`enseignant` = {frappe.db.escape(teacher)}")
+	if not conds:
 		return _et(base, "1=0")
-	valeurs = list(visibles) + ([""] if DECANAT in visibles else [])
-	return _et(base, f"ifnull(`tabRequete Etudiant`.`destinataire`, '') in ({_esc(valeurs)})")
+	return _et(base, " or ".join(f"({c})" for c in conds))
 
 
 def has_requete_etudiant(doc, ptype=None, user=None, debug=False):
 	from udshed import permissions as perms
-	from udshed.api.requetes import peut_traiter
+	from udshed.api.requetes import peut_voir
 
 	user = user or frappe.session.user
 	if _has_requete_base(doc, ptype, user) is False:
 		return False
-	if perms._etudiant_seul(user) or ptype == "create":
+	if perms._etudiant_seul(user):
 		return True
-	return peut_traiter(doc, user)
+	if ptype == "create":  # une requête est créée par l'étudiant (espace étudiant), jamais par le personnel
+		return False
+	return peut_voir(doc, user)
 
 
 # Tickets de paiement : le service financier voit tout ; un étudiant ou un enseignant, les siens.
@@ -351,6 +365,175 @@ def _fabriquer_faculte(doctype, commun):
 
 for _dt, _commun in DOCTYPES_FACULTE.items():
 	globals()[f"query_{_slug(_dt)}"], globals()[f"has_{_slug(_dt)}"] = _fabriquer_faculte(_dt, _commun)
+
+
+# ---------------------------------------------------------------------- #
+#  Droits académiques (udshed/utils/acces.py) : l'enseignant ne voit que SES matières
+# ---------------------------------------------------------------------- #
+ECRITURES = {"write", "create", "delete", "submit", "cancel", "amend"}
+
+
+def seul_enseignant(doctype, user=None):
+	"""Vrai si l'accès de l'utilisateur au DocType ne vient QUE du rôle enseignant (Teacher)."""
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return False
+	autres = {p.role for p in frappe.get_meta(doctype).permissions if p.read and not p.permlevel} - {"Teacher"}
+	return not (set(frappe.get_roles(user)) & autres)
+
+
+def _lisible(teaching_unit, user):
+	from udshed.utils import acces
+
+	lisibles = acces.matieres_lisibles(user)
+	return lisibles is None or teaching_unit in lisibles
+
+
+# Notes : lecture des matières lisibles ; saisie / modification par l'enseignant de la matière seulement.
+_query_note_base, _has_note_base = query_session_examen_note, has_session_examen_note  # noqa: F821
+
+
+def query_session_examen_note(user=None):
+	from udshed.utils import acces
+
+	user = user or frappe.session.user
+	return _et(_query_note_base(user), acces.condition_matieres("Session Examen Note", user=user))
+
+
+def has_session_examen_note(doc, ptype=None, user=None, debug=False):
+	from udshed.utils import acces
+
+	user = user or frappe.session.user
+	if _has_note_base(doc, ptype, user) is False:
+		return False
+	if ptype in ECRITURES:
+		return acces.peut_saisir_matiere(doc.get("teaching_unit"), user)
+	return _lisible(doc.get("teaching_unit"), user)
+
+
+# Copies d'examen (anonymes) : l'enseignant ne voit et ne corrige que celles de ses matières.
+def _copies_libres(user):
+	from udshed.api.examen_anonymat import ROLES_RESPONSABLE
+
+	return user == "Administrator" or bool(set(frappe.get_roles(user)) & set(ROLES_RESPONSABLE))
+
+
+def query_copie_examen(user=None):
+	from udshed.utils import acces
+
+	user = user or frappe.session.user
+	if _copies_libres(user):
+		return ""
+	matieres = acces.matieres_enseignant(user)
+	return f"`tabCopie Examen`.`teaching_unit` in ({_esc(sorted(matieres))})" if matieres else "1=0"
+
+
+def has_copie_examen(doc, ptype=None, user=None, debug=False):
+	from udshed.utils import acces
+
+	user = user or frappe.session.user
+	return _copies_libres(user) or doc.get("teaching_unit") in acces.matieres_enseignant(user)
+
+
+# Cours de l'année (fiches de cours) : l'enseignant voit les siens ; coordonnateur / gestionnaire du planning, ceux
+# de ses classes (et les modifie) ; la scolarité et la direction consultent.
+def _cours_visibles(user):
+	from udshed.api.planning_permission import get_scope
+	from udshed.utils import acces
+
+	if user == "Administrator":
+		return None
+	scope = get_scope(user)
+	if scope["is_admin"] or scope.get("lecteur"):
+		return None
+	return set(scope.get("teaching_units") or []) | acces.matieres_enseignant(user)
+
+
+def query_teaching_unit(user=None):
+	user = user or frappe.session.user
+	visibles = _cours_visibles(user)
+	if visibles is None:
+		return ""
+	return f"`tabTeaching Unit`.`name` in ({_esc(sorted(visibles))})" if visibles else "1=0"
+
+
+def has_teaching_unit(doc, ptype=None, user=None, debug=False):
+	from udshed.utils import acces
+
+	user = user or frappe.session.user
+	if ptype in ECRITURES:
+		nouveau = doc.is_new() if hasattr(doc, "is_new") else not doc.get("name")
+		if nouveau:
+			return True  # création : la permission « create » du rôle suffit (planificateurs)
+		return acces.peut_modifier_fiche_cours(doc.get("name"), user)
+	visibles = _cours_visibles(user)
+	return visibles is None or doc.get("name") in visibles
+
+
+# Corrections de notes : celles des matières lisibles.
+_query_correction_base, _has_correction_base = query_correction_note, has_correction_note  # noqa: F821
+
+
+def query_correction_note(user=None):
+	from udshed.utils import acces
+
+	user = user or frappe.session.user
+	return _et(_query_correction_base(user), acces.condition_matieres("Correction Note", user=user))
+
+
+def has_correction_note(doc, ptype=None, user=None, debug=False):
+	user = user or frappe.session.user
+	if _has_correction_base(doc, ptype, user) is False:
+		return False
+	return _lisible(doc.get("teaching_unit"), user)
+
+
+# Discipline : un enseignant (sans autre rôle de la discipline) ne voit que les conseils dont il est membre, et
+# leurs décisions.
+_query_conseil_base, _has_conseil_base = query_conseil_discipline, has_conseil_discipline  # noqa: F821
+_query_mesure_base, _has_mesure_base = query_mesure_disciplinaire, has_mesure_disciplinaire  # noqa: F821
+
+
+def _conseils_membre(user):
+	return sorted(set(frappe.get_all("Membre Conseil Discipline", filters={"utilisateur": user,
+																	   "parenttype": "Conseil Discipline"},
+									 pluck="parent")))
+
+
+def query_conseil_discipline(user=None):
+	user = user or frappe.session.user
+	if seul_enseignant("Conseil Discipline", user):
+		conseils = _conseils_membre(user)
+		return f"`tabConseil Discipline`.`name` in ({_esc(conseils)})" if conseils else "1=0"
+	return _query_conseil_base(user)
+
+
+def has_conseil_discipline(doc, ptype=None, user=None, debug=False):
+	user = user or frappe.session.user
+	if seul_enseignant("Conseil Discipline", user):
+		return ptype not in ECRITURES and doc.get("name") in _conseils_membre(user)
+	return _has_conseil_base(doc, ptype, user)
+
+
+def query_mesure_disciplinaire(user=None):
+	user = user or frappe.session.user
+	if seul_enseignant("Mesure Disciplinaire", user) and not perms_etudiant(user):
+		conseils = _conseils_membre(user)
+		return f"`tabMesure Disciplinaire`.`conseil` in ({_esc(conseils)})" if conseils else "1=0"
+	return _query_mesure_base(user)
+
+
+def has_mesure_disciplinaire(doc, ptype=None, user=None, debug=False):
+	user = user or frappe.session.user
+	if seul_enseignant("Mesure Disciplinaire", user) and not perms_etudiant(user):
+		return ptype not in ECRITURES and bool(doc.get("conseil")) and doc.get("conseil") in _conseils_membre(user)
+	return _has_mesure_base(doc, ptype, user)
+
+
+def perms_etudiant(user):
+	from udshed import permissions as perms
+
+	return perms._etudiant_seul(user)
 
 
 def hooks():

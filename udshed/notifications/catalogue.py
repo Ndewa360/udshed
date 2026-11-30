@@ -60,7 +60,7 @@ CATALOGUE = {
 						   destinataires="Étudiant"),
 	"correction_demandee": dict(libelle="Correction de note à approuver", categorie="Évaluations", canaux=(A, E),
 								resume=1, relance=(2, 3, 5),
-								destinataires="Coordination, scolarité ; escalade : doyen, vice-doyen"),
+								destinataires="Doyen, vice-doyen ; escalade : administrateur"),
 	"correction_decision": dict(libelle="Décision sur une demande de correction", categorie="Évaluations",
 							   canaux=(A, E), obligatoire=1, destinataires="Enseignant demandeur"),
 	"correction_impact": dict(libelle="Correction de note : décision de passage à revoir", categorie="Scolarité",

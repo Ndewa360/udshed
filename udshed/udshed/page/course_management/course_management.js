@@ -111,7 +111,7 @@ function render_cards(teaching_units, $cards_container) {
 
 						<div class="mt-3">
 							<button class="btn btn-sm btn-default btn-edit">
-								Modifier
+								${tu.modifiable ? __("Modifier") : __("Consulter")}
 							</button>
 							<button class="btn btn-sm btn-primary btn-planning">
 								Voir planning

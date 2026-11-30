@@ -40,8 +40,9 @@ from udshed.api.saisie_notes import (
 # Rôles pouvant corriger des copies (mais jamais voir l'identité).
 ROLES_CORRECTION = ("System Manager", "Coordonateur", "Correcteur", "Teacher")
 
-# Rôles pouvant générer les codes, valider la correction et lever l'anonymat.
-ROLES_RESPONSABLE = ("System Manager", "Coordonateur", "Registration Manager", "Agent de scolarité")
+# Rôles pouvant générer les codes, valider la correction et lever l'anonymat (la scolarité : ni l'enseignant,
+# ni le coordonnateur ne gèrent l'anonymat).
+ROLES_RESPONSABLE = ("System Manager", "Registration Manager", "Agent de scolarité")
 
 STATUTS_ATTENTE = ("En attente", "Déposée", "En correction")
 STATUTS_INJECTABLES = ("Validée",)
@@ -81,6 +82,21 @@ def _verifier_responsable():
 def _est_responsable():
     """True si l'utilisateur connecté est un responsable autorisé."""
     return bool(set(frappe.get_roles(frappe.session.user)) & set(ROLES_RESPONSABLE))
+
+
+def _matieres_corrigeables():
+    """None = toutes (responsable des examens) ; sinon les matières de l'enseignant (il ne corrige que les siennes)."""
+    if frappe.session.user == "Administrator" or _est_responsable():
+        return None
+    from udshed.utils import acces
+
+    return acces.matieres_enseignant()
+
+
+def _exiger_matiere_corrigeable(teaching_unit):
+    matieres = _matieres_corrigeables()
+    if matieres is not None and teaching_unit not in matieres:
+        frappe.throw(_("Vous ne corrigez que les copies des matières qui vous sont affectées."), frappe.PermissionError)
 
 
 def _niveau_label(niveau_row):
@@ -248,6 +264,11 @@ def obtenir_sessions(academic_year=None):
         fields=["name", "academic_year", "type_dexamen", "statut", "semestre"],
         order_by="creation desc",
     )
+    matieres = _matieres_corrigeables()
+    if matieres is not None:
+        avec_copies = set(frappe.get_all("Copie Examen", filters={"teaching_unit": ["in", list(matieres) or [""]]},
+                                         pluck="session_examen", distinct=True))
+        sessions = [x for x in sessions if x.name in avec_copies]
     return {
         "years": [y.name for y in years],
         "sessions": sessions,
@@ -258,9 +279,13 @@ def obtenir_sessions(academic_year=None):
 def obtenir_ues_session(session):
     """Matières d'une session avec l'état de leurs copies (résumé)."""
     _verifier_correcteur()
+    filtres = {"session_examen": session}
+    matieres = _matieres_corrigeables()
+    if matieres is not None:
+        filtres["teaching_unit"] = ["in", list(matieres) or [""]]
     names = frappe.get_all(
         "Copie Examen",
-        filters={"session_examen": session},
+        filters=filtres,
         fields=["teaching_unit", "statut_correction", "absent"],
     )
     resume = {}
@@ -292,7 +317,10 @@ def obtenir_etat_anonymat(session, teaching_unit=None):
     _verifier_correcteur()
     templatefilter = {"session_examen": session}
     if teaching_unit:
+        _exiger_matiere_corrigeable(teaching_unit)
         templatefilter["teaching_unit"] = teaching_unit
+    elif _matieres_corrigeables() is not None:
+        templatefilter["teaching_unit"] = ["in", list(_matieres_corrigeables()) or [""]]
 
     codes = frappe.db.count("Examen Anonymat", templatefilter)
 
@@ -342,7 +370,10 @@ def charger_copies(session, teaching_unit=None):
     _verifier_correcteur()
     filters = {"session_examen": session}
     if teaching_unit:
+        _exiger_matiere_corrigeable(teaching_unit)
         filters["teaching_unit"] = teaching_unit
+    elif _matieres_corrigeables() is not None:
+        filters["teaching_unit"] = ["in", list(_matieres_corrigeables()) or [""]]
     copies = frappe.get_all(
         "Copie Examen",
         filters=filters,
@@ -380,6 +411,7 @@ def enregistrer_correction(copie, note=None, observation=None, absent=None):
     """Enregistre la note d'une copie. Aucun étudiant n'est accessible ici."""
     _verifier_correcteur()
     doc = frappe.get_doc("Copie Examen", copie)
+    _exiger_matiere_corrigeable(doc.teaching_unit)
 
     absent = cint(absent)
     doc.absent = absent

@@ -840,6 +840,14 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 
 	function render_saisie() {
 		const e = etat_saisie();
+		// Consultation seule : seul l'enseignant chargé de la matière saisit et modifie ses notes.
+		const consultation = !!(state.data && state.data.modifiable === false);
+		if (consultation) {
+			saisieBar.show().html(`<div class="sn-saisie-msg ferme"><b>${esc(__("Consultation seule : seul l'enseignant chargé de cette matière saisit et modifie ses notes. Une note se corrige ensuite par une demande de correction."))}</b></div>`);
+			tableWrap.find("input, select, textarea").prop("disabled", true);
+			toolbar.find(".sn-btn-save").prop("disabled", true);
+			return;
+		}
 		if (!e) {
 			saisieBar.hide();
 			return;

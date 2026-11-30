@@ -43,7 +43,7 @@
    "fieldname": "student",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "\u00c9tudiant",
+   "label": "Étudiant",
    "options": "Student",
    "reqd": 1
   },
@@ -75,7 +75,7 @@
    "fieldname": "academic_year",
    "fieldtype": "Link",
    "in_list_view": 1,
-   "label": "Ann\u00e9e Acad\u00e9mique",
+   "label": "Année Académique",
    "options": "Academic Year",
    "reqd": 1
   },
@@ -97,7 +97,7 @@
   {
    "fieldname": "section_break_notes",
    "fieldtype": "Section Break",
-   "label": "R\u00e9sultats"
+   "label": "Résultats"
   },
   {
    "fieldname": "note_finale",
@@ -146,13 +146,13 @@
   {
    "fieldname": "type_resultat",
    "fieldtype": "Data",
-   "label": "Type de r\u00e9sultat",
+   "label": "Type de résultat",
    "read_only": 1
   },
   {
    "fieldname": "capitalise",
    "fieldtype": "Check",
-   "label": "Cr\u00e9dits capitalis\u00e9s",
+   "label": "Crédits capitalisés",
    "read_only": 1
   },
   {
@@ -161,12 +161,12 @@
    "label": "Statut & Sessions"
   },
   {
-   "default": "Non Valid\u00e9",
+   "default": "Non Validé",
    "fieldname": "statut",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Statut",
-   "options": "Non Valid\u00e9\nValid\u00e9",
+   "options": "Non Validé\nValidé",
    "read_only": 1
   },
   {
@@ -196,13 +196,13 @@
   {
    "fieldname": "section_break_decision",
    "fieldtype": "Section Break",
-   "label": "D\u00e9cision"
+   "label": "Décision"
   },
   {
    "fieldname": "decision_annee",
    "fieldtype": "Select",
-   "label": "D\u00e9cision Ann\u00e9e",
-   "options": "\nAdmis\nAjourn\u00e9\nEn attente",
+   "label": "Décision Année",
+   "options": "\nAdmis\nAjourné\nEn attente",
    "read_only": 1
   },
   {
@@ -214,7 +214,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Resultat Academique",
@@ -234,21 +234,15 @@
    "write": 1
   },
   {
-   "create": 1,
-   "email": 1,
+   "create": 0,
+   "email": 0,
    "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "Coordonateur",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "permlevel": 0,
-   "report": 1,
-   "role": "Teacher",
-   "select": 1
+   "share": 0,
+   "write": 0
   },
   {
    "export": 1,
@@ -272,7 +266,7 @@
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Directeur des Affaires Acad\u00e9miques"
+   "role": "Directeur des Affaires Académiques"
   }
  ],
  "row_format": "Dynamic",

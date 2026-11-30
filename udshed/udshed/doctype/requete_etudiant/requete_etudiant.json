@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Requete Etudiant",
  "owner": "Administrator",
- "modified": "2026-11-30 09:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "section_req",
@@ -27,7 +27,13 @@
   "column_break_trait",
   "traite_par",
   "traite_le",
-  "historique_transferts"
+  "historique_transferts",
+  "section_enseignant",
+  "enseignant",
+  "transfere_par",
+  "destinataire_precedent",
+  "reponse_enseignant",
+  "repondu_enseignant_le"
  ],
  "fields": [
   {
@@ -57,7 +63,7 @@
    "fieldname": "destinataire",
    "fieldtype": "Select",
    "label": "Destinataire",
-   "options": "Décanat (scolarité)\nDoyen / Vice-doyen\nComptabilité\nDirection des affaires académiques\nRecteur / Vice-Recteur\nPrésident",
+   "options": "Décanat (scolarité)\nDoyen / Vice-doyen\nComptabilité\nDirection des affaires académiques\nRecteur / Vice-Recteur\nPrésident\nEnseignant de la matière",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "description": "Prérempli selon le type de requête ; l'étudiant peut en choisir un autre."
@@ -150,6 +156,46 @@
    "fieldtype": "Small Text",
    "label": "Transferts",
    "read_only": 1
+  },
+  {
+   "fieldname": "section_enseignant",
+   "fieldtype": "Section Break",
+   "label": "Avis de l'enseignant de la matière",
+   "depends_on": "eval:doc.enseignant",
+   "collapsible": 0
+  },
+  {
+   "fieldname": "enseignant",
+   "fieldtype": "Link",
+   "label": "Enseignant consulté",
+   "options": "Teacher",
+   "read_only": 1
+  },
+  {
+   "fieldname": "transfere_par",
+   "fieldtype": "Link",
+   "label": "Transférée par",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "destinataire_precedent",
+   "fieldtype": "Data",
+   "label": "Destinataire avant le transfert",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "reponse_enseignant",
+   "fieldtype": "Small Text",
+   "label": "Réponse de l'enseignant",
+   "read_only": 1
+  },
+  {
+   "fieldname": "repondu_enseignant_le",
+   "fieldtype": "Datetime",
+   "label": "Réponse de l'enseignant le",
+   "read_only": 1
   }
  ],
  "permissions": [
@@ -166,7 +212,7 @@
    "role": "System Manager"
   },
   {
-   "create": 1,
+   "create": 0,
    "email": 1,
    "export": 1,
    "print": 1,
@@ -177,7 +223,7 @@
    "role": "Registration Manager"
   },
   {
-   "create": 1,
+   "create": 0,
    "email": 1,
    "export": 1,
    "print": 1,
@@ -188,18 +234,7 @@
    "role": "Agent de scolarité"
   },
   {
-   "create": 1,
-   "email": 1,
-   "export": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "share": 1,
-   "write": 1,
-   "role": "Coordonateur"
-  },
-  {
-   "create": 1,
+   "create": 0,
    "email": 1,
    "export": 1,
    "print": 1,

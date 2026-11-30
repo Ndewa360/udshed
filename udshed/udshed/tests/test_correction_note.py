@@ -133,10 +133,16 @@ class TestCorrectionNote(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			cor.approuver()
 
-	def test_demande_de_la_coordination_appliquee_aussitot(self):
+	def test_demande_du_doyen_appliquee_aussitot(self):
+		"""Le doyen / vice-doyen de la faculté approuve : sa propre demande s'applique aussitôt. Le coordonnateur
+		ne corrige plus les notes (droits : udshed/utils/acces.py)."""
 		coord = make_user_with_role("Coordonateur")
+		with self.assertRaises(frappe.PermissionError):
+			self.demander(coord.name, motif_type="Erreur de saisie")
+		doyen = make_user_with_role("Doyen")
+		frappe.db.set_value("Faculty", self.fos.faculte, "doyen", doyen.name)
 		with patch.object(correction_note, "recalculer_apres_correction", return_value=[]):
-			res = self.demander(coord.name, motif_type="Erreur de saisie")
+			res = self.demander(doyen.name, motif_type="Erreur de saisie")
 		self.assertEqual(res["statut"], "Appliquée")
 		self.assertEqual(frappe.db.get_value("Session Examen Note", self.note.name, "note_examen"), 15)
 

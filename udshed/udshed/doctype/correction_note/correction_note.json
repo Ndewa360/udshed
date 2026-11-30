@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Correction Note",
  "owner": "Administrator",
- "modified": "2026-11-27 12:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "section_note",
@@ -206,14 +206,14 @@
    "role": "Registration Manager"
   },
   {
-   "create": 1,
-   "email": 1,
+   "create": 0,
+   "email": 0,
    "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
-   "share": 1,
-   "write": 1,
+   "share": 0,
+   "write": 0,
    "role": "Coordonateur"
   },
   {
@@ -241,7 +241,8 @@
    "read": 1,
    "report": 1,
    "export": 1,
-   "print": 1
+   "print": 1,
+   "write": 1
   },
   {
    "role": "Vice-Doyen",
@@ -249,7 +250,8 @@
    "read": 1,
    "report": 1,
    "export": 1,
-   "print": 1
+   "print": 1,
+   "write": 1
   },
   {
    "role": "Directeur des Affaires Académiques",

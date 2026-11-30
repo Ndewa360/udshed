@@ -189,8 +189,8 @@ class TestAdmissionCampagne(IntegrationTestCase):
 		coord = make_user_with_role("Coordonateur")
 		frappe.set_user(coord.name)
 		self.assertFalse(droits_candidature(doc)["decider"])
-		# Coordonnateur sans filière coordonnée : aucun dossier visible.
-		self.assertEqual(frappe.get_list("Session Inscription Candidate", filters={"name": doc.name}), [])
+		# L'admission relève de la scolarité : le coordonnateur n'a plus accès aux candidatures.
+		self.assertFalse(frappe.has_permission("Session Inscription Candidate", "read"))
 
 	# ------------------------------------------------------------------ espace étudiant
 	def test_espace_etudiant_limite_a_ses_cours(self):

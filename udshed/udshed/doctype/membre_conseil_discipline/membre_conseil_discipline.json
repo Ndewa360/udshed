@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Membre Conseil Discipline",
  "owner": "Administrator",
- "modified": "2026-11-30 09:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "links": [],
  "states": [],
@@ -14,7 +14,9 @@
  "sort_order": "DESC",
  "field_order": [
   "nom",
-  "qualite"
+  "qualite",
+  "teacher",
+  "utilisateur"
  ],
  "fields": [
   {
@@ -29,6 +31,22 @@
    "fieldtype": "Data",
    "label": "Qualité",
    "in_list_view": 1
+  },
+  {
+   "fieldname": "teacher",
+   "fieldtype": "Link",
+   "label": "Enseignant",
+   "options": "Teacher",
+   "in_list_view": 1,
+   "description": "Un enseignant membre voit ce conseil et ses décisions."
+  },
+  {
+   "fieldname": "utilisateur",
+   "fieldtype": "Link",
+   "label": "Compte",
+   "options": "User",
+   "read_only": 1,
+   "fetch_from": "teacher.user"
   }
  ],
  "permissions": [],

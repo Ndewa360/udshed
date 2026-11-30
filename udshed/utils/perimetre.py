@@ -23,6 +23,8 @@ ROLE_AGENT = "Agent de scolarité"
 ROLES_DOYEN = {"Doyen", "Vice-Doyen"}
 # Responsable des stages : les filières des classes dont il est responsable (fiche filière, niveaux).
 ROLE_STAGES = "Responsable des stages"
+# Coordonnateur : les filières des classes qu'il coordonne (fiche filière, niveaux) — voir utils/acces.py.
+ROLE_COORDONNATEUR = "Coordonateur"
 
 
 def classes_stage(user=None):
@@ -64,7 +66,7 @@ def filieres(user=None):
 	if user == "Administrator":
 		return None
 	roles = _roles(user)
-	if roles & ROLES_ETABLISSEMENT or not (roles & ({ROLE_AGENT, ROLE_STAGES} | ROLES_DOYEN)):
+	if roles & ROLES_ETABLISSEMENT or not (roles & ({ROLE_AGENT, ROLE_STAGES, ROLE_COORDONNATEUR} | ROLES_DOYEN)):
 		resultat = None
 	else:
 		autorisees = set()
@@ -72,6 +74,10 @@ def filieres(user=None):
 			autorisees.update(filieres_agent(user))
 		if ROLE_STAGES in roles:
 			autorisees.update(f for f, _n in classes_stage(user))
+		if ROLE_COORDONNATEUR in roles:
+			from udshed.utils.acces import filieres_coordonnees
+
+			autorisees.update(filieres_coordonnees(user))
 		if roles & ROLES_DOYEN:
 			facs = facultes_dirigees(user)
 			if facs:
@@ -93,6 +99,8 @@ def message_vide(user=None):
 	roles = _roles(user or frappe.session.user)
 	if roles & ROLES_DOYEN:
 		return _("Aucune faculté ne vous est attribuée (fiche faculté : doyen / vice-doyen).")
+	if ROLE_COORDONNATEUR in roles and not roles & {ROLE_AGENT, ROLE_STAGES}:
+		return _("Aucune classe ne vous est attribuée (fiche filière : coordonnateur du niveau).")
 	return _("Aucune filière ne vous est attribuée (fiche filière : agents de scolarité).")
 
 

@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Acquis Anterieur",
  "owner": "Administrator",
- "modified": "2026-11-30 18:00:00.000000",
+ "modified": "2026-11-30 20:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "section_etudiant",
@@ -277,14 +277,6 @@
   },
   {
    "role": "Directeur des Affaires Académiques",
-   "permlevel": 0,
-   "read": 1,
-   "report": 1,
-   "export": 1,
-   "print": 1
-  },
-  {
-   "role": "Coordonateur",
    "permlevel": 0,
    "read": 1,
    "report": 1,

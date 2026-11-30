@@ -50,6 +50,20 @@ def get_teaching_units(
 	if not teaching_units:
 		return []
 
+	# Enseignant : uniquement ses fiches ; coordonnateur : aussi celles de ses classes (utils/acces.py).
+	from udshed.utils import acces
+
+	if scope.get("is_admin") or scope.get("lecteur"):
+		lisibles = None
+	elif scope.get("can_plan"):  # coordonnateur / gestionnaire du planning : ses classes + ses propres cours
+		lisibles = set(scope.get("teaching_units") or []) | acces.matieres_enseignant()
+	else:
+		lisibles = acces.matieres_lisibles()
+	if lisibles is not None:
+		teaching_units = [tu for tu in teaching_units if tu.name in lisibles]
+	# Modification : administrateur ; coordonnateur / gestionnaire du planning pour les cours de ses classes.
+	modifiables = None if scope.get("is_admin") else (set(scope.get("teaching_units") or []) if scope.get("can_plan") else set())
+
 	results = []
 
 	for tu in teaching_units:
@@ -116,7 +130,8 @@ def get_teaching_units(
 			"course_code": course.code if hasattr(course, "code") else "",
 			# "is_common": cint(doc.is_common),
 			"classes": classes,
-			"sections": sections
+			"sections": sections,
+			"modifiable": modifiables is None or doc.name in modifiables,
 		})
 
 	return results

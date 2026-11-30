@@ -2,9 +2,9 @@
 
 1. Verrou : la note d'une ANNÉE CLOSE (antérieure à l'année en cours des
    réglages) ne se modifie plus par la saisie : elle passe par une
-   « Correction Note » motivée. L'enseignant de la matière la DEMANDE ; un
-   coordonnateur ou le responsable des admissions l'APPROUVE (leurs propres
-   demandes s'appliquent aussitôt, toujours enregistrées).
+   « Correction Note » motivée. L'enseignant de la matière la DEMANDE ; le
+   doyen ou le vice-doyen de la faculté l'APPROUVE (ses propres demandes
+   s'appliquent aussitôt, toujours enregistrées).
 2. Historique : chaque correction garde avant / après / motif / auteurs, et
    la note a son historique de modifications (track_changes).
 3. Cascade : résultat d'unité, résultats académiques de la session, décision
@@ -22,7 +22,7 @@ from frappe import _
 from frappe.utils import flt, now_datetime
 
 DOCTYPE = "Correction Note"
-ROLES_APPROBATION = {"System Manager", "Registration Manager", "Coordonateur"}
+ROLES_APPROBATION = {"System Manager", "Doyen", "Vice-Doyen"}  # voir utils/acces.py
 
 # Composantes corrigeables : (champ, libellé, drapeau de saisie)
 COMPOSANTES = [
@@ -91,22 +91,25 @@ def verifier_modification(note):
 # ---------------------------------------------------------------------- #
 #  Demande
 # ---------------------------------------------------------------------- #
-def peut_approuver(user=None):
-	return bool(set(frappe.get_roles(user or frappe.session.user)) & ROLES_APPROBATION)
+def peut_approuver(user=None, teaching_unit=None):
+	"""Doyen / vice-doyen (périmètre de sa faculté) et administrateur : voir utils/acces.py."""
+	from udshed.utils import acces
+
+	return acces.peut_approuver_correction(user, teaching_unit)
 
 
 @frappe.whitelist()
 def composantes_de_la_note(note):
 	"""Composantes saisissables d'une note, pour le formulaire de demande."""
-	from udshed.api.saisie_notes import _verifier_acces_enseignant
+	from udshed.utils import acces
 
 	doc = frappe.get_doc("Session Examen Note", note)
-	_verifier_acces_enseignant(doc.teaching_unit)
+	acces.exiger_demande_correction(doc.teaching_unit)
 	lignes = [{"champ": c, "composante": l, "valeur": doc.get(c)} for c, l, _d in COMPOSANTES
 			  if doc.get(c) not in (None, "") or (_d and doc.get(_d))]
 	for i, row in enumerate(doc.notes_cc or []):
 		lignes.append({"champ": f"{PREFIXE_CC}{i}", "composante": row.cc_label or f"CC {i + 1}", "valeur": row.note_cc})
-	return {"lignes": lignes, "note_finale": doc.note_finale, "peut_approuver": peut_approuver()}
+	return {"lignes": lignes, "note_finale": doc.note_finale, "peut_approuver": peut_approuver(None, doc.teaching_unit)}
 
 
 @frappe.whitelist()
@@ -118,18 +121,17 @@ def demander_correction(note, lignes, motif_type, motif):
 		"doctype": DOCTYPE, "session_examen_note": note, "motif_type": motif_type, "motif": motif,
 		"lignes": [{"champ": l["champ"], "nouvelle_valeur": l.get("nouvelle_valeur")} for l in lignes or []],
 	})
-	doc.insert()
-	if peut_approuver():
+	doc.insert(ignore_permissions=True)  # droits vérifiés par preparer() (enseignant de la matière ou doyen)
+	if peut_approuver(None, doc.teaching_unit):
 		doc.reload()
 		doc.approuver()
 	else:
-		# Décision humaine : la coordination et la scolarité sont prévenues (puis relancées).
-		from udshed.notifications.attentes import coordination
+		# Décision humaine : le doyen / vice-doyen de la faculté est prévenu (puis relancé).
+		from udshed.notifications.attentes import doyens
 		from udshed.utils import perimetre
 
 		filiere = perimetre.filiere_etudiant(doc.student)
-		_notifier_utilisateurs(coordination(filiere) + perimetre.destinataires(("Registration Manager",), filiere),
-							   _("Correction de note à approuver : {0}").format(doc.name),
+		_notifier_utilisateurs(doyens(filiere), _("Correction de note à approuver : {0}").format(doc.name),
 							   frappe.utils.escape_html(doc.motif or ""), DOCTYPE, doc.name,
 							   code="correction_demandee")
 	return {"name": doc.name, "statut": frappe.db.get_value(DOCTYPE, doc.name, "statut")}
@@ -137,10 +139,11 @@ def demander_correction(note, lignes, motif_type, motif):
 
 def preparer(doc):
 	"""Complète la demande depuis la note : contexte, anciennes valeurs, contrôles."""
-	from udshed.api.saisie_notes import _verifier_acces_enseignant
+	from udshed.utils import acces
 
 	note = frappe.get_doc("Session Examen Note", doc.session_examen_note)
-	_verifier_acces_enseignant(note.teaching_unit)
+	if doc.is_new():
+		acces.exiger_demande_correction(note.teaching_unit)
 	doc.student = note.student
 	doc.teaching_unit = note.teaching_unit
 	doc.session_examen = note.session_examen
@@ -176,8 +179,8 @@ def preparer(doc):
 def appliquer(doc):
 	if doc.statut != "En attente":
 		frappe.throw(_("Cette demande est déjà traitée ({0}).").format(doc.statut))
-	if not peut_approuver():
-		frappe.throw(_("L'approbation d'une correction est réservée à la coordination et à la scolarité."),
+	if not peut_approuver(None, doc.teaching_unit):
+		frappe.throw(_("L'approbation d'une correction est réservée au doyen / vice-doyen de la faculté."),
 					 frappe.PermissionError)
 	note = frappe.get_doc("Session Examen Note", doc.session_examen_note)
 	for l in doc.lignes:
@@ -213,8 +216,8 @@ def appliquer(doc):
 def refuser(doc, motif):
 	if doc.statut != "En attente":
 		frappe.throw(_("Cette demande est déjà traitée ({0}).").format(doc.statut))
-	if not peut_approuver():
-		frappe.throw(_("Le refus d'une correction est réservé à la coordination et à la scolarité."),
+	if not peut_approuver(None, doc.teaching_unit):
+		frappe.throw(_("Le refus d'une correction est réservé au doyen / vice-doyen de la faculté."),
 					 frappe.PermissionError)
 	if not (motif or "").strip():
 		frappe.throw(_("Indiquez le motif du refus."))

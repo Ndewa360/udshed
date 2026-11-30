@@ -167,8 +167,8 @@ def _corrections():
 		matiere = frappe.db.get_value("Teaching Unit", c.teaching_unit, "intitule_cours") or c.teaching_unit
 		yield _attente("correction_demandee", _("Corrections de notes à approuver"),
 					   _("Correction de note : {0}").format(matiere), ("Correction Note", c.name),
-					   coordination(filiere) + perimetre.destinataires(("Registration Manager",), filiere),
-					   c.creation, f"/app/correction-note/{c.name}", escalade=doyens(filiere), critique=True)
+					   doyens(filiere), c.creation, f"/app/correction-note/{c.name}",
+					   escalade=perimetre.destinataires(("System Manager",)), critique=True)
 
 
 def _candidatures():

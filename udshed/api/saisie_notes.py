@@ -451,40 +451,27 @@ def _verifier_droit_session(session):
         )
 
 
-def _verifier_acces_enseignant(teaching_unit):
-    """Vérifie que l'utilisateur connecté a le droit de gérer les notes d'une UE.
+def _verifier_acces_enseignant(teaching_unit, ecriture=False):
+    """Droits sur les notes d'une matière (udshed/utils/acces.py).
 
-    - Administrateur / System Manager : accès total
-    - Coordonnateur / Gestionnaire de planning : accès (gestion de filière)
-    - Enseignant : uniquement les UE qu'il dispense (Course Teacher Item)
+    - Saisie / modification (``ecriture``) : uniquement l'enseignant chargé de la matière (cours liés d'une
+      séance commune compris) et l'administrateur système.
+    - Consultation : l'enseignant de la matière, le coordonnateur de la classe, la scolarité et la direction
+      (dans leur périmètre de filières).
     """
-    user = frappe.session.user
-    roles = frappe.get_roles(user)
-    if user == "Administrator" or "System Manager" in roles:
-        return
-    # Coordination et scolarité saisissent pour toute matière (saisie
-    # centralisée, reprise de PV papier), en plus des enseignants.
-    if {"Planning Manager", "Coordonateur", "Agent de scolarité", "Registration Manager"} & set(roles):
-        return
-    if "Teacher" in roles:
-        from udshed.utils.planning_conflits import enseignants_du_groupe
+    from udshed.utils import acces
 
-        enseignant = _get_enseignant_courant()
-        # L'enseignant d'un cours lié (même enseignement, autre grille) assure
-        # la séance commune : il gère aussi les notes des cours du groupe.
-        if enseignant and enseignant in enseignants_du_groupe(teaching_unit):
-            return
-        frappe.throw(
-            _(
-                "Vous n'êtes pas autorisé(e) à gérer les notes de l'UE <b>{0}</b> "
-                "(cet enseignant ne dispense pas ce cours)."
-            ).format(teaching_unit),
-            frappe.PermissionError,
-        )
-    frappe.throw(
-        _("Vous n'êtes pas autorisé(e) à gérer les notes de l'UE <b>{0}</b>.").format(teaching_unit),
-        frappe.PermissionError,
-    )
+    if ecriture:
+        acces.exiger_saisie_matiere(teaching_unit)
+    elif teaching_unit:  # sans matière (modèle vierge) : rien d'individuel n'est exposé
+        acces.exiger_lecture_matiere(teaching_unit)
+
+
+def peut_saisir(teaching_unit):
+    """Pour l'écran : la matière est-elle modifiable par l'utilisateur ? (sinon consultation seule)."""
+    from udshed.utils import acces
+
+    return acces.peut_saisir_matiere(teaching_unit)
 
 
 def _valider_lignes(rows):
@@ -1335,6 +1322,8 @@ def charger_data(academic_year, filiere, niveau, semestre, teaching_unit, type_d
         ),
         "notes": notes,
         "lignes": _lignes_unifiees(students, notes, teaching_unit),
+        # Seul l'enseignant de la matière saisit : les autres consultent (grille en lecture seule).
+        "modifiable": peut_saisir(teaching_unit),
     }
 
 
@@ -1418,6 +1407,13 @@ def get_ues(academic_year, filiere, niveau, semestre=None, teacher=None):
     if semestre:
         query = query.where(TeachingUnit.semestre == semestre)
     lignes = query.run(as_dict=True)
+    # Enseignant simple / coordonnateur : seulement les matières qui le concernent (contrôle serveur, quel que
+    # soit le filtre choisi à l'écran).
+    from udshed.utils import acces
+
+    lisibles = acces.matieres_lisibles()
+    if lisibles is not None:
+        lignes = [ue for ue in lignes if ue.name in lisibles]
     if teacher:
         # Cours de la classe enseignés par cet enseignant, directement ou via
         # un cours lié d'une autre grille (séance commune).
@@ -1585,7 +1581,7 @@ def _etats_saisie(academic_year, semestre, teaching_unit, filiere, niveau, sessi
 @frappe.whitelist()
 def enregistrer_cc(academic_year, filiere, niveau, semestre, teaching_unit, rows):
     """Enregistre les notes de contrôle continu pour tous les étudiants."""
-    _verifier_acces_enseignant(teaching_unit)
+    _verifier_acces_enseignant(teaching_unit, ecriture=True)
     _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc")
     args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit}
     n = _sauvegarder_cc(args, rows)
@@ -1606,7 +1602,7 @@ def enregistrer_evaluations(academic_year, filiere, niveau, semestre, teaching_u
     - sans type_dexamen (appels historiques/tests) -> comportement unifié
       CC + CCTP + EXAMTP + EXAM conservé tel quel.
     """
-    _verifier_acces_enseignant(teaching_unit)
+    _verifier_acces_enseignant(teaching_unit, ecriture=True)
     args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit}
     mode = _mode_saisie(type_dexamen)
     if mode == "rattrapage":
@@ -1646,7 +1642,7 @@ def enregistrer_evaluations(academic_year, filiere, niveau, semestre, teaching_u
 @frappe.whitelist()
 def enregistrer_examen(academic_year, filiere, niveau, semestre, teaching_unit, rows):
     """Enregistre les notes de l'examen de session normale."""
-    _verifier_acces_enseignant(teaching_unit)
+    _verifier_acces_enseignant(teaching_unit, ecriture=True)
     _controle_saisie(academic_year, filiere, semestre, teaching_unit, "examen")
     args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit}
     n = _sauvegarder_examen(args, rows)
@@ -1656,7 +1652,7 @@ def enregistrer_examen(academic_year, filiere, niveau, semestre, teaching_unit, 
 @frappe.whitelist()
 def enregistrer_tp(academic_year, filiere, niveau, semestre, teaching_unit, rows):
     """Enregistre les notes de travaux pratiques."""
-    _verifier_acces_enseignant(teaching_unit)
+    _verifier_acces_enseignant(teaching_unit, ecriture=True)
     _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc")
     args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit}
     n = _sauvegarder_tp(args, rows)
@@ -1666,7 +1662,7 @@ def enregistrer_tp(academic_year, filiere, niveau, semestre, teaching_unit, rows
 @frappe.whitelist()
 def enregistrer_rattrapage(academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen=None):
     """Enregistre les notes de rattrapage."""
-    _verifier_acces_enseignant(teaching_unit)
+    _verifier_acces_enseignant(teaching_unit, ecriture=True)
     _controle_saisie(academic_year, filiere, semestre, teaching_unit, "rattrapage", session_examen)
     args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit, "session_examen": session_examen}
     n = _sauvegarder_rattrapage(args, rows)
@@ -2751,6 +2747,7 @@ def export_modele_pdf(
     remplir (cellules blanches). Les colonnes Matricule / Nom / Prénom sont
     supprimées.
     """
+    _verifier_acces_enseignant(teaching_unit)
     cc_columns = _colonnes_cc(cc_columns)
     entetes = _en_tetes(type_dexamen, cc_columns)
     if teaching_unit:
@@ -2841,6 +2838,7 @@ def download_fiche_report_pdf(academic_year, filiere, niveau, semestre, teaching
     pour l'examen et le rattrapage ; seul le type d'examen et le jeu de codes
     changent.
     """
+    _verifier_acces_enseignant(teaching_unit)
     if _mode_saisie(type_dexamen) == "rattrapage":
         type_reel = TYPE_RATTRAPAGE
         titre = _("Fiche de report — Rattrapage")
@@ -2935,6 +2933,7 @@ def export_notes(academic_year, filiere, niveau, semestre, teaching_unit, type_d
     de la fiche d'anonymat (AN0001…) ; l'import relit ensuite indifféremment
     matricules ou codes anonymes.
     """
+    _verifier_acces_enseignant(teaching_unit)
     cc_columns = _colonnes_cc(cc_columns)
     args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit}
     students = _get_etudiants(academic_year, filiere, niveau, teaching_unit)

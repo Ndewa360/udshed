@@ -26,7 +26,8 @@ ATTENDU = {
 	# Planning académique : « Matériel pédagogique » (géré par la scolarité).
 	"Registration Manager": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES, PLANNING},
 	"Agent de scolarité": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES, PLANNING},
-	"Coordonateur": PERSONNEL | {STAGES},
+	# Coordonnateur : ses classes (examens, planning, stages) ; plus d'admission ni d'inscription (utils/acces.py).
+	"Coordonateur": (PERSONNEL - {ADMISSIONS}) | {STAGES},
 	"Responsable Diplomation": {ADMISSIONS, EXAMENS, CONFIGURATION},
 	"Comptable": {ADMISSIONS, EXAMENS, INSIGHT, PARTENARIATS, FINANCES},
 	# Stages : la barre apparaît, son contenu reste vide tant que le réglage « planning_gere_stages » est décoché.
@@ -87,12 +88,18 @@ class TestNavigation(IntegrationTestCase):
 		# Insight financier : l'enseignant n'y voit que sa propre rémunération (vue « enseignant »).
 		self.assertIn("Insight financier", teacher[INSIGHT])
 		self.assertNotIn("Délibérations du jury", teacher[EXAMENS])
+		# Matrice des droits : pas de PV des autres classes, de relevés, d'anonymat ni d'admission.
+		for entree in ("Procès-verbal récapitulatif", "Admis au rattrapage (par matière)", "Relevé d'un étudiant",
+					   "Anonymat des copies"):
+			self.assertNotIn(entree, teacher[EXAMENS])
+		self.assertNotIn(ADMISSIONS, teacher)
 
 	def test_roles_metier_ont_leurs_ecrans(self):
 		self.assertIn("Éditeur de modèles", self.matrice["Responsable Diplomation"][CONFIGURATION])
 		self.assertIn("Éditeur de modèles", self.matrice["Responsable des partenariats"][CONFIGURATION])
 		self.assertIn("Tableau des enseignants", self.matrice["Responsable des partenariats"][PARTENARIATS])
-		self.assertEqual(self.matrice["Teacher"][ESPACE_ENSEIGNANT], ["Mes documents", "Avis sur les candidatures"])
+		self.assertEqual(self.matrice["Teacher"][ESPACE_ENSEIGNANT],
+						 ["Mes documents", "Avis sur les candidatures", "Requêtes et conseils"])
 		self.assertIn("Sessions de réinscription", self.matrice["Registration Manager"][ADMISSIONS])
 		self.assertIn("Rapports de réinscription", self.matrice["Registration Manager"][ADMISSIONS])
 		self.assertIn("Planning", self.matrice["Planning Manager"][PLANNING])

@@ -68,9 +68,12 @@ class Fieldofstudy(Document):
 				if row.get("coordonateur") and row.get("coordonateur") not in teacher_to_cordo_list:
 					teacher_to_cordo_list.append(row.get("coordonateur"))
 
-		for teacher in teacher_to_cordo_list:
-			t = frappe.get_doc("Teacher", teacher)
-			t_user = frappe.get_doc("User", t.user)
-			if not frappe.db.exists("Has Role", { "parent": t_user.email, "role": "Coordonateur" }):
-				t_user.append("roles", {"role": "Coordonateur"})
-				t_user.save()
+		# Le rôle Coordonateur est synchronisé après l'enregistrement (on_update).
+		return teacher_to_cordo_list
+
+	def on_update(self):
+		# Le rôle Coordonateur suit la fiche filière : ajouté aux coordonnateurs désignés, retiré à ceux qui ne
+		# coordonnent plus aucun niveau (udshed/utils/acces.py).
+		from udshed.utils.acces import synchroniser_coordonnateurs
+
+		synchroniser_coordonnateurs()

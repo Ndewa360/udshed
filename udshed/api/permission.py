@@ -4,7 +4,7 @@ from frappe.utils.user import is_website_user
 ROLE_ETUDIANT = "Student"
 # Rôles qui voient toutes les réinscriptions / progressions (selon leurs DocPerm).
 ROLES_PERSONNEL = {
-    "System Manager", "Coordonateur", "Agent de scolarité", "Comptable", "Registration Manager",
+    "System Manager", "Agent de scolarité", "Comptable", "Registration Manager",
 }
 
 

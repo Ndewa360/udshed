@@ -19,9 +19,14 @@ from udshed.utils.etablissement import nom_etudiant
 
 DAA = "Directeur des Affaires Académiques"
 DECANAT = "Décanat (scolarité)"
+# Destinataire particulier : l'enseignant de la matière, consulté par le doyen / vice-doyen (jamais choisi par
+# l'étudiant). L'enseignant ne voit QUE les requêtes qui lui sont transférées ; il répond (et propose une
+# correction de note) ; la requête revient au doyen / vice-doyen, qui applique la décision.
+ENSEIGNANT = "Enseignant de la matière"
+ROLES_TRANSFERT_ENSEIGNANT = {"System Manager", "Doyen", "Vice-Doyen"}
 ROLES_PAR_DESTINATAIRE = {
 	# Le doyen dirige le décanat : il voit et peut traiter ses requêtes (escalade).
-	DECANAT: {"Registration Manager", "Agent de scolarité", "Coordonateur", "Responsable Diplomation", "Doyen",
+	DECANAT: {"Registration Manager", "Agent de scolarité", "Responsable Diplomation", "Doyen",
 			  "Vice-Doyen"},
 	"Doyen / Vice-doyen": {"Doyen", "Vice-Doyen"},
 	"Comptabilité": {"Comptable"},
@@ -54,7 +59,8 @@ def _types():
 
 
 def destinataires_possibles():
-	return _options("destinataire") or list(ROLES_PAR_DESTINATAIRE)
+	"""Destinataires qu'un étudiant (ou un transfert entre services) peut choisir."""
+	return [d for d in (_options("destinataire") or list(ROLES_PAR_DESTINATAIRE)) if d != ENSEIGNANT]
 
 
 def defauts():
@@ -84,7 +90,28 @@ def destinataires_visibles(user=None):
 
 def peut_traiter(doc, user=None):
 	visibles = destinataires_visibles(user)
+	if (doc.get("destinataire") or DECANAT) == ENSEIGNANT:
+		# Chez l'enseignant : lui seul y répond (l'administrateur garde la main).
+		return visibles is None or est_enseignant_consulte(doc, user)
 	return visibles is None or (doc.get("destinataire") or DECANAT) in visibles
+
+
+def peut_voir(doc, user=None):
+	"""Visibilité : le destinataire ; une requête chez l'enseignant reste visible du service qui l'a transférée ;
+	l'enseignant voit celles qui lui ont été transférées (même revenues au doyen)."""
+	visibles = destinataires_visibles(user)
+	if visibles is None or peut_traiter(doc, user):
+		return True
+	if (doc.get("destinataire") or "") == ENSEIGNANT and (doc.get("destinataire_precedent") or DECANAT) in visibles:
+		return True
+	return est_enseignant_consulte(doc, user)
+
+
+def est_enseignant_consulte(doc, user=None):
+	from udshed.utils.acces import teacher_de
+
+	teacher = teacher_de(user)
+	return bool(teacher) and doc.get("enseignant") == teacher
 
 
 def utilisateurs_destinataires(student, destinataire):
@@ -94,6 +121,8 @@ def utilisateurs_destinataires(student, destinataire):
 
 	filiere = perimetre.filiere_etudiant(student)
 	destinataire = destinataire or DECANAT
+	if destinataire == ENSEIGNANT:
+		return []  # prévenu directement par transferer_enseignant()
 	if destinataire == DECANAT:
 		return attentes.scolarite(filiere)
 	if destinataire == "Doyen / Vice-doyen":
@@ -141,6 +170,10 @@ def _exiger_traitement(doc=None):
 		if not (set(frappe.get_roles()) & ROLES_TRAITEMENT):
 			frappe.throw(_("Action réservée au destinataire de la requête."), frappe.PermissionError)
 		return
+	if (doc.destinataire or DECANAT) == ENSEIGNANT:
+		# Chez l'enseignant : il donne son avis (repondre_enseignant) ; la décision revient au doyen.
+		frappe.throw(_("La requête est chez l'enseignant de la matière : attendez sa réponse, elle vous reviendra."),
+					 frappe.PermissionError)
 	if not peut_traiter(doc):
 		frappe.throw(_("Cette requête est adressée à : {0}. Seul ce destinataire peut la traiter.").format(
 			doc.destinataire or DECANAT), frappe.PermissionError)
@@ -199,6 +232,109 @@ def transferer(requete, destinataire, note=None):
 	notifier_etudiant(user, _("Votre requête « {0} » a été transmise : {1}").format(doc.objet, destinataire),
 					  note or "", code="requete_reponse", reference=("Requete Etudiant", doc.name))
 	return {"destinataire": destinataire}
+
+
+@frappe.whitelist(methods=["POST"])
+def transferer_enseignant(requete, enseignant=None, note=None):
+	"""Le doyen / vice-doyen transfère la requête à l'enseignant de la matière pour avis (ex. réclamation de note).
+	L'enseignant est celui de la matière (le premier, sauf choix explicite parmi les enseignants du cours)."""
+	doc = frappe.get_doc("Requete Etudiant", requete)
+	if frappe.session.user != "Administrator" and not (set(frappe.get_roles()) & ROLES_TRANSFERT_ENSEIGNANT):
+		frappe.throw(_("Le transfert à l'enseignant est fait par le doyen ou le vice-doyen."), frappe.PermissionError)
+	_exiger_traitement(doc)
+	if doc.statut in STATUTS_FINAUX:
+		frappe.throw(_("Cette requête est déjà traitée."))
+	if not doc.teaching_unit:
+		frappe.throw(_("Indiquez d'abord la matière concernée par la requête."))
+	enseignants = enseignants_de_la_matiere(doc.teaching_unit)
+	if not enseignants:
+		frappe.throw(_("Aucun enseignant n'est affecté à cette matière."))
+	enseignant = enseignant or enseignants[0]
+	if enseignant not in enseignants:
+		frappe.throw(_("{0} n'enseigne pas cette matière.").format(enseignant))
+	ligne = _("{0} — {1} : {2} → {3} ({4}){5}").format(
+		frappe.utils.format_datetime(now_datetime(), "dd/MM/yyyy HH:mm"), frappe.utils.get_fullname(),
+		doc.destinataire or DECANAT, ENSEIGNANT, enseignant, f" — {note}" if note else "")
+	doc.db_set({"destinataire_precedent": doc.destinataire or DECANAT, "destinataire": ENSEIGNANT,
+				"enseignant": enseignant, "transfere_par": frappe.session.user, "statut": "En traitement",
+				"historique_transferts": "\n".join(x for x in [doc.historique_transferts, ligne] if x)})
+	from udshed.notifications import emettre
+	from udshed.notifications.attentes import _user_enseignant
+
+	emettre("requete_soumise", [_user_enseignant(enseignant)],
+			_("Requête transférée pour avis ({0}) : {1}").format(doc.type_requete, doc.objet),
+			frappe.utils.escape_html(note or doc.description or ""), reference=("Requete Etudiant", doc.name),
+			cle=f"enseignant:{doc.name}:{enseignant}")
+	return {"destinataire": ENSEIGNANT, "enseignant": enseignant}
+
+
+@frappe.whitelist()
+def droits_requete(requete):
+	"""Actions possibles pour l'utilisateur sur la requête (l'écran les affiche, le serveur revérifie)."""
+	doc = frappe.get_doc("Requete Etudiant", requete)
+	if not peut_voir(doc):
+		frappe.throw(_("Cette requête ne vous est pas adressée."), frappe.PermissionError)
+	finale = doc.statut in STATUTS_FINAUX
+	chez_enseignant = (doc.destinataire or "") == ENSEIGNANT
+	traiter = not finale and not chez_enseignant and peut_traiter(doc)
+	res = {
+		"traiter": traiter,
+		"transferer_enseignant": traiter and bool(doc.teaching_unit) and (
+			frappe.session.user == "Administrator" or bool(set(frappe.get_roles()) & ROLES_TRANSFERT_ENSEIGNANT)),
+		"repondre_enseignant": not finale and chez_enseignant and est_enseignant_consulte(doc),
+		"enseignants": enseignants_de_la_matiere(doc.teaching_unit) if doc.teaching_unit else [],
+		"composantes": [],
+	}
+	if res["repondre_enseignant"] and doc.type_requete == "Réclamation de note" and doc.teaching_unit:
+		note = frappe.db.get_value("Session Examen Note", {"student": doc.student, "teaching_unit": doc.teaching_unit},
+								   "name", order_by="modified desc")
+		if note:
+			from udshed.utils.correction_note import composantes_de_la_note
+
+			res["composantes"] = composantes_de_la_note(note)["lignes"]
+	return res
+
+
+def enseignants_de_la_matiere(teaching_unit):
+	return [e for e in frappe.get_all("Course Teacher Item", filters={"parent": teaching_unit, "parenttype": "Teaching Unit"},
+									  pluck="enseignant", order_by="idx") if e]
+
+
+@frappe.whitelist(methods=["POST"])
+def repondre_enseignant(requete, reponse, lignes=None, motif_type=None):
+	"""L'enseignant consulté répond ; pour une réclamation, il peut proposer la nouvelle note (Correction Note en
+	attente). La requête revient au doyen / vice-doyen, qui applique la correction puis répond à l'étudiant."""
+	doc = frappe.get_doc("Requete Etudiant", requete)
+	if (doc.destinataire or "") != ENSEIGNANT or not est_enseignant_consulte(doc):
+		frappe.throw(_("Cette requête ne vous a pas été transférée."), frappe.PermissionError)
+	if not (reponse or "").strip():
+		frappe.throw(_("Rédigez votre réponse."))
+	lignes = frappe.parse_json(lignes) if isinstance(lignes, str) else lignes
+	correction = None
+	if lignes:
+		from udshed.utils import correction_note
+
+		note = frappe.db.get_value("Session Examen Note", {"student": doc.student, "teaching_unit": doc.teaching_unit},
+								   "name", order_by="modified desc")
+		if not note:
+			frappe.throw(_("Aucune note trouvée pour cet étudiant dans cette matière."))
+		res = correction_note.demander_correction(note, lignes, motif_type or "Réclamation de l'étudiant",
+												  _("Requête {0} : {1}").format(doc.name, reponse))
+		correction = res["name"]
+	retour = doc.destinataire_precedent or "Doyen / Vice-doyen"
+	valeurs = {"reponse_enseignant": reponse, "repondu_enseignant_le": now_datetime(), "destinataire": retour,
+			   "statut": "En traitement"}
+	if correction:
+		valeurs["correction_note"] = correction
+	doc.db_set(valeurs)
+	destinataires = [doc.transfere_par] if doc.transfere_par else utilisateurs_destinataires(doc.student, retour)
+	from udshed.notifications import emettre
+
+	emettre("requete_soumise", destinataires, _("Réponse de l'enseignant à la requête : {0}").format(doc.objet),
+			frappe.utils.escape_html(reponse) + (("<br>" + _("Correction de note proposée : {0}").format(correction))
+												 if correction else ""),
+			reference=("Requete Etudiant", doc.name), cle=f"retour-enseignant:{doc.name}:{correction or ''}")
+	return {"destinataire": retour, "correction_note": correction}
 
 
 @frappe.whitelist()

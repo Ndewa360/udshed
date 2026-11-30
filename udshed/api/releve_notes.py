@@ -27,6 +27,10 @@ def search_students(doctype, txt, searchfield, start, page_len, filters=None):
 			["prenom", "like", like],
 		]
 
+	# Périmètre (agent de scolarité : ses filières) : l'annuaire ne montre que ses étudiants.
+	from udshed.utils import perimetre
+
+	filters = perimetre.filtre(dict(filters or {}) if isinstance(filters, dict) else {})
 	students = frappe.get_all(
 		"Student",
 		filters=filters,

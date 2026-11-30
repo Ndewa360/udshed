@@ -322,15 +322,9 @@ class SessionInscriptionCandidate(Document):
 			)
 
 	def _destinataires_coordination(self):
-		"""Coordonnateurs des niveaux demandés (1er, 2e, 3e choix), plus
-		l'adresse générale des réglages si elle est renseignée."""
+		"""Adresse générale des réglages (admissions). Les coordonnateurs de niveau ne sont plus prévenus : l'admission
+		relève de la scolarité (udshed/utils/acces.py)."""
 		emails = []
-		niveaux = [row.get("niveau") for row in self.get("choix_de_formation") or [] if row.get("niveau")]
-		for niveau in niveaux:
-			teacher = frappe.db.get_value("Field of study Level", niveau, "coordonateur")
-			email = frappe.db.get_value("Teacher", teacher, "email") if teacher else None
-			if email and email not in emails:
-				emails.append(email)
 		general = frappe.db.get_single_value("Udshed Setting", "email_coordinateur")
 		if general and general not in emails:
 			emails.append(general)
