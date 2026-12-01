@@ -612,14 +612,20 @@ def _get_etudiants(academic_year, filiere, niveau_label, teaching_unit):
 
     # Étudiants d'une autre classe qui portent ce cours en DETTE (unité non
     # validée l'an passé, reportée sur ce cours) : notés dans la classe d'origine.
+    # Seules les vraies dettes comptent (verrouillées) ; pour une matière commune à
+    # plusieurs filières, l'étudiant n'apparaît que dans la classe de sa filière.
+    filieres_matiere = set(frappe.get_all("Course Field of study level item", filters={"parent": teaching_unit},
+                                          pluck="filiere"))
     for dette in frappe.get_all(
         "Reregistration Course Item",
-        filters={"teaching_unit": teaching_unit, "source": "dette", "inscrire": 1,
+        filters={"teaching_unit": teaching_unit, "source": "dette", "inscrire": 1, "verrouille": 1,
                  "parenttype": "Academic Reregistration"},
         fields=["parent"],
     ):
         reg = frappe.db.get_value("Academic Reregistration", dette.parent,
-                                  ["student", "academic_year", "statut"], as_dict=True)
+                                  ["student", "academic_year", "statut", "filiere"], as_dict=True)
+        if reg and reg.filiere != filiere and reg.filiere in filieres_matiere:
+            continue
         if reg and reg.statut == "Validée" and reg.academic_year == academic_year and reg.student not in vus:
             vus.add(reg.student)
             students.append(reg.student)

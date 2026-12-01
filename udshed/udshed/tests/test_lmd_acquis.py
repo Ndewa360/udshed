@@ -180,8 +180,9 @@ class TestLMDAcquis(IntegrationTestCase):
 		reg = frappe.get_doc({"doctype": "Academic Reregistration", "student": self.etudiant,
 							  "academic_year": self.y2.name, "filiere": self.fos.name, "niveau": "Licence 2",
 							  "semestre": "Les deux", "statut": "Validée",
+							  # Une dette est toujours verrouillée (reregistration._dettes_reportees).
 							  "cours_inscrits": [{"teaching_unit": m3_y2.name, "inscrire": 1, "source": "dette",
-												  "statut": "Inscrit", "credits": 4}]})
+												  "verrouille": 1, "statut": "Inscrit", "credits": 4}]})
 		reg.flags.ignore_validate = True
 		reg.flags.ignore_mandatory = True
 		reg.insert(ignore_permissions=True)

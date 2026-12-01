@@ -597,7 +597,9 @@ def _auto_enroll_student_bulk(student_name, filiere, niveau, academic_year=None)
         "statut": "Validée",
         "origine_inscription": "Inscription",  # 1re année : l'inscription dans la classe d'entrée
         "cours_inscrits": [
-            {"teaching_unit": tu_name, "inscrire": 1, "est_obligatoire": 1}
+            # Matière de la classe (et non une dette) : sans source explicite, Frappe prenait la première
+            # option de la liste (« dette ») et l'étudiant apparaissait dans toutes les classes de la matière.
+            {"teaching_unit": tu_name, "inscrire": 1, "est_obligatoire": 1, "source": "niveau_actuel"}
             for tu_name in tus_eligibles
         ],
     })

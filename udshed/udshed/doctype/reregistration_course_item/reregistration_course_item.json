@@ -94,7 +94,7 @@
      "fieldtype": "Select",
      "in_list_view": 1,
      "label": "Source",
-     "options": "dette\nniveau_actuel",
+     "options": "\ndette\nniveau_actuel",
      "read_only": 1
     },
     {
@@ -110,7 +110,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-07-16 15:05:36.878487",
+ "modified": "2026-12-01 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Reregistration Course Item",

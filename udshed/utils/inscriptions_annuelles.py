@@ -53,7 +53,9 @@ def ues_de_la_classe(filiere, niveau_label, annee):
 
 
 def _lignes_cours(ues):
-	return [{"teaching_unit": u.name, "inscrire": 1, "est_obligatoire": 0 if cint(u.optionnelle) else 1} for u in ues]
+	# Source explicite : matière de la classe (une dette porte « dette » et est verrouillée).
+	return [{"teaching_unit": u.name, "inscrire": 1, "est_obligatoire": 0 if cint(u.optionnelle) else 1,
+			 "source": "niveau_actuel"} for u in ues]
 
 
 def _ajuster_frais(student, annee, filiere, niveau_label):
