@@ -85,10 +85,10 @@ class TestProcesVerbalRecapitulatif(IntegrationTestCase):
     def _produire_notes(self):
         """Note publiée (session normale) par UE : tu1 validée, tu2 non validée."""
         make_session_examen_note(
-            self.session1, self.student, self.tu1, note_cc=16, note_examen=18,
+            self.session1, self.student, self.tu1, note_cc=16, note_examen=18, note_tp=0,
         )
         make_session_examen_note(
-            self.session2, self.student, self.tu2, note_cc=6, note_examen=6,
+            self.session2, self.student, self.tu2, note_cc=6, note_examen=6, note_tp=0,
         )
 
     def test_filtres_obligatoires(self):

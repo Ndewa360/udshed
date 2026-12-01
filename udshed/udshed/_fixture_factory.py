@@ -259,11 +259,17 @@ def make_session_examen_note(
     doc.type_ue = teaching_unit.type_ue
     if note_cc is not None:
         doc.append("notes_cc", {"cc_label": "CC 1", "cc_weight": 1, "note_cc": note_cc})
-    doc.note_examen = note_examen
-    doc.note_tp = note_tp
-    doc.note_cctp = note_cctp
-    doc.note_examtp = note_examtp
-    doc.note_examen_rattrapage = note_examen_rattrapage
+    # Une valeur fournie (0 compris) est une note saisie : drapeau *_saisi posé.
+    for champ, drapeau, valeur in (
+        ("note_examen", "examen_saisi", note_examen),
+        ("note_tp", "tp_saisi", note_tp),
+        ("note_cctp", "cctp_saisi", note_cctp),
+        ("note_examtp", "examtp_saisi", note_examtp),
+        ("note_examen_rattrapage", "rattrapage_saisi", note_examen_rattrapage),
+    ):
+        doc.set(champ, valeur)
+        if valeur is not None:
+            doc.set(drapeau, 1)
     doc.statut = statut
     doc.insert(ignore_permissions=True)
     return doc
@@ -465,7 +471,19 @@ def seed_formule(cycle, composantes, pourcentages, seuil=None):
         "name",
     )
     if active:
-        return frappe.get_doc("Grade Formula", active)
+        doc = frappe.get_doc("Grade Formula", active)
+        # Une formule par défaut (CC 40 / Examen 60…) peut déjà exister : on lui applique les
+        # pourcentages demandés pour que le test calcule avec SES poids.
+        voulu = [(l, float(p)) for l, p in zip(composantes, pourcentages)]
+        actuel = [(c.composante, float(c.pourcentage or 0)) for c in doc.components]
+        if sorted(voulu) != sorted(actuel) or (seuil is not None and doc.seuil_validation != seuil):
+            doc.set("components", [])
+            for label, pct in voulu:
+                doc.append("components", {"composante": label, "pourcentage": pct})
+            if seuil is not None:
+                doc.seuil_validation = seuil
+            doc.save(ignore_permissions=True)
+        return doc
 
     existing = frappe.db.get_value(
         "Grade Formula", {"cycle": cycle, "combinaison": combinaison}, "name"

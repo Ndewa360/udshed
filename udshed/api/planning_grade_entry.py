@@ -117,94 +117,58 @@ def get_students_for_grade_entry(planning_item_name):
 
 @frappe.whitelist()
 def save_bulk_grades(planning_item_name, grades):
+	"""Saisie en bloc depuis une programmation : délègue à la saisie des notes (udshed.api.saisie_notes),
+	classe par classe, avec les mêmes contrôles (enseignant de la matière, période, anonymat, admissibilité
+	au rattrapage, notes validées) et le même calcul. Le CC est porté par la session normale."""
+	from udshed.api import saisie_notes
+
 	if isinstance(grades, str):
 		grades = frappe.parse_json(grades)
 	if not isinstance(grades, list):
 		frappe.throw(_("Données de notes invalides."), frappe.ValidationError)
-	try:
-		planning = frappe.get_doc("Planning Item", planning_item_name)
-		tu = frappe.get_doc("Teaching Unit", planning.cours)
-		planning_permission.assert_can_manage_notes(tu.name)
-		session_type = _session_type(planning.type)
-		if not session_type:
-			frappe.throw(
-				_("Le type « {0} » ne correspond pas à une session de notes. Choisissez une CC ou un examen.").format(
-					planning.type
-				)
+	planning = frappe.get_doc("Planning Item", planning_item_name)
+	tu = frappe.get_doc("Teaching Unit", planning.cours)
+	planning_permission.assert_can_manage_notes(tu.name)
+	session_type = _session_type(planning.type)
+	if not session_type:
+		frappe.throw(
+			_("Le type « {0} » ne correspond pas à une session de notes. Choisissez une CC ou un examen.").format(
+				planning.type
 			)
-		session_rows = _find_session(planning_item_name)
-		session_name = session_rows[0].name if session_rows else _create_session_examen(planning, tu, session_type)
-		_link_session(planning_item_name, session_name)
-		has_tp = any("TP" in (row.type_de_cours or "") for row in (tu.table_enseignant or []))
-		type_ue = "Avec TP" if has_tp else "Sans TP"
-		created_notes = []
-		errors = []
-		for grade in grades:
-			student = grade.get("student")
-			raw_value = grade.get("note")
-			if raw_value in (None, ""):
-				continue
-			try:
-				value = float(raw_value)
-				if value < 0 or value > 20:
-					errors.append("{0}: note {1} invalide (0-20)".format(student, value))
-					continue
-				note_doc = None
-				if grade.get("note_entry_name"):
-					note_doc = frappe.get_doc("Session Examen Note", grade.get("note_entry_name"))
-				else:
-					existing = frappe.db.get_value(
-						"Session Examen Note",
-						{"session_examen": session_name, "student": student, "teaching_unit": tu.name},
-						"name",
-					)
-					if existing:
-						note_doc = frappe.get_doc("Session Examen Note", existing)
-				if not note_doc:
-					note_doc = frappe.new_doc("Session Examen Note")
-					note_doc.session_examen = session_name
-					note_doc.student = student
-					note_doc.teaching_unit = tu.name
-					note_doc.filiere = frappe.db.get_value(
-						"Course Field of study level item", {"parent": tu.name}, "filiere"
-					)
-					note_doc.niveau = frappe.db.get_value(
-						"Field of study Level",
-						frappe.db.get_value("Course Field of study level item", {"parent": tu.name}, "niveau"),
-						"level",
-					)
-				note_doc.type_ue = type_ue
-				note_doc.statut = "Saisi"
-				note_doc.set("notes_cc", [])
-				if session_type == "Controlle Continue (CC)":
-					note_doc.append("notes_cc", {"cc_label": "CC", "cc_weight": 100, "note_cc": value})
-				elif session_type == "Examen de rattrapage":
-					note_doc.note_examen_rattrapage = value
-				else:
-					note_doc.note_examen = value
-				note_doc.save(ignore_permissions=True)
-				created_notes.append({
-					"name": note_doc.name,
-					"student": student,
-					"note_finale": note_doc.note_finale,
-					"note_pct": note_doc.note_pct,
-					"grade": note_doc.grade,
-					"mention": note_doc.mention,
-					"statut": note_doc.statut,
-				})
-			except Exception as exc:
-				errors.append("{0}: {1}".format(student, str(exc)))
-		return {
-			"status": "success" if not errors else "partial",
-			"session_examen": session_name,
-			"created_notes": created_notes,
-			"errors": errors,
-		}
-	except (frappe.ValidationError, frappe.PermissionError):
-		raise
-	except Exception:
-		frappe.log_error(title="planning_grade_entry save_bulk", message=frappe.get_traceback())
-		frappe.throw(_("Erreur lors de la sauvegarde des notes en bloc."))
+		)
+	mode = {"Controlle Continue (CC)": "CC", "Examen de rattrapage": "Rattrapage"}.get(session_type, "Examen")
+
+	par_classe = {}
+	errors = []
+	for grade in grades:
+		student = grade.get("student")
+		valeur = grade.get("note")
+		if not student or valeur in (None, ""):
+			continue
+		classe = frappe.db.get_value("Academic Reregistration", {
+			"student": student, "academic_year": planning.academic_year, "statut": "Validée"},
+			["filiere", "niveau"], as_dict=True)
+		if not classe:
+			errors.append(_("{0} : aucune réinscription validée pour {1}.").format(student, planning.academic_year))
+			continue
+		if mode == "Rattrapage":
+			row = {"student": student, "note_examen_rattrapage": valeur}
+		elif mode == "CC":
+			row = {"student": student, "cc": valeur}
+		else:
+			row = {"student": student, "note_examen": valeur, "code_anonyme": grade.get("code_anonyme") or ""}
+		par_classe.setdefault((classe.filiere, classe.niveau), []).append(row)
+
+	enregistrees = 0
+	for (filiere, niveau), rows in par_classe.items():
+		r = saisie_notes.enregistrer_evaluations(planning.academic_year, filiere, niveau, tu.semestre, tu.name, rows,
+												 type_dexamen=mode)
+		enregistrees += r.get("saved", 0)
+	return {
+		"status": "success" if not errors else "partial",
+		"saved": enregistrees,
+		"errors": errors,
+	}
 
 
 def _create_session_examen(planning, tu, session_type):

@@ -13,9 +13,10 @@ Règles métier LMD :
   multiplication d'une note par des crédits).
 - La somme des pourcentages d'une formule est exactement 100 %.
 - Une composante peut intégrer une autre évaluation (composition interne).
-- La formule d'une note est sélectionnée automatiquement selon le cycle de
-  l'étudiant et la combinaison d'évaluations effectivement renseignées
-  (détection : CC + EXAM, CC + CCTP + EXAM, CC + EXAMTP + EXAM, ...).
+- La formule d'une note est celle de sa MATIÈRE : cycle de l'étudiant + type
+  de la matière (Sans TP, Avec TP, Stage, Examen seul), voir `formule_matiere`.
+  Tant qu'une évaluation prévue n'est pas saisie (ou marquée ABS), la note
+  reste « en attente » : ni note finale, ni grade.
 """
 
 import math
@@ -89,17 +90,31 @@ def _cle_tri(composante):
         return ORDRE_COMPOSANTES.index(composante)
     return len(ORDRE_COMPOSANTES) + ord((composante or "")[0] or "z")
 
-# Correspondance type d'UE -> combinaison d'évaluations utilisée.
-# La combinaison sert à sélectionner automatiquement la formule d'une note.
-TYPE_UE_COMBINAISON = {
-    "Sans TP": ["Controle Continu(CC)", "Examen"],
-    "Avec TP": ["Controle Continu(CC)", "Examen", "Travaux Pratique (TP)"],
-    "Stage SMSB": ["Examen", "Rapport"],
+# Correspondance type de matière -> combinaison d'évaluations attendue (la première
+# des combinaisons candidates qui a une formule active l'emporte). La formule d'une
+# note est TOUJOURS celle de sa matière : elle n'est plus devinée d'après les cases
+# remplies (deux étudiants d'une même matière sont notés avec la même formule).
+CC, CCTP, EXAM, EXAMTP, TP = (
+    "Controle Continu(CC)",
+    "Controle Continu Travaux Pratiques(CCTP)",
+    "Examen",
+    "Examen Travaux Pratiques(EXAMTP)",
+    "Travaux Pratique (TP)",
+)
+COMPOSANTES_TP = {CCTP, EXAMTP, TP}
+TYPE_UE_COMBINAISONS = {
+    "Sans TP": [[CC, EXAM]],
+    "Avec TP": [[CC, CCTP, EXAM, EXAMTP], [CC, EXAM, TP], [CC, EXAM, EXAMTP], [CC, CCTP, EXAM]],
+    "Stage SMSB": [[EXAM, "Rapport"]],
+    "Examen seul": [[EXAM]],
 }
+# Compatibilité : combinaison principale de chaque type.
+TYPE_UE_COMBINAISON = {t: c[0] for t, c in TYPE_UE_COMBINAISONS.items()}
 
 METHODES_CC = [
     "Moyenne arithmétique",
     "Moyenne des N meilleures notes",
+    "Moyenne pondérée",
 ]
 
 METHODES_ARRONDI = [
@@ -180,6 +195,90 @@ def combinaison_type_ue(type_ue):
     if labels is None:
         labels = TYPE_UE_COMBINAISON["Sans TP"]
     return " + ".join(sorted(labels, key=_cle_tri))
+
+
+def formule_matiere(cycle, type_ue):
+    """Formule active d'une matière : cycle de l'étudiant + type de la matière.
+
+    Essaie les combinaisons candidates du type dans l'ordre ; pour une matière
+    « Avec TP », toute formule active du cycle contenant l'examen et une
+    composante de TP convient ensuite ; pour « Sans TP », une formule sans TP.
+
+    Returns:
+        Document | None
+    """
+    type_ue = type_ue if type_ue in TYPE_UE_COMBINAISONS else "Sans TP"
+    for labels in TYPE_UE_COMBINAISONS[type_ue]:
+        formula = get_formula(cycle, " + ".join(sorted(labels, key=_cle_tri)))
+        if formula:
+            return formula
+    if type_ue in ("Avec TP", "Sans TP"):
+        for name in get_formules_cycle(cycle, active=True):
+            doc = frappe.get_doc("Grade Formula", name)
+            labels = set(combinaison_formule(doc).split(" + "))
+            avec_tp = bool(labels & COMPOSANTES_TP)
+            if EXAM in labels and avec_tp == (type_ue == "Avec TP"):
+                return doc
+    return None
+
+
+def composantes_requises(formula):
+    """Composantes à saisir pour une formule : principales (> 0 %) et leurs compositions internes.
+
+    Une composante principale calculée par une composition interne n'est pas
+    saisie elle-même : ce sont ses sous-composantes qui le sont.
+    """
+    if not formula:
+        return []
+    principales = [c.composante for c in formula.get("components") or [] if (c.pourcentage or 0) > 0]
+    compositions = {}
+    for r in formula.get("composition") or []:
+        if (r.pourcentage or 0) > 0:
+            compositions.setdefault(r.composante_parent, []).append(r.composante)
+    requises = []
+    for c in principales:
+        for x in compositions.get(c) or [c]:
+            if x not in requises:
+                requises.append(x)
+    return sorted(requises, key=_cle_tri)
+
+
+def methode_cc(formula=None):
+    """Méthode de la moyenne CC : celle de la formule si elle en fixe une, sinon celle des Paramètres.
+
+    Returns:
+        tuple: (méthode, N)
+    """
+    if formula and formula.get("methode_calcul_cc"):
+        return formula.methode_calcul_cc, int(formula.get("nb_meilleures_notes_cc") or 2)
+    setting = frappe.get_cached_doc("Udshed Setting")
+    return (setting.methode_calcul_cc or "Moyenne arithmétique"), int(setting.nb_meilleures_notes_cc or 2)
+
+
+def moyenne_cc(valeurs, methode="Moyenne arithmétique", n=2):
+    """Moyenne des contrôles continus.
+
+    Args:
+        valeurs: liste de (note /20, coefficient) — un absent compte 0.
+        methode: « Moyenne arithmétique », « Moyenne des N meilleures notes » ou « Moyenne pondérée ».
+        n: nombre de meilleures notes retenues (moins si moins de notes).
+
+    Returns:
+        float | None
+    """
+    valeurs = [(flt(v), flt(c if c is not None else 1)) for v, c in valeurs if v is not None]
+    if not valeurs:
+        return None
+    if methode == "Moyenne des N meilleures notes":
+        if n <= 0:
+            frappe.throw(_("Le nombre de meilleures notes CC (N) doit être supérieur à 0."))
+        meilleures = sorted((v for v, _c in valeurs), reverse=True)[:n]
+        return sum(meilleures) / len(meilleures)
+    if methode == "Moyenne pondérée":
+        total = sum(c for _v, c in valeurs)
+        if total > 0:
+            return sum(v * c for v, c in valeurs) / total
+    return sum(v for v, _c in valeurs) / len(valeurs)
 
 
 # ---------------------------------------------------------------------- #
@@ -274,7 +373,9 @@ def get_seuil_validation(cycle):
     if cycle == "Licence":
         return float(setting.seuil_validation_licence or 0) or SEUILS_DEFAUT["Licence"]
     if cycle == "BTS":
-        return float(getattr(setting, "seuil_validation_bts", 0) or 0) or SEUILS_DEFAUT["BTS"]
+        # Le champ des Paramètres s'appelle « seuil_validation_bts_ » (souligné final).
+        bts = setting.get("seuil_validation_bts_") or setting.get("seuil_validation_bts") or 0
+        return float(bts) or SEUILS_DEFAUT["BTS"]
     return float(setting.seuil_validation_master or 0) or SEUILS_DEFAUT["Master"]
 
 
@@ -470,14 +571,23 @@ def _valeur_composante(formula, composante, ctx):
     Returns:
         float: valeur de la composante sur 20
     """
+    # Une valeur manquante rend la composante (donc la note) indéterminée : elle
+    # n'est jamais remplacée par 0 (un absent est saisi « ABS » et vaut alors 0).
     rows = [r for r in (formula.get("composition") or []) if r.composante_parent == composante]
     if rows:
         total = sum(r.pourcentage or 0 for r in rows)
         if total <= 0:
-            return ctx.get(composante) or 0
-        valeur = sum((ctx.get(r.composante) or 0) * (r.pourcentage or 0) for r in rows)
+            return ctx.get(composante)
+        valeur = 0.0
+        for r in rows:
+            if not (r.pourcentage or 0):
+                continue
+            v = ctx.get(r.composante)
+            if v is None:
+                return None
+            valeur += v * r.pourcentage
         return valeur / total
-    return ctx.get(composante) or 0
+    return ctx.get(composante)
 
 
 def calculer_note_ue(ctx, formula):

@@ -121,10 +121,13 @@ class TestCalculNoteUE(IntegrationTestCase):
         self.assertEqual(note, 10.0)
         self.assertEqual(pct, 50.0)
 
-    def test_composante_manquante_egale_zero(self):
-        """Une composante absente vaut 0 (le calcul ne plante pas)."""
+    def test_composante_manquante_rend_la_note_indeterminee(self):
+        """Une composante non saisie ne vaut PAS 0 : la note reste en attente (un absent est saisi ABS = 0)."""
         formula = self._formule([(CC, 50), (EXAMEN, 50)])
         note, pct = self._note(formula, {CC: 10})
+        self.assertIsNone(note)
+        self.assertEqual(pct, 0)
+        note, pct = self._note(formula, {CC: 10, EXAMEN: 0})
         self.assertEqual(note, 5.0)
         self.assertEqual(pct, 25.0)
 
@@ -315,11 +318,13 @@ class TestCombinaisonEtSelection(IntegrationTestCase):
         self.assertEqual(
             combinaison_type_ue("Sans TP"), "Controle Continu(CC) + Examen"
         )
+        # « Avec TP » : CC + CCTP + EXAM + EXAMTP en priorité (colonnes de l'écran de saisie).
         self.assertEqual(
             combinaison_type_ue("Avec TP"),
-            "Controle Continu(CC) + Examen + Travaux Pratique (TP)",
+            "Controle Continu(CC) + Controle Continu Travaux Pratiques(CCTP) + Examen + Examen Travaux Pratiques(EXAMTP)",
         )
         self.assertEqual(combinaison_type_ue("Stage SMSB"), "Examen + Rapport")
+        self.assertEqual(combinaison_type_ue("Examen seul"), "Examen")
 
     def test_selection_automatique_par_combinaison(self):
         seed_formule("Licence", [CC, EXAMEN], [40, 60])
@@ -330,7 +335,10 @@ class TestCombinaisonEtSelection(IntegrationTestCase):
         self.assertIsNotNone(sans_tp)
         self.assertEqual(combinaison_formule(sans_tp), "Controle Continu(CC) + Examen")
 
-        avec_tp = get_formula("Licence", combinaison_type_ue("Avec TP"))
+        # Sans formule CC + CCTP + EXAM + EXAMTP, la matière « Avec TP » prend la formule CC + EXAM + TP.
+        from udshed.grade_calculation import formule_matiere
+
+        avec_tp = formule_matiere("Licence", "Avec TP")
         self.assertEqual(
             combinaison_formule(avec_tp),
             "Controle Continu(CC) + Examen + Travaux Pratique (TP)",

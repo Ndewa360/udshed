@@ -65,7 +65,7 @@ class TestPvParUE(IntegrationTestCase):
     def _matiere(self, code, credits=3):
         return make_teaching_unit(
             make_course(code=code), self.academic_year, self.fos, self.niveau,
-            credits=credits, unite_de_valeur=self.ue,
+            credits=credits, unite_de_valeur=self.ue, type_ue="Examen seul",
         )
 
     def _filtres(self, ue=None):

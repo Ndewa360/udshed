@@ -176,6 +176,13 @@ def valider_code_anonymat(code):
         )
 
 
+def _admissible(student, teaching_unit, session_doc, filiere, niveau, cache_=None):
+    from udshed.utils import rattrapage as regle
+
+    return regle.eligibilite(student, teaching_unit, session_doc.academic_year, session_doc.semestre, filiere, niveau,
+                             cache_ if cache_ is not None else {}).eligible
+
+
 def _creer_copie(anonymat):
     """Crée la copie d'examen associée à un code (jamais d'identité)."""
     if frappe.db.exists(
@@ -207,6 +214,8 @@ def generer_codes(session):
         frappe.throw(_("La session d'examen n'a aucune classe concernée."))
 
     genere = 0
+    rattrapage = session_doc.type_dexamen == TYPE_RATTRAPAGE
+    cache = {}
     for ligne in session_doc.classes_concernees:
         filiere = ligne.filiere
         niveau = _niveau_label(ligne.niveau)
@@ -225,6 +234,9 @@ def generer_codes(session):
         ):
             nom = etudiant["student"]
             for ue in ue_names:
+                # Rattrapage : un code seulement pour les matières que l'étudiant doit rattraper.
+                if rattrapage and not _admissible(nom, ue, session_doc, filiere, niveau, cache):
+                    continue
                 if frappe.db.exists(
                     "Examen Anonymat",
                     {
@@ -553,6 +565,8 @@ def lever_anonymat(session):
             "niveau": niveau,
             "semestre": session_doc.semestre,
             "teaching_unit": ue,
+            # Les notes vont dans la session dont on lève l'anonymat (pas dans « la première » du type).
+            "session_examen": session,
         }
         rows = [
             {"student": ligne["student"], "note_examen": ligne["note"]}
@@ -562,17 +576,15 @@ def lever_anonymat(session):
         ]
         try:
             if est_rattrapage:
-                _sauvegarder_rattrapage(args, rows)
+                _sauvegarder_rattrapage(args, rows, depuis_anonymat=True)
             else:
-                _sauvegarder_examen(args, rows)
+                _sauvegarder_examen(args, rows, depuis_anonymat=True)
         except frappe.exceptions.ValidationError as exc:
             message = str(exc) or exc
             erreurs.append("<b>{0}</b> ({1}/{2}) : {3}".format(ue, filiere, niveau, message))
             continue
 
-        session_notes = _get_or_create_session(
-            args, TYPE_RATTRAPAGE if est_rattrapage else TYPE_NORMALE
-        )
+        session_notes = session
 
         for ligne in lignes:
             _enregistrer_trace_levee(

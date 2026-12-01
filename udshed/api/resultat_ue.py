@@ -189,8 +189,13 @@ def _meilleure_note(
     filiere=None,
     niveau=None,
     semestre_matiere=None,
+    types=None,
 ):
     """Note retenue d'une matière : max(session normale, session rattrapage).
+
+    Seules les notes COMPLÈTES comptent (toutes les évaluations prévues saisies ou ABS) : une note en
+    attente ne fait jamais entrer une moyenne partielle dans l'unité. ``types`` restreint les sessions
+    (ex. session normale seule, pour l'admissibilité au rattrapage).
 
     Une seule requête : la meilleure note saisie, toutes sessions confondues. Le
     type de la session gagnante donne directement ``est_rattrapage``.
@@ -203,7 +208,7 @@ def _meilleure_note(
         "n.student = %(student)s",
         "n.teaching_unit = %(teaching_unit)s",
         "n.statut IN %(statuts)s",
-        "n.note_pct IS NOT NULL",
+        "n.note_complete = 1",
         "s.academic_year = %(academic_year)s",
         "s.type_dexamen IN %(types)s",
     ]
@@ -212,7 +217,9 @@ def _meilleure_note(
         "teaching_unit": teaching_unit,
         "statuts": STATUTS_SAISIS,
         "academic_year": academic_year,
-        "types": (TYPE_NORMALE, TYPE_RATTRAPAGE),
+        "types": tuple(types or (TYPE_NORMALE, TYPE_RATTRAPAGE)),
+        # À note égale, la session normale est retenue (le rattrapage ne compte que s'il améliore).
+        "rattrapage": TYPE_RATTRAPAGE,
     }
 
     semestres = _semestres_retenus(semestre, semestre_matiere)
@@ -236,7 +243,7 @@ def _meilleure_note(
         FROM `tabSession Examen Note` n
         INNER JOIN `tabSession Examen` s ON s.name = n.session_examen
         WHERE {conditions}
-        ORDER BY n.note_pct DESC, n.modified DESC
+        ORDER BY n.note_pct DESC, (s.type_dexamen = %(rattrapage)s) ASC, n.modified DESC
         LIMIT 1
         """.format(conditions=" AND ".join(conditions)),
         valeurs,
@@ -258,7 +265,8 @@ def _meilleure_note(
 # ---------------------------------------------------------------------- #
 #  Calcul
 # ---------------------------------------------------------------------- #
-def calculer_ue_etudiant(student, teaching_unit_value, academic_year, semestre, filiere=None, niveau=None):
+def calculer_ue_etudiant(student, teaching_unit_value, academic_year, semestre, filiere=None, niveau=None,
+                         types=None):
     """Calcule le résultat d'une UE pour un étudiant, **sans écrire**.
 
     Fonction pure : c'est elle qui alimente le PV d'UE. L'écriture est faite
@@ -297,6 +305,7 @@ def calculer_ue_etudiant(student, teaching_unit_value, academic_year, semestre, 
             filiere,
             niveau_id,
             semestre_matiere=matiere.get("semestre"),
+            types=types,
         )
         credits = flt(matiere["credits"])
         note_pct = note["note_pct"] if note else None

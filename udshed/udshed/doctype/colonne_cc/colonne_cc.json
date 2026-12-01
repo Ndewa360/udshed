@@ -1,0 +1,73 @@
+{
+ "actions": [],
+ "creation": "2026-12-01 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Colonne CC",
+ "owner": "Administrator",
+ "modified": "2026-12-01 10:00:00.000000",
+ "modified_by": "Administrator",
+ "description": "Colonnes de contrôle continu d'une matière (CC1, CC2…) avec leur coefficient.",
+ "field_order": [
+  "teaching_unit",
+  "libelle",
+  "coefficient",
+  "ordre"
+ ],
+ "fields": [
+  {
+   "fieldname": "teaching_unit",
+   "fieldtype": "Link",
+   "label": "Matière",
+   "options": "Teaching Unit",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "libelle",
+   "fieldtype": "Data",
+   "label": "Libellé",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Ex : CC1, CC2, Devoir, Exposé"
+  },
+  {
+   "default": "1",
+   "fieldname": "coefficient",
+   "fieldtype": "Float",
+   "label": "Coefficient",
+   "in_list_view": 1,
+   "non_negative": 1,
+   "description": "Utilisé par la méthode « Moyenne pondérée »."
+  },
+  {
+   "default": "0",
+   "fieldname": "ordre",
+   "fieldtype": "Int",
+   "label": "Ordre",
+   "in_list_view": 1
+  }
+ ],
+ "links": [],
+ "sort_field": "ordre",
+ "sort_order": "ASC",
+ "states": [],
+ "autoname": "hash",
+ "track_changes": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ]
+}

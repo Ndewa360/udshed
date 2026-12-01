@@ -36,3 +36,4 @@ udshed.patches.inscriptions_annuelles_reprise
 udshed.patches.acquis_anterieurs
 udshed.patches.vacataire_sans_convention
 udshed.patches.droits_roles
+udshed.patches.notes_refonte_saisie

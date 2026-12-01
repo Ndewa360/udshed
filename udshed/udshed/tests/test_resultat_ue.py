@@ -99,9 +99,10 @@ class TestResultatUE(IntegrationTestCase):
     #  Helpers
     # ------------------------------------------------------------------ #
     def _matiere(self, code, credits=3, ue=None):
+        # Matières notées sur l'examen seul (formule « Examen 100 % » de la matière).
         return make_teaching_unit(
             make_course(code=code), self.academic_year, self.fos, self.niveau,
-            credits=credits, unite_de_valeur=ue or self.ue,
+            credits=credits, unite_de_valeur=ue or self.ue, type_ue="Examen seul",
         )
 
     def _saisir(self, teaching_unit, note_examen, session=None, statut="Publié"):
@@ -253,16 +254,18 @@ class TestResultatUE(IntegrationTestCase):
         self.assertEqual(res.statut, "Non Validé")
         self.assertEqual(res.grade, "C-")
 
-    def test_note_saisie_vide_vaut_zero(self):
-        """Règle métier : une note saisie mais vide vaut 0, et l'UE est délibérée.
-
-        À ne pas confondre avec l'étudiant qui n'a *aucune* note (absent de la
-        session) : celui-là reste « En attente », sans calcul
-        (cf. `test_pv_ue_liste_les_etudiants_sans_note`).
-        """
+    def test_note_vide_en_attente_abs_vaut_zero(self):
+        """Règle métier : une note non saisie laisse l'UE « En attente » ; un absent est saisi ABS et vaut 0."""
         for tu, note in ((self.tu1, 10.0), (self.tu2, 10.0), (self.tu3, None)):
             self._saisir(tu, note, statut="Saisi")
+        self.assertEqual(self._calculer().statut, "En attente")
 
+        # GES308 : absent à l'examen (ABS = 0).
+        nom = frappe.db.get_value("Session Examen Note", {"session_examen": self.session.name,
+                                  "student": self.student.name, "teaching_unit": self.tu3.name}, "name")
+        doc = frappe.get_doc("Session Examen Note", nom)
+        doc.marquer_absent("note_examen")
+        doc.save(ignore_permissions=True)
         resultat = self._calculer()
         self.assertEqual(resultat.est_calculable, 1)
         # (50 + 50 + 0) / 3

@@ -171,10 +171,12 @@ class TestFormuleDansSaisie(IntegrationTestCase):
         ]
         _sauvegarder_cc(self.args, rows)
 
+        # Le CC est porté par la note de la session NORMALE (source unique) ; le coefficient vient des
+        # colonnes CC de la matière (1 sans réglage), jamais du client.
         session_cc = frappe.db.get_value(
             "Session Examen",
             {
-                "type_dexamen": TYPE_CC,
+                "type_dexamen": "Examen de session normal",
                 "academic_year": self.academic_year.name,
                 "semestre": "Semestre 1",
             },

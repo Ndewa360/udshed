@@ -1,371 +1,419 @@
+import json
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import flt
 
 from udshed.grade_calculation import (
-    calculer_note_ue,
-    combinaison_detectee,
-    combinaison_type_ue,
-    determiner_statut_ue,
-    get_formula,
-    get_student_cycle,
+	CC,
+	CCTP,
+	EXAM,
+	EXAMTP,
+	TP,
+	calculer_note_ue,
+	combinaison_detectee,
+	composantes_requises,
+	determiner_statut_ue,
+	formule_matiere,
+	get_student_cycle,
+	methode_cc,
+	moyenne_cc,
 )
 
 NOTE_MAX = 20
+TYPE_NORMALE = "Examen de session normal"
+TYPE_RATTRAPAGE = "Examen de rattrapage"
+
+# Composantes saisies hors CC : (libellé de formule, champ, drapeau de saisie)
+COMPOSANTES_SIMPLES = [
+	(CCTP, "note_cctp", "cctp_saisi"),
+	(EXAMTP, "note_examtp", "examtp_saisi"),
+	(TP, "note_tp", "tp_saisi"),
+	("Rapport", "note_rapport", "rapport_saisi"),
+	("Competence", "note_competence", "competence_saisi"),
+]
+# Champs pouvant être marqués absents (ABS = 0).
+CHAMPS_ABSENCE = {"note_examen", "note_examen_rattrapage", "note_cctp", "note_examtp", "note_tp", "note_rapport",
+				  "note_competence"}
+# Composantes reprises de la session normale sur la note de rattrapage.
+CHAMPS_REPRIS = [("note_examen", "examen_saisi"), ("note_cctp", "cctp_saisi"), ("note_examtp", "examtp_saisi"),
+				 ("note_tp", "tp_saisi"), ("note_rapport", "rapport_saisi"), ("note_competence", "competence_saisi")]
 
 
 class SessionExamenNote(Document):
+	"""Note d'un étudiant dans une matière pour une session.
 
-    def _formule_note(self):
-        """Formule active du cycle de l'étudiant pour la combinaison détectée.
+	Règles :
+	- la formule est celle de la MATIÈRE (cycle de l'étudiant + type de matière), jamais devinée ;
+	- tant qu'une évaluation prévue n'est ni saisie ni marquée ABS, la note est « en attente »
+	  (note_complete = 0) : pas de note finale, pas de grade, elle ne compte pas dans l'unité ;
+	- une note de rattrapage reprend, à chaque calcul, les composantes de la note de la session normale
+	  (CC, TP, CCTP, EXAMTP, rapport, compétence, examen) ; l'examen retenu est le meilleur des deux.
+	"""
 
-        La combinaison est détectée à partir des composantes effectivement
-        renseignées (CC, CCTP, EXAMTP, EXAM...). À défaut de formule pour la
-        combinaison détectée, on retombe sur la combinaison du type d'UE
-        uniquement si la saisie est partielle (composantes renseignées
-        comprises dans la combinaison attendue). Une combinaison détectée
-        non configurée (ex. CC + CCTP + EXAM sans Grade Formula) ne donne
-        aucune formule : la note finale reste alors indéterminée plutôt que
-        d'être calculée avec des composantes ignorées.
-        """
-        if not self.student:
-            return None
-        cycle = get_student_cycle(self.student)
-        remplis = self.composantes_remplies()
-        if remplis:
-            formula = get_formula(cycle, combinaison_detectee(remplis))
-            if formula:
-                return formula
-            attendue = combinaison_type_ue(self.type_ue)
-            if set(remplis).issubset(attendue.split(" + ")):
-                return get_formula(cycle, attendue)
-            return None
-        return get_formula(cycle, combinaison_type_ue(self.type_ue))
+	# ------------------------------------------------------------------ #
+	#  Formule
+	# ------------------------------------------------------------------ #
+	def formule(self):
+		if not self.student:
+			return None
+		if not hasattr(self, "_formule_cache"):
+			self._formule_cache = formule_matiere(get_student_cycle(self.student), self.type_ue)
+		return self._formule_cache
 
-    def composantes_remplies(self):
-        """Labels des composantes effectivement renseignées (sans doublon).
+	# Compatibilité (anciens appels)
+	def _formule_note(self):
+		return self.formule()
 
-        La source de vérité est le drapeau *saisi : le stockage Currency
-        ramène les notes non saisies à 0.0, un 0 par défaut ne compte donc
-        jamais comme une composante remplie.
+	def formule_manquante(self):
+		return self.formule() is None
 
-        Returns:
-            list[str]: labels dans l'ordre canonique du moteur
-        """
-        remplis = []
-        if self.cc_saisi:
-            remplis.append("Controle Continu(CC)")
-        if self.cctp_saisi:
-            remplis.append("Controle Continu Travaux Pratiques(CCTP)")
-        if self.examtp_saisi:
-            remplis.append("Examen Travaux Pratiques(EXAMTP)")
-        if self.examen_saisi or self.rattrapage_saisi:
-            remplis.append("Examen")
-        if self.tp_saisi:
-            remplis.append("Travaux Pratique (TP)")
-        if self.note_rapport:
-            remplis.append("Rapport")
-        if self.note_competence:
-            remplis.append("Competence")
-        return remplis
+	def type_session(self):
+		if not hasattr(self, "_type_session"):
+			self._type_session = (frappe.db.get_value("Session Examen", self.session_examen, "type_dexamen")
+								  if self.session_examen else None)
+		return self._type_session
 
-    def combinaison_detectee(self):
-        """Combinaison canonique détectée des composantes renseignées."""
-        return combinaison_detectee(self.composantes_remplies())
+	def est_rattrapage(self):
+		return self.type_session() == TYPE_RATTRAPAGE
 
-    def formule_manquante(self):
-        """Vrai si une combinaison renseignée n'a aucune formule configurée."""
-        if not self.composantes_remplies():
-            return False
-        return self._formule_note() is None
+	# ------------------------------------------------------------------ #
+	#  Absences (ABS)
+	# ------------------------------------------------------------------ #
+	def absences_set(self):
+		try:
+			return set(json.loads(self.absences or "[]"))
+		except (TypeError, ValueError):
+			return set()
 
-    def validate(self):
-        # Année close : la note ne change plus que par une correction approuvée.
-        from udshed.utils.correction_note import verifier_modification
+	def marquer_absent(self, champ, absent=True):
+		abs_ = self.absences_set()
+		if absent:
+			abs_.add(champ)
+		else:
+			abs_.discard(champ)
+		self.absences = json.dumps(sorted(abs_)) if abs_ else None
 
-        verifier_modification(self)
-        self.remplir_filiere_niveau()
-        self.deriver_drapeaux_saisie()
-        self.valider_saisie()
-        self.calculer_note_cc_moyenne()
-        self.calculer_note_examen_active()
-        self.calculer_note_finale()
-        self.determiner_grade()
+	def est_absent(self, champ):
+		return champ in self.absences_set()
 
-    def on_update(self):
-        """Notifie l'étudiant lorsque sa note passe au statut « Publié ».
+	# ------------------------------------------------------------------ #
+	#  Cycle de vie
+	# ------------------------------------------------------------------ #
+	def validate(self):
+		# Année close : la note ne change plus que par une correction approuvée.
+		from udshed.utils.correction_note import verifier_modification
 
-        Couvre la publication unitaire (bouton « Publier » du DocType).
-        La publication en lot (``publier_session``) met à jour les notes via
-        ``frappe.db.set_value``, qui ne déclenche pas ce hook : elle est
-        notifiée séparément au niveau de la session. L'envoi est délégué à
-        un worker après commit et dédupliqué (session × matière × étudiant).
-        """
-        if self.flags.in_import:
-            return
-        if getattr(frappe.flags, "in_migrate", False) or getattr(frappe.flags, "in_install", False):
-            return
+		verifier_modification(self)
+		self.remplir_filiere_niveau()
+		if self.teaching_unit:
+			self.type_ue = frappe.db.get_value("Teaching Unit", self.teaching_unit, "type_ue") or self.type_ue or "Sans TP"
+		if self.est_rattrapage():
+			self.synchroniser_depuis_normale()
+		self.deriver_drapeaux_saisie()
+		self.valider_saisie()
+		self.calculer_note_cc_moyenne()
+		self.calculer_note_examen_active()
+		self.calculer_note_finale()
+		self.determiner_grade()
 
-        self.declencher_calcul_ue()
+	def on_update(self):
+		"""Résultat de l'unité recalculé ; note de rattrapage resynchronisée ; étudiant prévenu à la publication."""
+		if self.flags.in_import:
+			return
+		if getattr(frappe.flags, "in_migrate", False) or getattr(frappe.flags, "in_install", False):
+			return
 
-        avant = self.get_doc_before_save()
-        if not avant or avant.statut == "Publié" or self.statut != "Publié":
-            return
+		self.declencher_calcul_ue()
+		if self.type_session() == TYPE_NORMALE:
+			self.resynchroniser_rattrapages()
 
-        try:
-            # E-mail déposé dans la file d'envoi avec la publication (sans dépendre d'un worker).
-            from udshed.api.note_notification import notifier_publication_note
+		avant = self.get_doc_before_save()
+		if not avant or avant.statut == "Publié" or self.statut != "Publié":
+			return
 
-            notifier_publication_note(self.session_examen, self.student, self.teaching_unit, differe=True)
-        except Exception:
-            frappe.log_error(
-                frappe.get_traceback(),
-                "udshed: planification notification publication note {}".format(self.name),
-            )
+		try:
+			from udshed.api.note_notification import notifier_publication_note
 
-    def declencher_calcul_ue(self):
-        """Calcule le résultat de l'UE dès que la note est enregistrée.
+			notifier_publication_note(self.session_examen, self.student, self.teaching_unit, differe=True)
+		except Exception:
+			frappe.log_error(
+				frappe.get_traceback(),
+				"udshed: planification notification publication note {}".format(self.name),
+			)
 
-        Le résultat d'une UE (moyenne pondérée par les crédits de ses
-        matières, meilleure note entre session normale et rattrapage) est
-        donc disponible dès la saisie, sans attendre la publication.
+	def declencher_calcul_ue(self):
+		"""Calcule le résultat de l'unité dès l'enregistrement (une erreur n'empêche jamais la saisie)."""
+		from udshed.api.resultat_ue import recalculer_ue_depuis_note
 
-        Placé ici, et non dans ``validate()``, pour trois raisons :
-        toutes les saisies passent par ``save()`` (donc par ce hook) ; les
-        garde-fous import / migrate sont réutilisés tels quels ; et la
-        publication en lot, qui écrit via ``frappe.db.set_value``,
-        n'y passe pas — le calcul ne se fait donc qu'une fois.
+		try:
+			recalculer_ue_depuis_note(
+				teaching_unit=self.teaching_unit,
+				student=self.student,
+				session_examen=self.session_examen,
+				filiere=self.filiere,
+				niveau=self.niveau,
+			)
+		except Exception:
+			frappe.log_error(
+				frappe.get_traceback(),
+				"udshed: calcul Resultat UE depuis la note {}".format(self.name),
+			)
 
-        Une erreur de calcul ne doit jamais faire échouer la saisie de la
-        note : elle est journalisée et la saisie est conservée.
-        """
-        from udshed.api.resultat_ue import recalculer_ue_depuis_note
+	# ------------------------------------------------------------------ #
+	#  Rattrapage : la session normale est la source des autres composantes
+	# ------------------------------------------------------------------ #
+	def _contexte_session(self):
+		return frappe.db.get_value("Session Examen", self.session_examen, ["academic_year", "semestre"], as_dict=True)
 
-        try:
-            recalculer_ue_depuis_note(
-                teaching_unit=self.teaching_unit,
-                student=self.student,
-                session_examen=self.session_examen,
-                filiere=self.filiere,
-                niveau=self.niveau,
-            )
-        except Exception:
-            frappe.log_error(
-                frappe.get_traceback(),
-                "udshed: calcul Resultat UE depuis la note {}".format(self.name),
-            )
+	def note_normale(self):
+		"""Note de la session normale correspondante (même année, semestre, étudiant, matière)."""
+		ctx = self._contexte_session()
+		if not ctx:
+			return None
+		nom = frappe.db.sql(
+			"""select n.name from `tabSession Examen Note` n
+			join `tabSession Examen` s on s.name = n.session_examen
+			where s.type_dexamen = %s and s.academic_year = %s and ifnull(s.semestre, '') = ifnull(%s, '')
+			and n.student = %s and n.teaching_unit = %s and n.name != %s
+			order by n.note_complete desc, n.modified desc limit 1""",
+			(TYPE_NORMALE, ctx.academic_year, ctx.semestre, self.student, self.teaching_unit, self.name or ""),
+		)
+		return frappe.get_doc("Session Examen Note", nom[0][0]) if nom else None
 
-    # ------------------------------------------------------------------ #
-    #  Identification
-    # ------------------------------------------------------------------ #
-    def remplir_filiere_niveau(self):
-        """Complète filière et niveau depuis la Teaching Unit si absents."""
-        if not self.teaching_unit:
-            return
-        if not self.filiere or not self.niveau:
-            levels = frappe.get_all(
-                "Course Field of study level item",
-                filters={"parent": self.teaching_unit},
-                fields=["filiere", "niveau"],
-                limit_page_length=1,
-            )
-            if levels:
-                if not self.filiere:
-                    self.filiere = levels[0].filiere
-                if not self.niveau:
-                    self.niveau = levels[0].niveau
+	def synchroniser_depuis_normale(self):
+		normale = self.note_normale()
+		if not normale:
+			return
+		self.set("notes_cc", [])
+		for cc in normale.notes_cc:
+			self.append("notes_cc", {"cc_label": cc.cc_label, "cc_weight": cc.cc_weight, "note_cc": cc.note_cc,
+									 "absent": cc.absent})
+		absences_normale = normale.absences_set()
+		for champ, drapeau in CHAMPS_REPRIS:
+			self.set(champ, normale.get(champ))
+			self.set(drapeau, normale.get(drapeau))
+			self.marquer_absent(champ, champ in absences_normale)
 
-    def deriver_drapeaux_saisie(self):
-        """Déduit les drapeaux *saisi des valeurs réellement présentes (cohérence multi-canal).
+	def resynchroniser_rattrapages(self):
+		"""Une correction de la note normale se répercute sur la note de rattrapage."""
+		ctx = self._contexte_session()
+		if not ctx:
+			return
+		noms = frappe.db.sql_list(
+			"""select n.name from `tabSession Examen Note` n join `tabSession Examen` s on s.name = n.session_examen
+			where s.type_dexamen = %s and s.academic_year = %s and ifnull(s.semestre, '') = ifnull(%s, '')
+			and n.student = %s and n.teaching_unit = %s""",
+			(TYPE_RATTRAPAGE, ctx.academic_year, ctx.semestre, self.student, self.teaching_unit),
+		)
+		ancien = frappe.flags.correction_note_autorisee
+		frappe.flags.correction_note_autorisee = True
+		try:
+			for nom in noms:
+				frappe.get_doc("Session Examen Note", nom).save(ignore_permissions=True)
+		finally:
+			frappe.flags.correction_note_autorisee = ancien
 
-        Le stockage Currency ramène les notes non saisies à 0.0 : un drapeau
-        n'est jamais dérivé d'un simple « non nul » (0.0 par défaut ≠ note
-        saisie). Il est promu par une valeur strictement positive, et posé ou
-        levé explicitement par les flux d'enregistrement pour les notes nulles.
-        """
-        self.cc_saisi = 1 if any(row.note_cc is not None for row in self.notes_cc) else 0
-        if self.note_cctp:
-            self.cctp_saisi = 1
-        if self.note_examtp:
-            self.examtp_saisi = 1
-        if self.note_examen:
-            self.examen_saisi = 1
-        if self.note_examen_rattrapage:
-            self.rattrapage_saisi = 1
-        if self.note_tp:
-            self.tp_saisi = 1
+	# ------------------------------------------------------------------ #
+	#  Identification
+	# ------------------------------------------------------------------ #
+	def remplir_filiere_niveau(self):
+		"""Complète filière et niveau depuis la Teaching Unit si absents."""
+		if not self.teaching_unit:
+			return
+		if not self.filiere or not self.niveau:
+			levels = frappe.get_all(
+				"Course Field of study level item",
+				filters={"parent": self.teaching_unit},
+				fields=["filiere", "niveau"],
+				limit_page_length=1,
+			)
+			if levels:
+				if not self.filiere:
+					self.filiere = levels[0].filiere
+				if not self.niveau:
+					self.niveau = levels[0].niveau
 
-    # ------------------------------------------------------------------ #
-    #  Validation de la saisie
-    # ------------------------------------------------------------------ #
-    def valider_saisie(self):
-        champs = [
-            ("note_cc_moyenne", "CC"),
-            ("note_examen", "Examen"),
-            ("note_examen_rattrapage", "Rattrapage"),
-            ("note_examen_active", "Examen retenue"),
-            ("note_tp", "TP"),
-            ("note_cctp", "CCTP"),
-            ("note_examtp", "EXAMTP"),
-            ("note_rapport", "Rapport"),
-            ("note_competence", "Compétence"),
-        ]
-        for champ, libelle in champs:
-            valeur = self.get(champ)
-            if valeur is not None:
-                if valeur < 0:
-                    frappe.throw(_("La note <b>{0}</b> ({1}) ne peut pas être négative.").format(valeur, libelle))
-                if valeur > NOTE_MAX:
-                    frappe.throw(
-                        _("La note <b>{0}</b> ({1}) dépasse le maximum autorisé ({2}/20).").format(
-                            valeur, libelle, NOTE_MAX
-                        )
-                    )
+	def deriver_drapeaux_saisie(self):
+		"""Drapeaux *saisi cohérents avec les valeurs (une valeur > 0 ou un ABS vaut saisie)."""
+		self.cc_saisi = 1 if self.notes_cc else 0
+		absences = self.absences_set()
+		for champ, drapeau in [("note_examen", "examen_saisi"), ("note_examen_rattrapage", "rattrapage_saisi")] + [
+			(c, d) for _l, c, d in COMPOSANTES_SIMPLES
+		]:
+			if champ in absences:
+				self.set(champ, 0)
+				self.set(drapeau, 1)
+			elif self.get(champ):
+				self.set(drapeau, 1)
 
-        for row in self.notes_cc:
-            if row.note_cc is not None:
-                if row.note_cc < 0:
-                    frappe.throw(_("La note CC <b>{0}</b> ne peut pas être négative.").format(row.note_cc))
-                if row.note_cc > NOTE_MAX:
-                    frappe.throw(
-                        _("La note CC <b>{0}</b> ({1}) dépasse le maximum autorisé ({2}/20).").format(
-                            row.note_cc, row.cc_label or "CC", NOTE_MAX
-                        )
-                    )
+	# ------------------------------------------------------------------ #
+	#  Validation de la saisie
+	# ------------------------------------------------------------------ #
+	def valider_saisie(self):
+		champs = [
+			("note_cc_moyenne", "CC"),
+			("note_examen", "Examen"),
+			("note_examen_rattrapage", "Rattrapage"),
+			("note_examen_active", "Examen retenue"),
+			("note_tp", "TP"),
+			("note_cctp", "CCTP"),
+			("note_examtp", "EXAMTP"),
+			("note_rapport", "Rapport"),
+			("note_competence", "Compétence"),
+		]
+		for champ, libelle in champs:
+			valeur = self.get(champ)
+			if valeur is not None:
+				if valeur < 0:
+					frappe.throw(_("La note <b>{0}</b> ({1}) ne peut pas être négative.").format(valeur, libelle))
+				if valeur > NOTE_MAX:
+					frappe.throw(
+						_("La note <b>{0}</b> ({1}) dépasse le maximum autorisé ({2}/20).").format(
+							valeur, libelle, NOTE_MAX
+						)
+					)
 
-    # ------------------------------------------------------------------ #
-    #  Calcul de la moyenne CC
-    # ------------------------------------------------------------------ #
-    def calculer_note_cc_moyenne(self):
-        """Calcule la moyenne de CC selon la méthode configurée (Grade Formula d'abord)."""
-        valeurs = [(row.cc_weight or 1, row.note_cc) for row in self.notes_cc if row.note_cc is not None]
+		for row in self.notes_cc:
+			if row.absent:
+				row.note_cc = 0
+			if row.note_cc is not None:
+				if row.note_cc < 0:
+					frappe.throw(_("La note CC <b>{0}</b> ne peut pas être négative.").format(row.note_cc))
+				if row.note_cc > NOTE_MAX:
+					frappe.throw(
+						_("La note CC <b>{0}</b> ({1}) dépasse le maximum autorisé ({2}/20).").format(
+							row.note_cc, row.cc_label or "CC", NOTE_MAX
+						)
+					)
 
-        if not valeurs:
-            self.note_cc_moyenne = None
-            self.cc_saisi = 0
-            return
+	# ------------------------------------------------------------------ #
+	#  Moyenne CC (méthode des Paramètres, sauf si la formule en fixe une)
+	# ------------------------------------------------------------------ #
+	def calculer_note_cc_moyenne(self):
+		from udshed.utils import colonnes_cc
 
-        formula = self._formule_note()
+		self._cc_complet = False
+		if not self.notes_cc:
+			self.note_cc_moyenne = None
+			self.cc_saisi = 0
+			return
 
-        setting = frappe.get_single("Udshed Setting")
-        methode = (
-            formula.methode_calcul_cc
-            if formula and formula.methode_calcul_cc
-            else (setting.methode_calcul_cc or "Moyenne arithmétique")
-        )
+		reglees = colonnes_cc.colonnes(self.teaching_unit)
+		coefs = {c.libelle: c.coefficient for c in reglees}
+		valeurs = [
+			(0 if row.absent else flt(row.note_cc), coefs.get(row.cc_label, row.cc_weight if row.cc_weight is not None else 1))
+			for row in self.notes_cc
+		]
+		methode, n = methode_cc(self.formule())
+		moyenne = moyenne_cc(valeurs, methode, n)
+		self.note_cc_moyenne = round(moyenne, 2) if moyenne is not None else None
+		self.cc_saisi = 1
+		self._cc_complet = self.cc_complet(reglees)
 
-        if methode == "Moyenne des N meilleures notes":
-            nb = int(
-                formula.nb_meilleures_notes_cc
-                if formula and formula.nb_meilleures_notes_cc
-                else (setting.nb_meilleures_notes_cc or 2)
-            )
-            if nb <= 0:
-                frappe.throw(_("Le nombre de meilleures notes CC (N) doit être supérieur à 0."))
-            meilleures = sorted((n for _, n in valeurs), reverse=True)[:nb]
-            moyenne = sum(meilleures) / len(meilleures)
-        else:
-            moyenne = sum(n for _, n in valeurs) / len(valeurs)
+	def cc_complet(self, reglees=None):
+		"""Chaque colonne CC réglée de la matière a une note (ou ABS) ; sans réglage, au moins un CC."""
+		from udshed.utils import colonnes_cc
 
-        self.note_cc_moyenne = round(moyenne, 2)
-        self.cc_saisi = 1
+		if not self.notes_cc:
+			return False
+		if reglees is None:
+			reglees = colonnes_cc.colonnes(self.teaching_unit)
+		saisis = {row.cc_label for row in self.notes_cc}
+		return all(c.libelle in saisis for c in reglees) if reglees else True
 
-    # ------------------------------------------------------------------ #
-    #  Note d'examen retenue
-    # ------------------------------------------------------------------ #
-    def calculer_note_examen_active(self):
-        """Note retenue = max(note examen, note rattrapage). Les deux notes sont conservées."""
-        examen = self.note_examen if self.examen_saisi else None
-        rattrapage = self.note_examen_rattrapage if self.rattrapage_saisi else None
+	# ------------------------------------------------------------------ #
+	#  Note d'examen retenue
+	# ------------------------------------------------------------------ #
+	def calculer_note_examen_active(self):
+		"""Note retenue = max(note examen, note rattrapage). Les deux notes sont conservées."""
+		examen = flt(self.note_examen) if self.examen_saisi else None
+		rattrapage = flt(self.note_examen_rattrapage) if self.rattrapage_saisi else None
 
-        if rattrapage is not None:
-            self.note_examen_active = round(max(examen or 0, rattrapage), 2)
-        elif examen is not None:
-            self.note_examen_active = round(examen, 2)
-        else:
-            self.note_examen_active = None
+		if rattrapage is not None:
+			self.note_examen_active = round(max(examen or 0, rattrapage), 2)
+		elif examen is not None:
+			self.note_examen_active = round(examen, 2)
+		else:
+			self.note_examen_active = None
 
-    # ------------------------------------------------------------------ #
-    #  Note finale selon la formule configurée
-    # ------------------------------------------------------------------ #
-    def _note_composante(self, composante):
-        mapping = {
-            "Controle Continu(CC)": self.note_cc_moyenne if self.cc_saisi else None,
-            "Controle Continu Travaux Pratiques(CCTP)": self.note_cctp if self.cctp_saisi else None,
-            "Examen": self.note_examen_active if (self.examen_saisi or self.rattrapage_saisi) else None,
-            "Examen Travaux Pratiques(EXAMTP)": self.note_examtp if self.examtp_saisi else None,
-            "Travaux Pratique (TP)": self.note_tp if self.tp_saisi else None,
-            "Rapport": self.note_rapport,
-            "Competence": self.note_competence,
-        }
-        return mapping.get(composante)
+	# ------------------------------------------------------------------ #
+	#  Note finale (formule de la matière, note complète uniquement)
+	# ------------------------------------------------------------------ #
+	def _note_composante(self, composante):
+		if composante == CC:
+			if not hasattr(self, "_cc_complet"):
+				self._cc_complet = self.cc_complet()
+			return self.note_cc_moyenne if self.cc_saisi and self._cc_complet else None
+		if composante == EXAM:
+			if self.est_rattrapage():
+				# Au rattrapage, la note de rattrapage doit être saisie (ou ABS).
+				return self.note_examen_active if self.rattrapage_saisi else None
+			return self.note_examen_active if self.examen_saisi else None
+		for label, champ, drapeau in COMPOSANTES_SIMPLES:
+			if composante == label:
+				return flt(self.get(champ)) if self.get(drapeau) else None
+		return None
 
-    def _ctx_composantes(self):
-        return {
-            "Controle Continu(CC)": self._note_composante("Controle Continu(CC)"),
-            "Controle Continu Travaux Pratiques(CCTP)": self._note_composante("Controle Continu Travaux Pratiques(CCTP)"),
-            "Examen": self._note_composante("Examen"),
-            "Examen Travaux Pratiques(EXAMTP)": self._note_composante("Examen Travaux Pratiques(EXAMTP)"),
-            "Travaux Pratique (TP)": self._note_composante("Travaux Pratique (TP)"),
-            "Rapport": self._note_composante("Rapport"),
-            "Competence": self._note_composante("Competence"),
-        }
+	def _ctx_composantes(self):
+		return {c: self._note_composante(c) for c in (CC, CCTP, EXAM, EXAMTP, TP, "Rapport", "Competence")}
 
-    def calculer_note_finale(self):
-        """Calcule la note finale selon la formule correspondant à la combinaison détectée.
+	def composantes_manquantes(self):
+		"""Évaluations prévues par la formule de la matière et non encore saisies."""
+		formula = self.formule()
+		if not formula:
+			return []
+		ctx = self._ctx_composantes()
+		return [c for c in composantes_requises(formula) if ctx.get(c) is None]
 
-        La formule provient exclusivement de la Grade Formula : aucune formule
-        n'est reconstruite localement. Si la combinaison détectée n'a pas de
-        formule configurée (ex. CC + CCTP + EXAM sans Grade Formula), la note
-        finale reste indéterminée plutôt que d'être calculée en ignorant les
-        composantes saisies.
-        """
-        formula = self._formule_note()
+	def calculer_note_finale(self):
+		formula = self.formule()
+		self.note_complete = 0
+		self.note_finale = None
+		self.note_pct = 0
+		if not formula or self.composantes_manquantes():
+			return
+		note_finale, note_pct = calculer_note_ue(self._ctx_composantes(), formula)
+		if note_finale is None:
+			return
+		self.note_finale = note_finale
+		self.note_pct = note_pct
+		self.note_complete = 1
 
-        if formula:
-            note_finale, note_pct = calculer_note_ue(self._ctx_composantes(), formula)
-            if note_finale is None:
-                self.note_finale = None
-                self.note_pct = 0
-                return
-            self.note_finale = note_finale
-            self.note_pct = note_pct
-            return
+	# ------------------------------------------------------------------ #
+	#  Compatibilité : composantes renseignées / combinaison détectée
+	# ------------------------------------------------------------------ #
+	def composantes_remplies(self):
+		ctx = self._ctx_composantes()
+		return [c for c, v in ctx.items() if v is not None]
 
-        self.note_finale = None
-        self.note_pct = 0
+	def combinaison_detectee(self):
+		return combinaison_detectee(self.composantes_remplies())
 
-    # ------------------------------------------------------------------ #
-    #  Grade / point / mention
-    # ------------------------------------------------------------------ #
-    def determiner_grade(self):
-        """Détermine grade, point, mention et type de résultat via le moteur.
+	# ------------------------------------------------------------------ #
+	#  Grade / point / mention
+	# ------------------------------------------------------------------ #
+	def determiner_grade(self):
+		"""Grade, point, mention et capitalisation d'une note complète (0/20 compris)."""
+		if not self.note_complete or self.note_finale is None:
+			self.grade = None
+			self.point = None
+			self.mention = None
+			self.type_resultat = None
+			self.capitalise = 0
+			return
 
-        Utilise ``determiner_statut_ue`` (grille des grades de Grade Config) :
-        la note est convertie sur 100 et comparée aux bornes de la grille.
-        Le statut capitalise les crédits lorsque l'UE est validée (seuil du
-        cycle) et que le grade correspond à des crédits capitalisables.
-        """
-        if not self.note_finale:
-            self.grade = None
-            self.point = None
-            self.mention = None
-            self.type_resultat = None
-            self.capitalise = 0
-            return
+		statut = determiner_statut_ue(self.note_finale, get_student_cycle(self.student))
+		if statut["grade"] is None:
+			frappe.throw(
+				_("Aucun grade trouvé pour la note <b>{0}%</b>. Vérifiez la grille des grades dans Udshed Setting.").format(
+					self.note_pct
+				)
+			)
 
-        statut = determiner_statut_ue(
-            self.note_finale, get_student_cycle(self.student)
-        )
-        if statut["grade"] is None:
-            frappe.throw(
-                _("Aucun grade trouvé pour la note <b>{0}%</b>. Vérifiez la grille des grades dans Udshed Setting.").format(
-                    self.note_pct
-                )
-            )
-
-        self.grade = statut["grade"]
-        self.point = statut["point"]
-        self.mention = statut["mention"]
-        self.type_resultat = statut["type_resultat"]
-        self.capitalise = 1 if statut["capitalise"] else 0
+		self.grade = statut["grade"]
+		self.point = statut["point"]
+		self.mention = statut["mention"]
+		self.type_resultat = statut["type_resultat"]
+		self.capitalise = 1 if statut["capitalise"] else 0

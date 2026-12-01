@@ -73,13 +73,16 @@ class TestSessionNormaleEtRattrapage(IntegrationTestCase):
             self.academic_year, self.calendar, filiere=self.fos, niveau=self.niveau
         )
 
-    def _note(self, note_cc, note_examen, session=None, tu=None):
+    def _note(self, note_cc, note_examen, session=None, tu=None, note_tp=0):
+        # Formule « Avec TP » (CC + Examen + TP) : le TP est saisi (0 par défaut) pour que la note soit
+        # complète ; une composante non saisie laisse la note en attente.
         return make_session_examen_note(
             session or self.session,
             self.student,
             tu or self.tu,
             note_cc=note_cc,
             note_examen=note_examen,
+            note_tp=note_tp,
         )
 
     # ------------------------------------------------------------------ #
@@ -162,12 +165,13 @@ class TestSessionNormaleEtRattrapage(IntegrationTestCase):
             niveau=self.niveau,
             type_dexamen=TYPE_RATTRAPAGE,
         )
+        # La note de rattrapage ne porte que le rattrapage : CC, TP et examen sont repris de la
+        # session normale à chaque calcul.
         make_session_examen_note(
             rattrapage_session,
             self.student,
             self.tu,
-            note_cc=16,
-            note_examen=note_rattrapage,
+            note_examen_rattrapage=note_rattrapage,
         )
         return rattrapage_session
 
@@ -215,7 +219,8 @@ class TestSessionNormaleEtRattrapage(IntegrationTestCase):
     #  19 : composantes conservées au rattrapage
     # ------------------------------------------------------------------ #
     def test_19_composantes_conservees_au_rattrapage(self):
-        self._note(16, 18)
+        # Étudiant admissible (3.2/20) : seul un admissible reçoit une note de rattrapage.
+        self._note(4, 4)
         args = {
             "academic_year": self.academic_year.name,
             "teaching_unit": self.tu.name,
@@ -248,16 +253,17 @@ class TestSessionNormaleEtRattrapage(IntegrationTestCase):
             as_dict=True,
         )
         self.assertIsNotNone(rattrapage_note)
-        self.assertEqual(rattrapage_note.note_cc_moyenne, 16)
-        self.assertEqual(rattrapage_note.note_examen, 18)  # conservée
+        self.assertEqual(rattrapage_note.note_cc_moyenne, 4)
+        self.assertEqual(rattrapage_note.note_examen, 4)  # conservée
         self.assertEqual(rattrapage_note.note_examen_rattrapage, 19)
         self.assertEqual(rattrapage_note.note_examen_active, 19)
         self.assertFalse(rattrapage_note.note_tp)
-        self.assertEqual(rattrapage_note.note_finale, 14.3)
+        # 4*0.3 + 19*0.5 + 0*0.2 = 10.7
+        self.assertEqual(rattrapage_note.note_finale, 10.7)
 
     def test_19b_rattrapage_recupere_cc_sans_session_cc(self):
         """La vue rattrapage doit exposer le CC conservé même sans session CC."""
-        self._note(16, 18)
+        self._note(4, 4)
         args = {
             "academic_year": self.academic_year.name,
             "teaching_unit": self.tu.name,
@@ -282,8 +288,8 @@ class TestSessionNormaleEtRattrapage(IntegrationTestCase):
 
         # CC porté par la note de rattrapage, même sans session CC
         rt = notes["Rattrapage"][self.student.name]
-        self.assertEqual(rt["note_cc_moyenne"], 16)
-        self.assertEqual(rt["note_examen"], 18)
+        self.assertEqual(rt["note_cc_moyenne"], 4)
+        self.assertEqual(rt["note_examen"], 4)
 
         # Aperçu avant toute note de rattrapage (note pas encore créée) :
         # le CC doit provenir de la note de la session normale.
@@ -293,7 +299,7 @@ class TestSessionNormaleEtRattrapage(IntegrationTestCase):
             {"cc": None, "normale": sessions["normale"], "rattrapage": None},
         )
         rt2 = notes2["Rattrapage"][self.student.name]
-        self.assertEqual(rt2["note_cc_moyenne"], 16)
+        self.assertEqual(rt2["note_cc_moyenne"], 4)
 
     # ------------------------------------------------------------------ #
     #  20 : structure de l'identification

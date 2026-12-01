@@ -91,10 +91,13 @@ def charger(teaching_unit, evaluation="examen"):
 			data = saisie_notes.charger_data(c["academic_year"], c["filiere"], c["niveau"], c["semestre"],
 											 c["teaching_unit"], EVALUATIONS[evaluation])
 			etat = (data.get("saisie") or {}).get(evaluation) or {}
-			bloc.update(lignes=data.get("lignes") or [], modifiable=bool(data.get("modifiable")),
+			# Mêmes colonnes que l'écran de saisie (CC1, CC2…, CCTP, TP / EXAM, EXAMTP, rapport…).
+			colonnes = (data.get("colonnes") or {}).get("cc" if evaluation == "cc" else "examen") or []
+			if evaluation == "rattrapage":
+				colonnes = [{"field": "rattrapage", "label": _("Rattrapage"), "type": "rattrapage"}]
+			bloc.update(lignes=data.get("lignes") or [], modifiable=bool(data.get("modifiable")), colonnes=colonnes,
 						ouverte=bool(etat.get("ouverte", True)), message=etat.get("message") or "",
-						rattrapage={s: (v or {}).get("note_examen_rattrapage")
-									for s, v in ((data.get("notes") or {}).get("Rattrapage") or {}).items()})
+						rattrapage={l["student"]: (l.get("rattrapage") or {}).get("valeur") for l in data.get("lignes") or []})
 		except (frappe.PermissionError, frappe.ValidationError) as e:
 			bloc["erreur"] = _message(e)
 		finally:

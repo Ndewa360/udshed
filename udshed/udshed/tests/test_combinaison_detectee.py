@@ -1,12 +1,12 @@
 # Copyright (c) 2026, Cédric Nguendap Bedjama and contributors
 # For license information, please see license.txt
 
-"""Tests de la détection automatique de la combinaison d'évaluations.
+"""Tests de la formule d'une note : celle de la MATIÈRE.
 
-La formule de calcul n'est PLUS déterminée par avance (type d'UE) : elle est
-détectée à partir des colonnes effectivement renseignées par l'enseignant
-(CC, CCTP, EXAMTP, EXAM) puis cherchée dans la Grade Formula. Les poids
-proviennent uniquement de la configuration.
+La formule est déterminée par le cycle de l'étudiant et le type de la matière (Sans TP, Avec TP, Stage,
+Examen seul) ; elle n'est plus devinée d'après les colonnes remplies (deux étudiants d'une même matière
+sont notés avec la même formule). Tant qu'une composante prévue manque, la note reste en attente.
+La combinaison canonique (combinaison_detectee) sert encore à nommer les formules.
 
 Cas couverts :
   - CC + EXAM ;
@@ -109,7 +109,7 @@ class TestCombinaisonDetectee(IntegrationTestCase):
         )
 
     # ------------------------------------------------------------------ #
-    #  Les 4 combinaisons retenues sont calculées avec leur formule
+    #  La formule est celle de la MATIÈRE (type de matière), jamais devinée
     # ------------------------------------------------------------------ #
     def _note(self, cc=None, cctp=None, examtp=None, examen=None):
         return make_session_examen_note(
@@ -122,67 +122,49 @@ class TestCombinaisonDetectee(IntegrationTestCase):
             note_examen=examen,
         )
 
-    def test_cc_exam(self):
+    def _type(self, type_ue):
+        frappe.db.set_value("Teaching Unit", self.tu.name, "type_ue", type_ue)
+        self.tu.reload()
+
+    def test_sans_tp_cc_exam(self):
+        self._type("Sans TP")
         seed_formule("BTS", [CC, EXAM], [40, 60])
         note = self._note(cc=10, examen=16)
         # 10*0.4 + 16*0.6 = 13.6
         self.assertEqual(note.note_finale, 13.6)
-        self.assertEqual(note.combinaison_detectee(), "Controle Continu(CC) + Examen")
+        self.assertTrue(note.note_complete)
 
-    def test_cc_cctp_exam(self):
-        seed_formule("BTS", [CC, CCTP, EXAM], [30, 20, 50])
-        note = self._note(cc=10, cctp=12, examen=16)
-        # 10*0.3 + 12*0.2 + 16*0.5 = 13.4
-        self.assertEqual(note.note_finale, 13.4)
-        self.assertEqual(
-            note.combinaison_detectee(),
-            "Controle Continu(CC) + Controle Continu Travaux Pratiques(CCTP) + Examen",
-        )
-
-    def test_cc_examtp_exam(self):
-        seed_formule("BTS", [CC, EXAMTP, EXAM], [30, 20, 50])
-        note = self._note(cc=10, examtp=14, examen=16)
-        # 10*0.3 + 14*0.2 + 16*0.5 = 13.8
-        self.assertEqual(note.note_finale, 13.8)
-        self.assertEqual(
-            note.combinaison_detectee(),
-            "Controle Continu(CC) + Examen + Examen Travaux Pratiques(EXAMTP)",
-        )
-
-    def test_cc_cctp_examtp_exam(self):
+    def test_avec_tp_quatre_composantes(self):
         seed_formule("BTS", [CC, CCTP, EXAMTP, EXAM], [25, 15, 15, 45])
         note = self._note(cc=10, cctp=12, examtp=14, examen=16)
         # 10*0.25 + 12*0.15 + 14*0.15 + 16*0.45 = 13.6
         self.assertEqual(note.note_finale, 13.6)
-        self.assertEqual(
-            note.combinaison_detectee(),
-            "Controle Continu(CC) + Controle Continu Travaux Pratiques(CCTP)"
-            " + Examen + Examen Travaux Pratiques(EXAMTP)",
-        )
 
-    # ------------------------------------------------------------------ #
-    #  La détection prime sur le type d'UE
-    # ------------------------------------------------------------------ #
-    def test_detection_prime_sur_type_ue(self):
-        # UE « Avec TP » mais l'enseignant saisit CC + CCTP + EXAM.
-        seed_formule("BTS", [CC, EXAM], [40, 60])
+    def test_avec_tp_formule_a_trois_composantes(self):
+        # Formule « Avec TP » de l'établissement : CC + CCTP + EXAM.
         seed_formule("BTS", [CC, CCTP, EXAM], [30, 20, 50])
-        seed_formule("BTS", [CC, EXAM, "Travaux Pratique (TP)"], [30, 50, 20])
         note = self._note(cc=10, cctp=12, examen=16)
-        # La formule CC+CCTP+EXAM doit être utilisée, pas celle Avec TP.
+        # 10*0.3 + 12*0.2 + 16*0.5 = 13.4
         self.assertEqual(note.note_finale, 13.4)
 
-    # ------------------------------------------------------------------ #
-    #  Combinaison non configurée
-    # ------------------------------------------------------------------ #
-    def test_combinaison_non_configuree_reste_indeterminee(self):
+    def test_la_formule_de_la_matiere_s_impose(self):
+        # Matière « Avec TP » : une saisie CC + EXAM seule ne bascule PAS sur la formule « Sans TP ».
         seed_formule("BTS", [CC, EXAM], [40, 60])
-        note = self._note(cc=10, cctp=12, examen=16)
+        seed_formule("BTS", [CC, CCTP, EXAMTP, EXAM], [25, 15, 15, 45])
+        note = self._note(cc=10, examen=16)
+        self.assertFalse(note.note_complete)
+        self.assertIsNone(note.note_finale)
+        self.assertEqual(set(note.composantes_manquantes()), {CCTP, EXAMTP})
+
+    def test_sans_formule_la_note_reste_indeterminee(self):
+        self._type("Sans TP")
+        note = self._note(cc=10, examen=16)
         self.assertTrue(note.formule_manquante())
         self.assertIsNone(note.note_finale)
+        self.assertFalse(note.grade)
 
     # ------------------------------------------------------------------ #
-    #  API : enregistrer_evaluations
+    #  API : enregistrer_evaluations / calculer_apercu
     # ------------------------------------------------------------------ #
     def _enregistrer(self, cc=None, cctp=None, examtp=None, examen=None):
         rows = [
@@ -236,30 +218,24 @@ class TestCombinaisonDetectee(IntegrationTestCase):
         self.assertEqual(note.note_cc_moyenne, 10)
         self.assertEqual(note.note_finale, 13.6)
 
-    def test_api_apercu_detecte_combinaison(self):
+    def test_api_apercu_formule_de_la_matiere(self):
         seed_formule("BTS", [CC, CCTP, EXAM], [30, 20, 50])
         resultat = calculer_apercu(
             self.student.name,
             self.tu.name,
-            notes_cc=json.dumps([{"cc_label": "CC", "cc_weight": 1, "note_cc": 10}]),
-            note_examen=16,
-            note_cctp=12,
-        )
-        self.assertEqual(
-            resultat["combinaison"],
-            "Controle Continu(CC) + Controle Continu Travaux Pratiques(CCTP) + Examen",
+            valeurs=json.dumps({"cc:CC": 10, "examen": 16, "cctp": 12}),
         )
         self.assertFalse(resultat["formule_manquante"])
         self.assertEqual(resultat["note_finale"], 13.4)
+        self.assertEqual(resultat["complete"], 1)
 
-    def test_api_apercu_combinaison_non_configuree(self):
-        seed_formule("BTS", [CC, EXAM], [40, 60])
+    def test_api_apercu_incomplet(self):
+        seed_formule("BTS", [CC, CCTP, EXAM], [30, 20, 50])
         resultat = calculer_apercu(
             self.student.name,
             self.tu.name,
-            notes_cc=json.dumps([{"cc_label": "CC", "cc_weight": 1, "note_cc": 10}]),
-            note_examen=16,
-            note_cctp=12,
+            valeurs=json.dumps({"cc:CC": 10, "examen": 16}),
         )
-        self.assertTrue(resultat["formule_manquante"])
+        self.assertEqual(resultat["complete"], 0)
         self.assertIsNone(resultat["note_finale"])
+        self.assertIn("CCTP", resultat["manquantes"])

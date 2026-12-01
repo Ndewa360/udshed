@@ -67,32 +67,45 @@ def _enseignant(user=None):
 	return _teacher_name(user or frappe.session.user)
 
 
-def derogation_active(academic_year, semestre, teaching_unit, type_eval, user=None):
+def niveau_id(filiere, niveau):
+	"""Ligne de niveau de la filière (« Field of study Level ») depuis un libellé (« Licence 3 ») ou un identifiant."""
+	from udshed.api.resultat_ue import _niveau_name
+
+	return _niveau_name(filiere, niveau) if niveau else None
+
+
+def _filtres_classe(filtres, filiere=None, niveau=None):
+	"""Une dérogation ou une confirmation vaut pour une classe (filière + niveau), pas pour toute la matière."""
+	if filiere:
+		filtres["filiere"] = filiere
+		nid = niveau_id(filiere, niveau)
+		if nid:
+			filtres["niveau"] = nid
+	return filtres
+
+
+def derogation_active(academic_year, semestre, teaching_unit, type_eval, user=None, filiere=None, niveau=None):
 	teacher = _enseignant(user)
 	if not teacher:
 		return None
-	return frappe.db.get_value("Derogation Saisie", {
+	return frappe.db.get_value("Derogation Saisie", _filtres_classe({
 		"statut": "Accordée", "enseignant": teacher, "teaching_unit": teaching_unit, "type_evaluation": type_eval,
 		"academic_year": academic_year, "semestre": semestre, "valable_jusqu_au": [">=", now_datetime()],
-	}, ["name", "valable_jusqu_au"], as_dict=True)
+	}, filiere, niveau), ["name", "valable_jusqu_au"], as_dict=True)
 
 
-def demande_en_cours(academic_year, semestre, teaching_unit, type_eval, user=None):
+def demande_en_cours(academic_year, semestre, teaching_unit, type_eval, user=None, filiere=None, niveau=None):
 	teacher = _enseignant(user)
 	if not teacher:
 		return None
-	return frappe.db.get_value("Derogation Saisie", {
+	return frappe.db.get_value("Derogation Saisie", _filtres_classe({
 		"statut": "Demandée", "enseignant": teacher, "teaching_unit": teaching_unit, "type_evaluation": type_eval,
-		"academic_year": academic_year, "semestre": semestre}, "name")
+		"academic_year": academic_year, "semestre": semestre}, filiere, niveau), "name")
 
 
 def confirmation(academic_year, semestre, teaching_unit, type_eval, filiere=None, niveau=None):
-	filtres = {"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit,
-			   "type_evaluation": type_eval}
-	if filiere:
-		filtres["filiere"] = filiere
-	if niveau:
-		filtres["niveau"] = niveau
+	filtres = _filtres_classe({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit,
+							   "type_evaluation": type_eval}, filiere, niveau)
 	return frappe.db.get_value("Confirmation Saisie", filtres, ["name", "confirme_par", "confirme_le"], as_dict=True)
 
 
@@ -117,13 +130,13 @@ def etat(academic_year, semestre, teaching_unit, filiere, mode, session=None, ni
 		res.fermee_apres_limite = True
 		res.message = _("La saisie ({0}) est fermée depuis le {1}.").format(type_eval.lower(), _jolie(p.fermeture))
 		if est_soumis:
-			d = derogation_active(academic_year, semestre, teaching_unit, type_eval, user)
+			d = derogation_active(academic_year, semestre, teaching_unit, type_eval, user, filiere, niveau)
 			if d:
 				res.ouverte = True
 				res.derogation = d
 				res.message = _("Saisie rouverte par dérogation jusqu'au {0}.").format(_jolie(d.valable_jusqu_au))
 			else:
-				res.demande = demande_en_cours(academic_year, semestre, teaching_unit, type_eval, user)
+				res.demande = demande_en_cours(academic_year, semestre, teaching_unit, type_eval, user, filiere, niveau)
 	else:
 		res.message = _("Saisie ouverte jusqu'au {0}.").format(_jolie(p.fermeture))
 	if not est_soumis and not res.ouverte:
@@ -132,8 +145,8 @@ def etat(academic_year, semestre, teaching_unit, filiere, mode, session=None, ni
 	return res
 
 
-def exiger_saisie_ouverte(academic_year, semestre, teaching_unit, filiere, mode, session=None, user=None):
-	e = etat(academic_year, semestre, teaching_unit, filiere, mode, session, user=user)
+def exiger_saisie_ouverte(academic_year, semestre, teaching_unit, filiere, mode, session=None, user=None, niveau=None):
+	e = etat(academic_year, semestre, teaching_unit, filiere, mode, session, niveau=niveau, user=user)
 	if not e.ouverte:
 		suite = _(" Demandez une réouverture au doyen ou au vice-doyen de la faculté.") if e.fermee_apres_limite else ""
 		frappe.throw(e.message + suite, title=_("Saisie fermée"))

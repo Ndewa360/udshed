@@ -137,8 +137,10 @@ class TestValidationEtPublication(IntegrationTestCase):
                 [{"student": self.student.name,
                   "notes_cc": [{"cc_label": "CC 1", "cc_weight": 1, "note_cc": 14}]}],
             )
-        session_cc = self._session_de_type(TYPE_CC)
-        self.assertEqual(self._note(session_cc).statut, "Saisi")
+        # Le CC est porté par la note de la session normale (plus de session CC propre).
+        session = self._session_de_type(TYPE_NORMALE)
+        self.assertEqual(self._note(session).statut, "Saisi")
+        self.assertIsNone(self._session_de_type(TYPE_CC))
 
     def test_2_valider_notes_marque_valide(self):
         session = self._saisir_cc_examen()
@@ -167,19 +169,20 @@ class TestValidationEtPublication(IntegrationTestCase):
 
     test_4_publier_apres_validation.ACADEMIC_YEAR = "2024"
 
-    def test_5_session_publiee_restera_modifiable(self):
+    def test_5_note_publiee_verrouillee_hors_correction(self):
+        """Une note validée / publiée ne se modifie plus par la saisie : demande de correction (doyen)."""
         session = self._saisir_cc_examen()
         valider_notes(session)
         publier_session(session)
-        with suppress_commits():
+        with suppress_commits(), self.assertRaises(frappe.ValidationError):
             _sauvegarder_examen(
                 self.args,
                 [{"student": self.student.name, "note_examen": 18}],
             )
-        self.assertEqual(self._note(session).note_examen, 18)
+        self.assertEqual(self._note(session).note_examen, 12)
         self.assertEqual(self._note(session).statut, "Publié")
 
-    test_5_session_publiee_restera_modifiable.ACADEMIC_YEAR = "2025"
+    test_5_note_publiee_verrouillee_hors_correction.ACADEMIC_YEAR = "2025"
 #  Babillard
     # ------------------------------------------------------------------ #
     def test_7_babillard_affiche_la_note_publiee_cc_et_examen(self):

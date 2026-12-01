@@ -52,16 +52,41 @@ frappe.pages["saisie-groupee"].on_page_load = function (wrapper) {
 		});
 	}
 
-	// Colonnes de saisie selon l'évaluation (et la présence de TP dans la matière de la classe).
+	// Colonnes de saisie : celles de l'écran de saisie (formule de la matière de chaque classe : CC1, CC2…,
+	// CCTP / EXAM, EXAMTP…).
 	function colonnes(bloc) {
-		if (etat.evaluation === "cc") return [["cc", __("CC")]].concat(bloc.avec_tp ? [["cctp", __("CC TP")]] : []);
-		if (etat.evaluation === "examen") return [["examen", __("Examen")]].concat(bloc.avec_tp ? [["examtp", __("Examen TP")]] : []);
-		return [["rattrapage", __("Rattrapage")]];
+		return (bloc.colonnes || []).map((c) => [c.field, c.label]);
 	}
 
 	function valeur_initiale(bloc, ligne, champ) {
 		if (champ === "rattrapage") return (bloc.rattrapage || {})[ligne.student];
-		return ligne[champ];
+		return (ligne.valeurs || {})[champ];
+	}
+
+	// Note valide : vide, nombre entre 0 et 20, ou ABS (absent, compte 0).
+	function invalide(v) {
+		if (v === "" || /^abs(ent)?$/i.test(v)) return false;
+		const n = Number(v);
+		return isNaN(n) || n < 0 || n > 20;
+	}
+
+	// Ligne figée : non concerné par le rattrapage, note validée, ou note issue des copies anonymes.
+	function figee(ligne, champ) {
+		const rt = ligne.rattrapage || {};
+		if (etat.evaluation === "rattrapage") {
+			if (rt.eligible === false) return __("Non concerné par le rattrapage");
+			if (rt.verrouillee || rt.leve) return __("Note validée ou issue des copies : demande de correction");
+			return "";
+		}
+		if (ligne.verrouillee || (champ === "examen" && ligne.examen_leve)) return __("Note validée ou issue des copies : demande de correction");
+		return "";
+	}
+
+	function resultat(ligne) {
+		const rt = ligne.rattrapage || {};
+		if (etat.evaluation === "rattrapage") return rt.complete ? esc(rt.note_finale) : "";
+		if (ligne.complete) return esc(ligne.note_finale);
+		return (ligne.manquantes || []).length && Object.keys(ligne.valeurs || {}).length ? esc(__("En attente")) : "";
 	}
 
 	function charger() {
@@ -85,10 +110,12 @@ frappe.pages["saisie-groupee"].on_page_load = function (wrapper) {
 				${cols.map(([champ]) => {
 					const v = valeur_initiale(b, l, champ);
 					etat.initial[`${i}|${l.student}|${champ}`] = v == null ? "" : String(v);
+					const motif = figee(l, champ);
 					return `<td><input class="form-control input-sm sg-note" data-bloc="${i}" data-student="${esc(l.student)}"
-						data-champ="${champ}" value="${v == null ? "" : esc(v)}" ${modifiable ? "" : "disabled"}></td>`;
+						data-champ="${esc(champ)}" value="${v == null ? "" : esc(v)}" ${modifiable && !motif ? "" : "disabled"}
+						${motif ? `title="${esc(motif)}"` : ""}></td>`;
 				}).join("")}
-				<td class="text-muted">${l.note_finale == null ? "" : esc(l.note_finale)}</td></tr>`).join("");
+				<td class="text-muted">${resultat(l)}</td></tr>`).join("");
 			const avert = !b.modifiable ? `<div class="sg-msg text-muted">${__("Consultation seule : seul l'enseignant chargé de cette matière saisit ses notes.")}</div>`
 				: !b.ouverte ? `<div class="sg-msg text-warning">${__("Saisie fermée pour cette classe.")}</div>` : "";
 			return `<div class="sg-classe">${entete}${avert}<table><thead><tr>
@@ -102,8 +129,7 @@ frappe.pages["saisie-groupee"].on_page_load = function (wrapper) {
 		$racine.find(".sg-note").on("input", function () {
 			const cle = `${$(this).data("bloc")}|${$(this).data("student")}|${$(this).data("champ")}`;
 			const v = String(this.value).trim().replace(",", ".");
-			const n = v === "" ? null : Number(v);
-			$(this).toggleClass("invalide", v !== "" && (isNaN(n) || n < 0 || n > 20));
+			$(this).toggleClass("invalide", invalide(v));
 			$(this).toggleClass("modifiee", v !== (etat.initial[cle] || ""));
 			compter();
 		}).on("keydown", function (e) {
@@ -129,18 +155,18 @@ frappe.pages["saisie-groupee"].on_page_load = function (wrapper) {
 			if ($(this).hasClass("invalide")) { invalides++; return; }
 			const i = $(this).data("bloc"), s = $(this).data("student"), champ = $(this).data("champ");
 			const v = String(this.value).trim().replace(",", ".");
-			const n = v === "" ? null : Number(v);
+			const n = v === "" ? null : /^abs(ent)?$/i.test(v) ? "ABS" : Number(v);
 			const b = etat.data.blocs[i];
 			parBloc[i] = parBloc[i] || { teaching_unit: b.teaching_unit, filiere: b.filiere, niveau: b.niveau, rows: {} };
 			const row = parBloc[i].rows[s] = parBloc[i].rows[s] || { student: s };
-			if (champ === "cc") row.cc = n;
-			else if (champ === "cctp") row.note_cctp = n;
-			else if (champ === "examen") row.note_examen = n;
-			else if (champ === "examtp") row.note_examtp = n;
-			else if (champ === "rattrapage") row.note_examen_rattrapage = n;
-			if (etat.evaluation === "examen") {
-				const ligne = (b.lignes || []).find((l) => l.student === s) || {};
-				row.code_anonyme = ligne.code_anonyme || "";
+			const ligne = (b.lignes || []).find((l) => l.student === s) || {};
+			if (champ === "rattrapage") {
+				row.note_examen_rattrapage = n;
+				row.code_anonyme = ligne.code_anonyme_rattrapage || "";
+			} else {
+				row.valeurs = row.valeurs || {};
+				row.valeurs[champ] = n;
+				if (etat.evaluation === "examen") row.code_anonyme = ligne.code_anonyme || "";
 			}
 		});
 		return { invalides, blocs: Object.values(parBloc).map((b) => ({ ...b, rows: Object.values(b.rows) })) };
@@ -148,7 +174,7 @@ frappe.pages["saisie-groupee"].on_page_load = function (wrapper) {
 
 	function enregistrer() {
 		const { invalides, blocs } = collecter();
-		if (invalides) { frappe.msgprint(__("{0} note(s) invalide(s) : une note est comprise entre 0 et 20.", [invalides])); return; }
+		if (invalides) { frappe.msgprint(__("{0} note(s) invalide(s) : une note est comprise entre 0 et 20, ou ABS pour un absent.", [invalides])); return; }
 		if (!blocs.length) { frappe.show_alert({ message: __("Aucune note modifiée."), indicator: "blue" }); return; }
 		frappe.call({ method: API + "enregistrer", freeze: true, freeze_message: __("Enregistrement des notes…"),
 					  args: { teaching_unit: etat.matiere, evaluation: etat.evaluation, blocs } }).then((r) => {

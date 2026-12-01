@@ -26,6 +26,20 @@ def _contexte(academic_year, filiere, niveau, semestre, teaching_unit, type_dexa
 	return semestre, mode
 
 
+def _session_du_mode(mode, session_examen, academic_year=None, filiere=None, niveau=None, semestre=None):
+	"""Session dont la période s'applique : aucune pour le CC (période « Contrôle continu ») ; pour l'examen et
+	le rattrapage, la session affichée, sinon celle de la classe (même règle que le bandeau de l'écran)."""
+	if mode == "cc":
+		return None
+	if session_examen:
+		return session_examen
+	from udshed.api import saisie_notes
+
+	type_session = saisie_notes.TYPE_RATTRAPAGE if mode == "rattrapage" else saisie_notes.TYPE_NORMALE
+	return saisie_notes._chercher_session({"academic_year": academic_year, "filiere": filiere, "niveau": niveau,
+										   "semestre": semestre}, type_session)
+
+
 def _faculte(filiere):
 	return frappe.db.get_value("Field of study", filiere, "faculte") if filiere else None
 
@@ -40,10 +54,13 @@ def _notifier(users, sujet, message, nom, code="derogation_demandee"):
 @frappe.whitelist()
 def confirmer_saisie(academic_year, filiere, niveau, semestre, teaching_unit, type_dexamen=None, session_examen=None):
 	semestre, mode = _contexte(academic_year, filiere, niveau, semestre, teaching_unit, type_dexamen)
-	e = ps.exiger_saisie_ouverte(academic_year, semestre, teaching_unit, filiere, mode, session_examen)
+	session_examen = _session_du_mode(mode, session_examen, academic_year, filiere, niveau, semestre)
+	e = ps.exiger_saisie_ouverte(academic_year, semestre, teaching_unit, filiere, mode, session_examen, niveau=niveau)
 	nom = ps.confirmation(academic_year, semestre, teaching_unit, e.type_evaluation, filiere, niveau)
 	doc = frappe.get_doc("Confirmation Saisie", nom.name) if nom else frappe.new_doc("Confirmation Saisie")
-	doc.update({"academic_year": academic_year, "semestre": semestre, "filiere": filiere, "niveau": niveau,
+	# Le champ « niveau » est un lien vers la ligne de niveau de la filière : la page envoie le libellé.
+	doc.update({"academic_year": academic_year, "semestre": semestre, "filiere": filiere,
+				"niveau": ps.niveau_id(filiere, niveau),
 				"teaching_unit": teaching_unit, "type_evaluation": e.type_evaluation,
 				"enseignant": ps._enseignant(), "confirme_par": frappe.session.user, "confirme_le": now_datetime()})
 	doc.save(ignore_permissions=True)
@@ -56,6 +73,7 @@ def demander_derogation(academic_year, filiere, niveau, semestre, teaching_unit,
 	semestre, mode = _contexte(academic_year, filiere, niveau, semestre, teaching_unit, type_dexamen)
 	if not (motif or "").strip():
 		frappe.throw(_("Indiquez le motif de la demande."))
+	session_examen = _session_du_mode(mode, session_examen, academic_year, filiere, niveau, semestre)
 	e = ps.etat(academic_year, semestre, teaching_unit, filiere, mode, session_examen, niveau)
 	if not e.fermee_apres_limite or e.derogation:
 		frappe.throw(_("La saisie n'est pas fermée : aucune dérogation n'est nécessaire."))
@@ -65,7 +83,7 @@ def demander_derogation(academic_year, filiere, niveau, semestre, teaching_unit,
 	doc = frappe.get_doc({
 		"doctype": "Derogation Saisie", "teaching_unit": teaching_unit, "type_evaluation": e.type_evaluation,
 		"academic_year": academic_year, "semestre": semestre, "session_examen": session_examen, "filiere": filiere,
-		"niveau": niveau, "faculte": faculte, "statut": "Demandée", "enseignant": ps._enseignant(),
+		"niveau": ps.niveau_id(filiere, niveau), "faculte": faculte, "statut": "Demandée", "enseignant": ps._enseignant(),
 		"demande_par": frappe.session.user, "demande_le": now_datetime(), "motif": motif,
 	}).insert(ignore_permissions=True)
 	direction = frappe.db.get_value("Faculty", faculte, ["doyen", "vice_doyen"], as_dict=True) if faculte else None

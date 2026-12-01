@@ -9,10 +9,16 @@ from frappe import _
 from frappe.utils import flt, today
 
 from udshed.grade_calculation import (
-    combinaison_detectee,
-    combinaison_type_ue,
-    get_formula,
+    CC,
+    CCTP,
+    EXAM,
+    EXAMTP,
+    TP,
+    composantes_requises,
+    formule_matiere,
     get_seuil_validation,
+    get_student_cycle,
+    methode_cc,
 )
 
 TYPE_CC = "Controlle Continue (CC)"
@@ -69,10 +75,12 @@ def _mode_saisie(type_dexamen=None):
 
 
 def _cle_session(type_dexamen):
-    """Clé de session (« cc » / « normale » / « rattrapage ») depuis un libellé d'interface."""
+    """Clé de session (« normale » / « rattrapage ») depuis un libellé d'interface.
+
+    Le contrôle continu est saisi sur la note de la session NORMALE (source unique de la note de la
+    matière) : il n'a plus de session propre.
+    """
     mode = _mode_saisie(type_dexamen)
-    if mode == "cc":
-        return "cc"
     if mode == "rattrapage":
         return "rattrapage"
     return "normale"
@@ -92,12 +100,15 @@ def _cycle_pour_niveau(niveau_label):
     return "Licence"
 
 
-def _serialiser_formule(formula, cycle, combinaison):
+def _serialiser_formule(formula, cycle, combinaison=None):
     """Représentation lisible d'une Grade Formula pour la page de saisie.
 
     Source de vérité des poids : les composantes de la formule active.
     Aucun poids n'est saisi manuellement dans la saisie des notes.
     """
+    from udshed.grade_calculation import combinaison_formule
+
+    methode, n = methode_cc(formula)
     composantes = [
         {"composante": c.composante, "pourcentage": float(c.pourcentage or 0)}
         for c in formula.components
@@ -106,60 +117,41 @@ def _serialiser_formule(formula, cycle, combinaison):
     return {
         "nom": formula.name,
         "cycle": cycle,
-        "combinaison": combinaison,
+        "combinaison": combinaison or combinaison_formule(formula),
         "composantes": composantes,
-        "methode_calcul_cc": formula.methode_calcul_cc,
-        "nb_meilleures_notes_cc": formula.nb_meilleures_notes_cc,
+        "requises": composantes_requises(formula),
+        "methode_calcul_cc": methode,
+        "nb_meilleures_notes_cc": n,
         "seuil_validation": formula.seuil_validation,
         "methode_arrondi": formula.methode_arrondi,
     }
 
 
-def _formule_pour_ue(teaching_unit, filiere=None, niveau=None):
-    """Formule active attendue pour une UE (cycle du niveau + combinaison du type d'UE).
-
-    Returns:
-        dict | None: formule sérialisée, ou None si aucune formule active.
-    """
-    type_ue = frappe.db.get_value("Teaching Unit", teaching_unit, "type_ue") or "Sans TP"
-    cycle = _cycle_pour_niveau(niveau or "")
-    combinaison = combinaison_type_ue(type_ue)
-    formula = get_formula(cycle, combinaison)
-    if not formula:
-        return None
-    return _serialiser_formule(formula, cycle, combinaison)
-
-
-def _formule_detectee(teaching_unit, filiere, niveau, notes, students):
-    """Formule correspondant à la combinaison détectée des notes réellement saisies.
-
-    La combinaison est l'union des évaluations renseignées dans la session
-    normale (CC, CCTP, EXAMTP, EXAM). Sans aucune note saisie, on retombe sur
-    la formule attendue du type d'UE.
-
-    Returns:
-        dict | None: formule sérialisée, ou None si aucune formule active.
-    """
-    remplis = set()
+def _cycle_classe(niveau, students=None):
+    """Cycle de la classe : celui des étudiants (même règle que le calcul), sinon déduit du libellé."""
     for s in students or []:
-        ex = (notes or {}).get("Examen", {}).get(s["student"], {})
-        # Drapeaux *saisi : le stockage Currency ramène les champs non
-        # saisis à 0.0, ils ne comptent donc jamais comme remplis.
-        if ex.get("cc_saisi"):
-            remplis.add("Controle Continu(CC)")
-        if ex.get("cctp_saisi"):
-            remplis.add("Controle Continu Travaux Pratiques(CCTP)")
-        if ex.get("examtp_saisi"):
-            remplis.add("Examen Travaux Pratiques(EXAMTP)")
-        if ex.get("examen_saisi") or ex.get("rattrapage_saisi"):
-            remplis.add("Examen")
-    if remplis:
-        cycle = _cycle_pour_niveau(niveau or "")
-        combinaison = combinaison_detectee(remplis)
-        formula = get_formula(cycle, combinaison)
-        if formula:
-            return _serialiser_formule(formula, cycle, combinaison)
-    return _formule_pour_ue(teaching_unit, filiere, niveau)
+        cycle = frappe.db.get_value("Student", s["student"] if isinstance(s, dict) else s, "cycle")
+        if cycle:
+            return get_student_cycle(s["student"] if isinstance(s, dict) else s)
+    return _cycle_pour_niveau(niveau or "")
+
+
+def _formule_matiere(teaching_unit, niveau=None, students=None):
+    """Formule de la matière (Document | None) et cycle utilisé."""
+    type_ue = frappe.db.get_value("Teaching Unit", teaching_unit, "type_ue") or "Sans TP"
+    cycle = _cycle_classe(niveau, students)
+    return formule_matiere(cycle, type_ue), cycle
+
+
+def _formule_pour_ue(teaching_unit, filiere=None, niveau=None, students=None):
+    """Formule de la matière, sérialisée pour l'écran (None si aucune formule active)."""
+    formula, cycle = _formule_matiere(teaching_unit, niveau, students)
+    return _serialiser_formule(formula, cycle) if formula else None
+
+
+def _formule_detectee(teaching_unit, filiere, niveau, notes=None, students=None):
+    """Compatibilité : la formule n'est plus détectée, c'est celle de la matière."""
+    return _formule_pour_ue(teaching_unit, filiere, niveau, students)
 
 
 def _get_enseignant_courant():
@@ -198,12 +190,15 @@ def _get_config():
 
 
 def _get_niveau_name(filiere, niveau_label):
-    """Retourne le name (ID) d'un niveau depuis son label, pour un niveau donné."""
-    if not niveau_label:
+    """Ligne de niveau de la filière (ID) depuis son libellé (« Licence 3 ») ou son ID.
+
+    Les écrans envoient le libellé, les notes et les sessions stockent l'ID : les deux sont acceptés.
+    """
+    if not niveau_label or not filiere:
         return None
     filiere_doc = frappe.get_doc("Field of study", filiere)
     for row in filiere_doc.field_of_study_level:
-        if row.level == niveau_label:
+        if row.level == niveau_label or row.name == niveau_label:
             return row.name
     return None
 
@@ -321,9 +316,18 @@ def _get_or_create_session(args, type_dexamen, session_examen=None):
         ):
             return session.name
 
-    if sessions:
-        # Aucune session ne couvre encore cette filière/niveau : on l'ajoute à la première
-        doc = frappe.get_doc("Session Examen", sessions[0].name)
+    # Aucune session ne couvre la classe : on l'ajoute à une session non publiée de la même faculté
+    # (jamais à une session publiée ni à celle d'une autre faculté), sinon on en crée une.
+    faculte = frappe.db.get_value("Field of study", filiere, "faculte")
+    for session in sessions:
+        if session.statut == "Publiée":
+            continue
+        filieres = frappe.get_all("Session Examen Field of study Level", filters={"parent": session.name},
+                                  pluck="filiere")
+        facultes = {frappe.db.get_value("Field of study", f, "faculte") for f in filieres if f}
+        if facultes and facultes != {faculte}:
+            continue
+        doc = frappe.get_doc("Session Examen", session.name)
         doc.append("classes_concernees", {"filiere": filiere, "niveau": niveau})
         doc.save(ignore_permissions=True)
         return doc.name
@@ -347,11 +351,9 @@ def _chercher_session(args, type_dexamen):
     (année, semestre, filière, niveau, type). Le sélecteur de session de la
     page permet d'afficher et de saisir les autres.
     """
+    # Seules les sessions qui couvrent la classe : jamais la session d'une autre classe.
     candidates = _sessions_couvrant(args, type_dexamen)
-    if candidates:
-        return candidates[0]["name"]
-    toutes = _sessions_du_contexte(args, type_dexamen)
-    return toutes[0]["name"] if toutes else None
+    return candidates[0]["name"] if candidates else None
 
 
 def _verifier_programmation(academic_year, teaching_unit, type_dexamen=None):
@@ -475,9 +477,9 @@ def peut_saisir(teaching_unit):
 
 
 def _valider_lignes(rows):
-    """Valide les lignes avant enregistrement : note dans [0,20], aucune ligne en double.
+    """Valide les lignes avant enregistrement : aucune ligne vide ni en double, notes dans [0, 20] ou ABS.
 
-    Retourne la liste des lignes normalisées (accepte aussi une chaîne JSON).
+    Retourne la liste des lignes (accepte aussi une chaîne JSON).
     """
     if isinstance(rows, str):
         try:
@@ -496,30 +498,14 @@ def _valider_lignes(rows):
                 _("L'étudiant <b>{0}</b> apparaît plusieurs fois dans les notes à enregistrer.").format(student)
             )
         vus.add(student)
-
+        if isinstance(row.get("valeurs"), str):
+            row["valeurs"] = frappe.parse_json(row["valeurs"]) or {}
         for item in row.get("notes_cc") or []:
-            valeur = item.get("note_cc")
-            if valeur in (None, ""):
-                continue
-            valeur = flt(valeur)
-            if valeur < 0 or valeur > NOTE_MAX:
-                frappe.throw(
-                    _("La note CC <b>{0}</b> de l'étudiant <b>{1}</b> doit être comprise entre 0 et {2}.").format(
-                        item.get("cc_label") or "CC", student, NOTE_MAX
-                    )
-                )
-
-        for champ in ("note_examen", "note_tp", "note_examen_rattrapage", "note_cctp", "note_examtp", "cc"):
-            valeur = row.get(champ)
-            if valeur in (None, ""):
-                continue
-            valeur = flt(valeur)
-            if valeur < 0 or valeur > NOTE_MAX:
-                frappe.throw(
-                    _("La note <b>{0}</b> de l'étudiant <b>{1}</b> doit être comprise entre 0 et {2}.").format(
-                        champ.replace("_", " "), student, NOTE_MAX
-                    )
-                )
+            _lire(item.get("note_cc"), student, item.get("cc_label") or "CC")
+        for champ in ("cc",) + tuple(ANCIENNES_CLES):
+            _lire(row.get(champ), student, champ.replace("note_", "").upper())
+        for cle, valeur in (row.get("valeurs") or {}).items():
+            _lire(valeur, student, cle.replace("cc:", "").upper())
     return rows
 
 
@@ -660,7 +646,7 @@ def _get_etudiants(academic_year, filiere, niveau_label, teaching_unit):
     return resultats
 
 
-def _codes_fiches_anonymat(teaching_unit, type_dexamen=""):
+def _codes_fiches_anonymat(teaching_unit, type_dexamen="", session=None):
     """Codes d'anonymat faisant foi, par étudiant, pour une matière et un type.
 
     L'anonymat est unique dans l'application : il est porté par le document
@@ -693,7 +679,7 @@ def _codes_fiches_anonymat(teaching_unit, type_dexamen=""):
     conditions = " or ".join(
         "s.type_dexamen = %(v{0})s".format(i) for i in range(len(variantes))
     )
-    params = {"teaching_unit": teaching_unit}
+    params = {"teaching_unit": teaching_unit, "session": session}
     params.update({"v{0}".format(i): v for i, v in enumerate(sorted(variantes))})
 
     sql = (
@@ -701,7 +687,8 @@ def _codes_fiches_anonymat(teaching_unit, type_dexamen=""):
         "from `tabExamen Anonymat` a "
         "inner join `tabSession Examen` s on s.name = a.session_examen "
         "where a.teaching_unit = %(teaching_unit)s "
-        "and (" + conditions + ") "
+        + ("and a.session_examen = %(session)s " if session else "")
+        + "and (" + conditions + ") "
         "order by s.creation desc"
     )
 
@@ -770,191 +757,142 @@ def _get_or_create_note(session, student, args):
     doc.filiere = args["filiere"]
     doc.niveau = _get_niveau_name(args["filiere"], args["niveau"])
     doc.type_ue = frappe.db.get_value("Teaching Unit", teaching_unit, "type_ue")
-    doc.insert(ignore_permissions=True)
     return doc
 
 
-def _charger_notes(students, teaching_unit, sessions):
-    resultats = {"CC": {}, "Examen": {}, "TP": {}, "Rattrapage": {}}
-    if not students:
-        return resultats
+# ---------------------------------------------------------------------- #
+#  Valeurs saisies : nombre, vide (effacé) ou « ABS » (absent = 0)
+# ---------------------------------------------------------------------- #
+ABS = "ABS"
 
-    student_names = [s["student"] for s in students]
-    # Exclure les sessions inexistantes (None) pour éviter des requêtes invalides.
-    session_names = [s for s in sessions.values() if s]
-    notes = frappe.get_all(
-        "Session Examen Note",
-        filters={
-            "session_examen": ["in", session_names],
-            "student": ["in", student_names],
-            "teaching_unit": teaching_unit,
-        },
-        fields=[
-            "name",
-            "session_examen",
-            "student",
-            "note_cc_moyenne",
-            "cc_saisi",
-            "note_examen",
-            "examen_saisi",
-            "note_tp",
-            "tp_saisi",
-            "note_cctp",
-            "cctp_saisi",
-            "note_examtp",
-            "examtp_saisi",
-            "note_examen_rattrapage",
-            "rattrapage_saisi",
-            "date_rattrapage",
-            "note_examen_active",
-            "note_finale",
-            "note_pct",
-            "grade",
-            "point",
-            "mention",
-            "statut",
-        ],
-    )
-    if not notes:
-        return resultats
-
-    note_names = [n.name for n in notes]
-    items_cc = frappe.get_all(
-        "Note CC Item",
-        filters={"parent": ["in", note_names]},
-        fields=["parent", "cc_label", "cc_weight", "note_cc"],
-        order_by="idx asc",
-    )
-    items_by_note = {}
-    for item in items_cc:
-        items_by_note.setdefault(item.parent, []).append(
-            {
-                "cc_label": item.cc_label,
-                "cc_weight": item.cc_weight,
-                "note_cc": item.note_cc,
-            }
-        )
-
-    par_session = {}
-    for n in notes:
-        par_session.setdefault(n.session_examen, {})[n.student] = n
-
-    for s in students:
-        nom = s["student"]
-
-        cc_note = (par_session.get(sessions["cc"]) or {}).get(nom)
-        if cc_note:
-            resultats["CC"][nom] = {
-                "notes_cc": items_by_note.get(cc_note.name, []),
-                "note_cc_moyenne": cc_note.note_cc_moyenne,
-                "cc_saisi": cc_note.cc_saisi,
-                "note_finale": cc_note.note_finale,
-                "grade": cc_note.grade,
-                "point": cc_note.point,
-                "mention": cc_note.mention,
-            }
-
-        normale = (par_session.get(sessions["normale"]) or {}).get(nom)
-        if normale:
-            resultats["Examen"][nom] = {
-                "note_cc_moyenne": normale.note_cc_moyenne,
-                "cc_saisi": normale.cc_saisi,
-                "note_examen": normale.note_examen,
-                "examen_saisi": normale.examen_saisi,
-                "note_tp": normale.note_tp,
-                "tp_saisi": normale.tp_saisi,
-                "note_cctp": normale.note_cctp,
-                "cctp_saisi": normale.cctp_saisi,
-                "note_examtp": normale.note_examtp,
-                "examtp_saisi": normale.examtp_saisi,
-                "note_examen_active": normale.note_examen_active,
-                "note_finale": normale.note_finale,
-                "note_pct": normale.note_pct,
-                "grade": normale.grade,
-                "point": normale.point,
-                "mention": normale.mention,
-                "statut": normale.statut,
-            }
-            resultats["TP"][nom] = {
-                "note_tp": normale.note_tp,
-                "tp_saisi": normale.tp_saisi,
-            }
-
-        rattrapage = (par_session.get(sessions["rattrapage"]) or {}).get(nom)
-        initiale = normale.note_examen if normale and normale.examen_saisi else None
-
-        # Moyenne CC effective au rattrapage : celle portée par la note de
-        # rattrapage (copiée à l'enregistrement), sinon la session CC, sinon le
-        # CC conservé sur la note de la session normale.
-        cc_moyenne = rattrapage.note_cc_moyenne if rattrapage and rattrapage.cc_saisi else None
-        if cc_moyenne is None and cc_note and cc_note.cc_saisi:
-            cc_moyenne = cc_note.note_cc_moyenne
-        if cc_moyenne is None and normale and normale.cc_saisi:
-            cc_moyenne = normale.note_cc_moyenne
-
-        if rattrapage:
-            resultats["Rattrapage"][nom] = {
-                "note_examen": rattrapage.note_examen
-                if rattrapage.examen_saisi
-                else initiale,
-                "note_examen_rattrapage": rattrapage.note_examen_rattrapage,
-                "rattrapage_saisi": rattrapage.rattrapage_saisi,
-                "date_rattrapage": rattrapage.date_rattrapage,
-                "note_examen_active": rattrapage.note_examen_active,
-                "note_finale": rattrapage.note_finale,
-                "note_pct": rattrapage.note_pct,
-                "grade": rattrapage.grade,
-                "point": rattrapage.point,
-                "mention": rattrapage.mention,
-                "note_cc_moyenne": rattrapage.note_cc_moyenne
-                if rattrapage.cc_saisi
-                else cc_moyenne,
-                "cc_saisi": rattrapage.cc_saisi,
-            }
-        elif initiale is not None:
-            resultats["Rattrapage"][nom] = {
-                "note_examen": initiale,
-                "note_examen_rattrapage": None,
-                "rattrapage_saisi": 0,
-                "date_rattrapage": None,
-                "note_examen_active": initiale,
-                "note_finale": None,
-                "note_pct": None,
-                "grade": None,
-                "point": None,
-                "mention": None,
-                "note_cc_moyenne": cc_moyenne,
-                "cc_saisi": 1 if cc_moyenne is not None else 0,
-            }
-
-    return resultats
+# Clé de saisie -> (champ de la note, drapeau de saisie, libellé de formule)
+CHAMPS_SAISIE = {
+    "cctp": ("note_cctp", "cctp_saisi", CCTP),
+    "examtp": ("note_examtp", "examtp_saisi", EXAMTP),
+    "tp": ("note_tp", "tp_saisi", TP),
+    "examen": ("note_examen", "examen_saisi", EXAM),
+    "rapport": ("note_rapport", "rapport_saisi", "Rapport"),
+    "competence": ("note_competence", "competence_saisi", "Competence"),
+    "rattrapage": ("note_examen_rattrapage", "rattrapage_saisi", None),
+}
+# Anciennes clés des lignes (API historique, saisie groupée) -> clés de saisie.
+ANCIENNES_CLES = {
+    "note_cctp": "cctp",
+    "note_examtp": "examtp",
+    "note_tp": "tp",
+    "note_examen": "examen",
+    "note_rapport": "rapport",
+    "note_competence": "competence",
+    "note_examen_rattrapage": "rattrapage",
+}
+# Colonnes de chaque écran (CC / examen) parmi les composantes de la formule.
+COMPOSANTES_ECRAN = {
+    "cc": [(CCTP, "cctp", "CCTP"), (TP, "tp", "TP")],
+    "examen": [(EXAM, "examen", "EXAM"), (EXAMTP, "examtp", "EXAMTP"), ("Rapport", "rapport", "Rapport"),
+               ("Competence", "competence", "Compétence")],
+}
+LIBELLES_COMPOSANTES = {CC: "CC", CCTP: "CCTP", EXAM: "Examen", EXAMTP: "EXAMTP", TP: "TP", "Rapport": "Rapport",
+                        "Competence": "Compétence"}
 
 
-def _sessions_avec_choix(args, session_examen=None, type_dexamen=None):
-    """Les trois sessions (CC / normale / rattrapage) en respectant le sélecteur.
+def _est_vide(v):
+    return v is None or (isinstance(v, str) and not v.strip())
 
-    Sans `session_examen`, la résolution est automatique comme historiquement.
-    Avec, la session choisie s'applique au type d'évaluation affiché et les
-    deux autres restent résolus automatiquement : c'est ce qui permet à un
-    PV ou à un export de refléter exactement la session affichée à l'écran.
+
+def _est_abs(v):
+    return isinstance(v, str) and v.strip().upper() in ("ABS", "ABSENT")
+
+
+def _lire(v, student=None, libelle=""):
+    """(valeur, absent) d'une saisie ; (None, False) si vide. Refuse une note hors de [0, 20]."""
+    if _est_vide(v):
+        return None, False
+    if _est_abs(v):
+        return 0.0, True
+    try:
+        valeur = flt(str(v).replace(",", ".")) if isinstance(v, str) else flt(v)
+        if isinstance(v, str) and not re.match(r"^\s*-?\d+([.,]\d+)?\s*$", v):
+            raise ValueError
+    except (TypeError, ValueError):
+        frappe.throw(_("La note <b>{0}</b> de l'étudiant <b>{1}</b> n'est pas valide (nombre ou ABS).").format(
+            frappe.utils.escape_html(str(v)), student or ""))
+    if valeur < 0 or valeur > NOTE_MAX:
+        frappe.throw(_("La note <b>{0}</b> de l'étudiant <b>{1}</b> doit être comprise entre 0 et {2}.").format(
+            libelle or "", student or "", NOTE_MAX))
+    return valeur, False
+
+
+def _valeurs_note(note):
+    """Valeurs saisies d'une note : {clé: nombre | "ABS"} (les clés non saisies sont absentes)."""
+    res = {}
+    for row in note.get("notes_cc") or []:
+        res["cc:" + (row.cc_label or "CC")] = ABS if row.absent else flt(row.note_cc)
+    absences = note.absences_set() if hasattr(note, "absences_set") else set()
+    for cle, (champ, drapeau, _l) in CHAMPS_SAISIE.items():
+        if note.get(drapeau):
+            res[cle] = ABS if champ in absences else flt(note.get(champ))
+    return res
+
+
+def _normaliser_ligne(row, teaching_unit):
+    """Ligne reçue -> (valeurs {clé: brut}, remplacer_cc).
+
+    Formats acceptés :
+    - nouveau : {"valeurs": {"cc:CC1": 12, "cc:CC2": "ABS", "cctp": 14, "examen": 9, ...}} ;
+    - historique : cc (CC unique), notes_cc [{cc_label, note_cc}], note_cctp, note_examtp, note_examen,
+      note_tp, note_examen_rattrapage. Les anciennes formes de CC remplacent tous les CC de la note.
     """
-    sessions = {
-        cle: _get_or_create_session(args, type_session)
-        for cle, type_session in TYPE_DE_SESSION.items()
-    }
-    if session_examen:
-        cle = _cle_session(type_dexamen)
-        sessions[cle] = _get_or_create_session(args, TYPE_DE_SESSION[cle], session_examen)
-    return sessions
+    from udshed.utils import colonnes_cc
+
+    valeurs = dict(row.get("valeurs") or {})
+    remplacer_cc = False
+    if "notes_cc" in row:
+        remplacer_cc = True
+        for item in row.get("notes_cc") or []:
+            if _est_vide(item.get("note_cc")):
+                continue
+            valeurs["cc:" + (item.get("cc_label") or "CC")] = ABS if item.get("absent") else item.get("note_cc")
+    if "cc" in row:
+        remplacer_cc = True
+        if not _est_vide(row.get("cc")):
+            premiere = colonnes_cc.colonnes_affichees(teaching_unit)[0].libelle
+            valeurs["cc:" + premiere] = row.get("cc")
+    for ancienne, cle in ANCIENNES_CLES.items():
+        if ancienne in row and cle not in valeurs:
+            valeurs[cle] = row.get(ancienne)
+    return valeurs, remplacer_cc
 
 
-def _verifier_non_publiee(session):
-    """Publication non verrouillante.
+def _appliquer_valeurs(note, valeurs, remplacer_cc=False):
+    """Pose les valeurs sur la note (CC par colonne, composantes, ABS, effacements)."""
+    from udshed.utils import colonnes_cc
 
-    Une session publiée reste modifiable : des requêtes (réclamations) et des
-    corrections de notes peuvent survenir après la publication. Ce contrôle ne
-    bloque donc plus la saisie, quelle que soit l'état de la session.
-    """
+    coefs = {c.libelle: c.coefficient for c in colonnes_cc.colonnes(note.teaching_unit)}
+    cc_recus = {k[3:]: v for k, v in valeurs.items() if k.startswith("cc:")}
+    if remplacer_cc or cc_recus:
+        lignes = {} if remplacer_cc else {r.cc_label: r for r in note.notes_cc}
+        for libelle, brut in cc_recus.items():
+            valeur, absent = _lire(brut, note.student, libelle)
+            if valeur is None:
+                lignes.pop(libelle, None)
+                continue
+            lignes[libelle] = frappe._dict(cc_label=libelle, cc_weight=coefs.get(libelle, 1), note_cc=valeur,
+                                           absent=1 if absent else 0)
+        ordre = [c for c in coefs] + [l for l in lignes if l not in coefs]
+        note.set("notes_cc", [])
+        for libelle in ordre:
+            if libelle in lignes:
+                r = lignes[libelle]
+                note.append("notes_cc", {"cc_label": r.cc_label, "cc_weight": r.cc_weight, "note_cc": r.note_cc,
+                                         "absent": r.absent})
+    for cle, brut in valeurs.items():
+        if cle.startswith("cc:") or cle not in CHAMPS_SAISIE:
+            continue
+        champ, drapeau, _l = CHAMPS_SAISIE[cle]
+        valeur, absent = _lire(brut, note.student, cle.upper())
+        note.set(champ, valeur)
+        note.set(drapeau, 0 if valeur is None else 1)
+        note.marquer_absent(champ, absent)
 
 
 def _passer_saisi(note):
@@ -966,226 +904,265 @@ def _passer_saisi(note):
         note.statut = "Saisi"
 
 
-def _poser_note(note, champ, drapeau, valeur):
-    """Noue une valeur de note + son drapeau de saisie (None = champ effacé)."""
-    setattr(note, champ, None if valeur in (None, "") else flt(valeur))
-    setattr(note, drapeau, 1 if valeur not in (None, "") else 0)
+def _anonymat_leve(session, teaching_unit, student):
+    """Vrai si la note d'examen de l'étudiant vient de la levée d'anonymat (copie corrigée)."""
+    return bool(session and frappe.db.exists("Examen Anonymat", {
+        "session_examen": session, "teaching_unit": teaching_unit, "student": student, "statut": "Levé"}))
 
 
-def _verifier_codes_anonymes(rows, args):
-    """Vérifie l'association Code d'anonymat -> étudiant pour la matière.
+def _libelle_etudiant(student):
+    return frappe.db.get_value("Student", student, "matricule") or student
 
-    Le code attendu est celui de la fiche d'anonymat, qui fait foi : c'est lui,
-    au format AN0001, qui est imprimé sur les copies. Un code absent, ou ne
-    correspondant pas à la fiche d'anonymat de l'étudiant pour cette matière,
-    est refusé : aucun code n'est calculé localement, donc aucun autre numéro
-    ne peut être accepté.
+
+def _verifier_codes_anonymes(rows, args, type_session=None, session=None, cle="examen", champ_code="code_anonyme"):
+    """Code d'anonymat <-> étudiant, pour chaque ligne qui porte une note d'examen.
+
+    Le code attendu est celui de la fiche d'anonymat de la session (format AN0001) : c'est lui qui est
+    imprimé sur les copies. Seules les lignes envoyées sont contrôlées : un étudiant sans code ne bloque
+    pas la saisie des autres.
     """
-    students = _get_etudiants(
-        args["academic_year"], args["filiere"], args["niveau"], args["teaching_unit"]
-    )
-    codes = _exiger_codes_anonymes(
-        students, args["teaching_unit"], TYPE_NORMALE
-    )
+    codes = _codes_fiches_anonymat(args["teaching_unit"], type_session or TYPE_NORMALE, session)
     for row in rows:
-        valeur = (row.get("code_anonyme") or "").strip()
+        valeurs, _r = _normaliser_ligne(row, args["teaching_unit"])
+        if _est_vide(valeurs.get(cle)):
+            continue
+        attendu = codes.get(row["student"])
+        if not attendu:
+            frappe.throw(_("Aucun code d'anonymat n'a été généré pour l'étudiant <b>{0}</b> dans cette session : "
+                           "générez les codes d'anonymat avant de saisir ses notes.").format(
+                _libelle_etudiant(row["student"])))
+        valeur = (row.get(champ_code) or "").strip()
         if not valeur:
             frappe.throw(
                 _("Le code d'anonymat de l'étudiant <b>{0}</b> est manquant pour l'examen.").format(
-                    row["student"]
+                    _libelle_etudiant(row["student"])
                 )
             )
-        if codes.get(row["student"]) != valeur:
+        if attendu != valeur:
             frappe.throw(
                 _("Le code d'anonymat <b>{0}</b> ne correspond pas à l'étudiant <b>{1}</b> pour cette matière.").format(
-                    valeur, row["student"]
+                    valeur, _libelle_etudiant(row["student"])
                 )
             )
 
 
-def _verifier_cc_modifiable(note):
-    """Le CC reste modifiable, même après validation/publication (requêtes)."""
-
-
-def _copier_cc_dans_note(args, student, note):
-    """Reproduit le CC (lecture seule) de la session CC sur la note cible.
-
-    Le CC est saisi dans sa propre session (Contrôle Continu) ; pour que la
-    note de matière de la session normale soit complète (CC + Examen + TP),
-    ses notes de CC sont synchronisées depuis la session CC. La session CC
-    reste la seule source : on ne modifie jamais la note source. La
-    synchronisation est systématique (elle remplace les notes de CC déjà
-    copiées) afin de refléter les dernières valeurs saisies.
-    """
-    session_cc = _chercher_session(args, TYPE_CC)
-    if not session_cc:
+def _exiger_modifiable(note, avant, apres, depuis_anonymat=False):
+    """Note validée ou publiée : plus de modification par la saisie (demande de correction)."""
+    if depuis_anonymat or note.is_new() or avant == apres:
         return
-    source = frappe.db.get_value(
-        "Session Examen Note",
-        {
-            "session_examen": session_cc,
-            "student": student,
-            "teaching_unit": args["teaching_unit"],
-        },
-        "name",
-    )
-    if not source:
+    if note.statut in ("Validé", "Publié"):
+        frappe.throw(
+            _("La note de <b>{0}</b> est {1} : toute modification passe par une demande de correction "
+              "(approuvée par le doyen ou le vice-doyen).").format(
+                _libelle_etudiant(note.student), _("validée") if note.statut == "Validé" else _("publiée")),
+            title=_("Note verrouillée"),
+        )
+
+
+def _exiger_hors_anonymat(note, session, valeurs, avant, cle="examen"):
+    """L'examen d'une copie dont l'anonymat est levé vient de la correction : la page ne le modifie plus."""
+    if cle not in valeurs:
         return
-    source_doc = frappe.get_doc("Session Examen Note", source)
-    note.set("notes_cc", [])
-    for cc in source_doc.notes_cc:
-        if cc.note_cc is not None:
-            note.append(
-                "notes_cc",
-                {
-                    "cc_label": cc.cc_label,
-                    "cc_weight": cc.cc_weight,
-                    "note_cc": cc.note_cc,
-                },
-            )
+    nouveau = _valeurs_note_simulees(avant, valeurs, cle)
+    if nouveau == avant.get(cle):
+        return
+    if _anonymat_leve(session, note.teaching_unit, note.student):
+        frappe.throw(_("La note d'examen de <b>{0}</b> provient de la correction des copies anonymes (anonymat "
+                       "levé) : elle se modifie par une demande de correction.").format(
+            _libelle_etudiant(note.student)), title=_("Note issue des copies"))
+
+
+def _valeurs_note_simulees(avant, valeurs, cle):
+    brut = valeurs.get(cle)
+    if _est_vide(brut):
+        return None
+    return ABS if _est_abs(brut) else flt(str(brut).replace(",", "."))
+
+
+def _enregistrer_lignes(args, rows, session, depuis_anonymat=False):
+    """Enregistre des lignes sur la note de la session (une note par étudiant et matière, jamais dupliquée)."""
+    n = 0
+    for row in rows:
+        note = _get_or_create_note(session, row["student"], args)
+        valeurs, remplacer_cc = _normaliser_ligne(row, args["teaching_unit"])
+        avant = _valeurs_note(note)
+        if not depuis_anonymat:
+            _exiger_hors_anonymat(note, session, valeurs, avant)
+        _appliquer_valeurs(note, valeurs, remplacer_cc)
+        apres = _valeurs_note(note)
+        _exiger_modifiable(note, avant, apres, depuis_anonymat)
+        if not note.is_new() and avant == apres:
+            n += 1
+            continue
+        _passer_saisi(note)
+        if note.is_new():
+            note.insert(ignore_permissions=True)
+        else:
+            note.save(ignore_permissions=True)
+        n += 1
+    return n
 
 
 def _sauvegarder_cc(args, rows):
     rows = _valider_lignes(rows)
     _verifier_programmation_requise(args["academic_year"], args["teaching_unit"])
-    session = _get_or_create_session(args, TYPE_CC)
-    _verifier_non_publiee(session)
-    for row in rows:
-        note = _get_or_create_note(session, row["student"], args)
-        _verifier_cc_modifiable(note)
-        note.set("notes_cc", [])
-        labels_vus = set()
-        for item in row.get("notes_cc") or []:
-            valeur = item.get("note_cc")
-            if valeur in (None, ""):
-                continue
-            label = item.get("cc_label") or "CC"
-            if label in labels_vus:
-                continue
-            labels_vus.add(label)
-            # Les poids sont définis par la Grade Formula : la moyenne CC et la
-            # pondération de la composante sont calculées par le moteur central.
-            # Le poids par note CC est donc toujours 1 (moyenne arithmétique),
-            # jamais fourni par l'enseignant.
-            note.append(
-                "notes_cc",
-                {
-                    "cc_label": label,
-                    "cc_weight": 1,
-                    "note_cc": flt(valeur),
-                },
-            )
-        notes_saisies = [i for i in (row.get("notes_cc") or []) if i.get("note_cc") not in (None, "")]
-        note.cc_saisi = 1 if notes_saisies else 0
-        _passer_saisi(note)
-        note.save(ignore_permissions=True)
-    return len(rows)
+    session = _get_or_create_session(args, TYPE_NORMALE, args.get("session_examen"))
+    return _enregistrer_lignes(args, rows, session)
 
 
-def _sauvegarder_examen(args, rows):
+def _sauvegarder_examen(args, rows, depuis_anonymat=False):
     rows = _valider_lignes(rows)
-    _verifier_programmation_requise(args["academic_year"], args["teaching_unit"])
-    session = _get_or_create_session(args, TYPE_NORMALE)
-    _verifier_non_publiee(session)
-    for row in rows:
-        note = _get_or_create_note(session, row["student"], args)
-        _copier_cc_dans_note(args, row["student"], note)
-        note.note_examen = row.get("note_examen")
-        note.examen_saisi = 1 if row.get("note_examen") not in (None, "") else 0
-        if "note_tp" in row:
-            note.note_tp = row.get("note_tp")
-            note.tp_saisi = 1 if row.get("note_tp") not in (None, "") else 0
-        _passer_saisi(note)
-        note.save(ignore_permissions=True)
-    return len(rows)
+    if not depuis_anonymat:
+        _verifier_programmation_requise(args["academic_year"], args["teaching_unit"])
+    session = _get_or_create_session(args, TYPE_NORMALE, args.get("session_examen"))
+    return _enregistrer_lignes(args, rows, session, depuis_anonymat)
 
 
 def _sauvegarder_tp(args, rows):
-    rows = _valider_lignes(rows)
-    _verifier_programmation_requise(args["academic_year"], args["teaching_unit"])
-    session = _get_or_create_session(args, TYPE_NORMALE)
-    _verifier_non_publiee(session)
-    for row in rows:
-        note = _get_or_create_note(session, row["student"], args)
-        _copier_cc_dans_note(args, row["student"], note)
-        note.note_tp = row.get("note_tp")
-        note.tp_saisi = 1 if row.get("note_tp") not in (None, "") else 0
-        _passer_saisi(note)
-        note.save(ignore_permissions=True)
-    return len(rows)
+    return _sauvegarder_cc(args, rows)
 
 
-def _sauvegarder_rattrapage(args, rows):
+def _sauvegarder_rattrapage(args, rows, depuis_anonymat=False):
+    """Note de rattrapage : seule la note de rattrapage est saisie, les autres composantes sont reprises de la
+    session normale à chaque calcul (Session Examen Note.synchroniser_depuis_normale)."""
+    from udshed.utils import rattrapage as regle
+
     rows = _valider_lignes(rows)
-    _verifier_programmation_requise(args["academic_year"], args["teaching_unit"])
+    if not depuis_anonymat:
+        _verifier_programmation_requise(args["academic_year"], args["teaching_unit"])
     session = _get_or_create_session(args, TYPE_RATTRAPAGE, args.get("session_examen"))
-    session_normale = _get_or_create_session(args, TYPE_NORMALE)
-    _verifier_non_publiee(session)
+    cache = {}
+    n = 0
     for row in rows:
+        valeurs, _r = _normaliser_ligne(row, args["teaching_unit"])
+        valeurs = {"rattrapage": valeurs.get("rattrapage")}
         note = _get_or_create_note(session, row["student"], args)
-        note.note_examen_rattrapage = row.get("note_examen_rattrapage")
-        note.rattrapage_saisi = 1 if row.get("note_examen_rattrapage") not in (None, "") else 0
-
-        # Conserver la note d'examen initiale sur la note de rattrapage afin que
-        # la note retenue (note_examen_active = max(initiale, rattrapage)) soit correcte.
-        initiale = frappe.db.get_value(
-            "Session Examen Note",
-            {
-                "session_examen": session_normale,
-                "student": row["student"],
-                "teaching_unit": args["teaching_unit"],
-            },
-            "name",
-        )
-        if initiale:
-            normale_doc = frappe.get_doc("Session Examen Note", initiale)
-            note.note_examen = normale_doc.note_examen
-            if normale_doc.note_examen is not None:
-                note.examen_saisi = 1
-
-            # Les composantes acquises en session normale sont conservées :
-            # TP, Rapport et Compétence ne sont pas à ressaisir au rattrapage.
-            # Seul un drapeau *saisi (ou une valeur non nulle) compte : le
-            # stockage Currency ramène les champs non saisis à 0.0.
-            note.note_tp = normale_doc.note_tp
-            if normale_doc.tp_saisi:
-                note.tp_saisi = 1
-            if normale_doc.note_rapport:
-                note.note_rapport = normale_doc.note_rapport
-            if normale_doc.note_competence:
-                note.note_competence = normale_doc.note_competence
-
-        # Le CC provient toujours de la session CC (source unique) ; à défaut
-        # d'une session CC dédiée, on reprend le CC de la note de la session
-        # normale afin que la moyenne CC soit conservée au rattrapage.
-        _copier_cc_dans_note(args, row["student"], note)
-        if not note.get("notes_cc") and initiale:
-            for cc in normale_doc.notes_cc:
-                if cc.note_cc is not None:
-                    note.append(
-                        "notes_cc",
-                        {
-                            "cc_label": cc.cc_label,
-                            "cc_weight": cc.cc_weight,
-                            "note_cc": cc.note_cc,
-                        },
-                    )
-
+        avant = _valeurs_note(note)
+        if not depuis_anonymat:
+            if not _est_vide(valeurs["rattrapage"]):
+                e = regle.eligibilite(row["student"], args["teaching_unit"], args["academic_year"], args.get("semestre"),
+                                      args["filiere"], args["niveau"], cache)
+                if not e.eligible:
+                    frappe.throw(_("<b>{0}</b> n'est pas concerné(e) par le rattrapage de cette matière ({1}).").format(
+                        _libelle_etudiant(row["student"]), _(regle.RAISONS.get(e.raison, e.raison))))
+            _exiger_hors_anonymat(note, session, valeurs, avant, cle="rattrapage")
+        _appliquer_valeurs(note, valeurs)
         if row.get("date_rattrapage"):
             note.date_rattrapage = row.get("date_rattrapage")
+        apres = _valeurs_note(note)
+        _exiger_modifiable(note, {"r": avant.get("rattrapage")}, {"r": apres.get("rattrapage")}, depuis_anonymat)
         _passer_saisi(note)
-        note.save(ignore_permissions=True)
-    return len(rows)
+        if note.is_new():
+            note.insert(ignore_permissions=True)
+        else:
+            note.save(ignore_permissions=True)
+        n += 1
+    return n
+
+
+# ---------------------------------------------------------------------- #
+#  Lecture : notes de la classe pour l'écran, les PV et les exports
+# ---------------------------------------------------------------------- #
+def _docs_notes(students, teaching_unit, session):
+    if not session or not students:
+        return {}
+    noms = frappe.get_all("Session Examen Note", filters={
+        "session_examen": session, "teaching_unit": teaching_unit,
+        "student": ["in", [s["student"] for s in students]]}, fields=["name", "student"])
+    return {n.student: frappe.get_doc("Session Examen Note", n.name) for n in noms}
+
+
+def _resultat(note):
+    """Résultat d'une note pour l'affichage : vide tant que la note est incomplète."""
+    complete = bool(note and note.note_complete)
+    return {
+        "note_finale": note.note_finale if complete else None,
+        "note_pct": note.note_pct if complete else None,
+        "grade": note.grade if complete else None,
+        "point": note.point if complete else None,
+        "mention": note.mention if complete else None,
+        "complete": 1 if complete else 0,
+        "manquantes": [LIBELLES_COMPOSANTES.get(c, c) for c in note.composantes_manquantes()] if note else [],
+        "statut": note.statut if note else None,
+    }
+
+
+def _charger_notes(students, teaching_unit, sessions):
+    """Notes de la classe par évaluation (CC, Examen, TP, Rattrapage), lues sur les notes des sessions.
+
+    Le CC est porté par la note de la session NORMALE (source unique). Les champs *_saisi indiquent ce qui
+    est réellement saisi ; un résultat (note finale, %, grade) n'est rendu que pour une note complète.
+    """
+    resultats = {"CC": {}, "Examen": {}, "TP": {}, "Rattrapage": {}}
+    if not students:
+        return resultats
+    normales = _docs_notes(students, teaching_unit, sessions.get("normale"))
+    rattrapages = _docs_notes(students, teaching_unit, sessions.get("rattrapage"))
+    for s in students:
+        nom = s["student"]
+        normale = normales.get(nom)
+        if normale:
+            items = [{"cc_label": r.cc_label, "cc_weight": r.cc_weight, "note_cc": r.note_cc, "absent": r.absent}
+                     for r in normale.notes_cc]
+            res = _resultat(normale)
+            resultats["CC"][nom] = {"notes_cc": items, "note_cc_moyenne": normale.note_cc_moyenne,
+                                    "cc_saisi": normale.cc_saisi, **res}
+            resultats["Examen"][nom] = {
+                "note_cc_moyenne": normale.note_cc_moyenne, "cc_saisi": normale.cc_saisi,
+                "note_examen": normale.note_examen, "examen_saisi": normale.examen_saisi,
+                "note_tp": normale.note_tp, "tp_saisi": normale.tp_saisi,
+                "note_cctp": normale.note_cctp, "cctp_saisi": normale.cctp_saisi,
+                "note_examtp": normale.note_examtp, "examtp_saisi": normale.examtp_saisi,
+                "note_rapport": normale.note_rapport, "rapport_saisi": normale.rapport_saisi,
+                "note_competence": normale.note_competence, "competence_saisi": normale.competence_saisi,
+                "note_examen_active": normale.note_examen_active,
+                "valeurs": _valeurs_note(normale),
+                **res,
+            }
+            resultats["TP"][nom] = {"note_tp": normale.note_tp, "tp_saisi": normale.tp_saisi}
+        rattrapage = rattrapages.get(nom)
+        if rattrapage:
+            resultats["Rattrapage"][nom] = {
+                "note_examen": rattrapage.note_examen if rattrapage.examen_saisi else None,
+                "note_examen_rattrapage": rattrapage.note_examen_rattrapage if rattrapage.rattrapage_saisi else None,
+                "rattrapage_saisi": rattrapage.rattrapage_saisi,
+                "valeur": _valeurs_note(rattrapage).get("rattrapage"),
+                "date_rattrapage": rattrapage.date_rattrapage,
+                "note_examen_active": rattrapage.note_examen_active,
+                "note_cc_moyenne": rattrapage.note_cc_moyenne if rattrapage.cc_saisi else None,
+                "cc_saisi": rattrapage.cc_saisi,
+                **_resultat(rattrapage),
+            }
+        elif normale and normale.examen_saisi:
+            resultats["Rattrapage"][nom] = {
+                "note_examen": normale.note_examen, "note_examen_rattrapage": None, "rattrapage_saisi": 0,
+                "valeur": None, "date_rattrapage": None, "note_examen_active": normale.note_examen_active,
+                "note_cc_moyenne": normale.note_cc_moyenne if normale.cc_saisi else None, "cc_saisi": normale.cc_saisi,
+                "note_finale": None, "note_pct": None, "grade": None, "point": None, "mention": None,
+                "complete": 0, "manquantes": ["Rattrapage"], "statut": None,
+            }
+    return resultats
+
+
+def _sessions_avec_choix(args, session_examen=None, type_dexamen=None):
+    """Sessions normale et rattrapage de la classe, en respectant le sélecteur. Lecture seule : aucune
+    session n'est créée par un PV ou un export. La clé « cc » désigne la session normale (le CC y est porté)."""
+    sessions = {
+        "normale": _chercher_session(args, TYPE_NORMALE),
+        "rattrapage": _chercher_session(args, TYPE_RATTRAPAGE),
+    }
+    if session_examen:
+        cle = _cle_session(type_dexamen)
+        sessions[cle] = _valider_session_cible(args, session_examen, TYPE_DE_SESSION[cle]) or sessions[cle]
+    sessions["cc"] = sessions["normale"]
+    return sessions
 
 
 @frappe.whitelist()
 def lister_sessions(academic_year, filiere, niveau, semestre, teaching_unit=None):
-    """Sessions d'examen disponibles pour le contexte de saisie.
+    """Sessions d'examen disponibles pour le contexte de saisie (sélecteur de session).
 
-    Alimente le sélecteur de session : sans lui, la page ne pouvait afficher
-    qu'une session par type d'évaluation, et la création d'une nouvelle
-    session rendait la précédente inaccessible alors que ses notes restaient
-    en base.
+    Le contrôle continu est porté par la session normale : la liste « cc » est celle des sessions normales.
     """
     if teaching_unit:
         _verifier_acces_enseignant(teaching_unit)
@@ -1201,7 +1178,6 @@ def lister_sessions(academic_year, filiere, niveau, semestre, teaching_unit=None
     }
     resultat = {}
     for cle, type_dexamen in (
-        ("cc", TYPE_CC),
         ("normale", TYPE_NORMALE),
         ("rattrapage", TYPE_RATTRAPAGE),
     ):
@@ -1227,17 +1203,110 @@ def lister_sessions(academic_year, filiere, niveau, semestre, teaching_unit=None
                 }
             )
         resultat[cle] = items
+    resultat["cc"] = resultat["normale"]
     return resultat
+
+
+def _colonnes_saisie(teaching_unit, formula, libelles_cc=()):
+    """Colonnes de l'écran pour chaque évaluation, d'après la formule de la matière.
+
+    CC : une colonne par contrôle continu réglé (CC1, CC2…) + CCTP / TP si la formule les prévoit.
+    Examen : EXAM + EXAMTP / Rapport / Compétence si la formule les prévoit. Sans formule, les colonnes
+    usuelles du type de matière sont proposées (la note restera en attente tant qu'aucune formule n'existe).
+    """
+    from udshed.utils import colonnes_cc
+
+    if formula:
+        requises = set(composantes_requises(formula))
+    else:
+        type_ue = frappe.db.get_value("Teaching Unit", teaching_unit, "type_ue") or "Sans TP"
+        requises = {CC, EXAM} | ({CCTP, EXAMTP} if type_ue == "Avec TP" else set()) \
+            | ({"Rapport"} if type_ue == "Stage SMSB" else set())
+        if type_ue == "Examen seul":
+            requises = {EXAM}
+    cols = {"cc": [], "examen": []}
+    if CC in requises:
+        for c in colonnes_cc.colonnes_affichees(teaching_unit, libelles_cc):
+            cols["cc"].append({"field": "cc:" + c.libelle, "label": c.libelle, "coefficient": c.coefficient,
+                               "type": "cc"})
+    for mode, liste in COMPOSANTES_ECRAN.items():
+        for composante, cle, libelle in liste:
+            if composante in requises:
+                cols[mode].append({"field": cle, "label": libelle, "type": cle})
+    return cols
+
+
+def _lignes_unifiees(students, notes, teaching_unit=None, sessions=None, eligibles=None):
+    """Lignes de l'écran : une ligne par étudiant inscrit.
+
+    Source unique : la note de la session normale (CC par colonne, CCTP, TP, EXAM, EXAMTP, rapport,
+    compétence) et, pour le rattrapage, la note de la session de rattrapage. Chaque ligne porte :
+    - ``valeurs`` : {clé de colonne: nombre | "ABS"} ;
+    - le résultat (vide tant que la note est incomplète) et les évaluations manquantes ;
+    - ``verrouillee`` : note validée / publiée (modification par demande de correction) ;
+    - les codes d'anonymat de la matière (examen et rattrapage) et l'admissibilité au rattrapage.
+    """
+    sessions = sessions or {}
+    codes = _codes_anonymes(students, teaching_unit, TYPE_NORMALE)
+    codes_rt = _codes_anonymes(students, teaching_unit, TYPE_RATTRAPAGE)
+    lignes = []
+    for s in students or []:
+        nom = s["student"]
+        ex = (notes or {}).get("Examen", {}).get(nom, {})
+        rt = (notes or {}).get("Rattrapage", {}).get(nom, {})
+        valeurs = ex.get("valeurs") or {}
+        lignes.append(
+            {
+                "matricule": s.get("matricule") or "",
+                "nom": s.get("nom") or "",
+                "prenom": s.get("prenom") or "",
+                "code_anonyme": codes.get(nom, ""),
+                "code_anonyme_rattrapage": codes_rt.get(nom, ""),
+                "student": nom,
+                "valeurs": valeurs,
+                # Valeurs numériques historiques (PV, exports) : ABS vaut 0.
+                "cc": ex.get("note_cc_moyenne") if ex.get("cc_saisi") else None,
+                "cctp": ex.get("note_cctp") if ex.get("cctp_saisi") else None,
+                "examtp": ex.get("note_examtp") if ex.get("examtp_saisi") else None,
+                "examen": ex.get("note_examen") if ex.get("examen_saisi") else None,
+                "tp": ex.get("note_tp") if ex.get("tp_saisi") else None,
+                "rapport": ex.get("note_rapport") if ex.get("rapport_saisi") else None,
+                "competence": ex.get("note_competence") if ex.get("competence_saisi") else None,
+                "note_finale": ex.get("note_finale"),
+                "note_pct": ex.get("note_pct"),
+                "grade": ex.get("grade"),
+                "point": ex.get("point"),
+                "mention": ex.get("mention"),
+                "statut": ex.get("statut"),
+                "complete": ex.get("complete", 0),
+                "manquantes": ex.get("manquantes") or [],
+                "verrouillee": ex.get("statut") in ("Validé", "Publié"),
+                "examen_leve": _anonymat_leve(sessions.get("normale"), teaching_unit, nom),
+                "rattrapage": {
+                    "valeur": rt.get("valeur"),
+                    "note_examen": rt.get("note_examen"),
+                    "note_cc_moyenne": rt.get("note_cc_moyenne"),
+                    "note_examen_active": rt.get("note_examen_active"),
+                    "note_finale": rt.get("note_finale"),
+                    "note_pct": rt.get("note_pct"),
+                    "grade": rt.get("grade"),
+                    "point": rt.get("point"),
+                    "complete": rt.get("complete", 0),
+                    "manquantes": rt.get("manquantes") or [],
+                    "verrouillee": rt.get("statut") in ("Validé", "Publié"),
+                    "leve": _anonymat_leve(sessions.get("rattrapage"), teaching_unit, nom),
+                    "eligible": None if eligibles is None else bool(eligibles.get(nom)),
+                },
+            }
+        )
+    return lignes
 
 
 @frappe.whitelist()
 def charger_data(academic_year, filiere, niveau, semestre, teaching_unit, type_dexamen=None, session_examen=None):
-    """Charge la configuration, l'UE, les étudiants et toutes les notes pour la page de saisie.
+    """Configuration, matière, étudiants et notes pour l'écran de saisie.
 
-    Les sessions existantes sont recherchées (sans création) afin d'éviter
-    toute pollution de données lors d'un simple chargement de la page.
-    La création de session n'a lieu qu'au moment de l'enregistrement effectif
-    des notes (enregistrer_cc, enregistrer_examen, etc.).
+    Lecture seule : aucune session n'est créée au chargement (elle l'est au premier enregistrement).
     """
     _verifier_acces_enseignant(teaching_unit)
     from udshed.utils import perimetre
@@ -1268,110 +1337,70 @@ def charger_data(academic_year, filiere, niveau, semestre, teaching_unit, type_d
         "niveau": niveau,
         "teaching_unit": teaching_unit,
     }
-
-    # Lecture seule : on cherche les sessions existantes sans les créer.
-    sessions_raw = {
-        "cc": _chercher_session(args, TYPE_CC),
-        "normale": _chercher_session(args, TYPE_NORMALE),
-        "rattrapage": _chercher_session(args, TYPE_RATTRAPAGE),
-    }
-
-    # Session imposée par le sélecteur de session : elle ne concerne que le
-    # type d'évaluation affiché, les autres restent résolus automatiquement.
-    if session_examen:
-        cle = _cle_session(type_dexamen)
-        sessions_raw[cle] = _valider_session_cible(args, session_examen, TYPE_DE_SESSION[cle])
+    sessions_raw = _sessions_avec_choix(args, session_examen, type_dexamen)
 
     sessions_meta = {}
-    types_par_cle = {
-        "cc": TYPE_CC,
-        "normale": TYPE_NORMALE,
-        "rattrapage": TYPE_RATTRAPAGE,
-    }
-    for cle, session in sessions_raw.items():
-        meta = (
-            frappe.db.get_value(
-                "Session Examen",
-                session,
-                ["statut", "date_publication"],
-                as_dict=True,
-            )
-            or {}
-        ) if session else {}
+    for cle, type_session in (("normale", TYPE_NORMALE), ("rattrapage", TYPE_RATTRAPAGE)):
+        session = sessions_raw.get(cle)
+        meta = (frappe.db.get_value("Session Examen", session, ["statut", "date_publication"], as_dict=True)
+                or {}) if session else {}
         sessions_meta[cle] = {
             "name": session,
             "statut": meta.get("statut"),
             "date_publication": meta.get("date_publication"),
-            "planifie": _verifier_programmation(
-                academic_year, teaching_unit, types_par_cle[cle]
-            ),
+            "planifie": _verifier_programmation(academic_year, teaching_unit, type_session),
         }
+    sessions_meta["cc"] = dict(sessions_meta["normale"], planifie=_verifier_programmation(
+        academic_year, teaching_unit, TYPE_CC) or sessions_meta["normale"]["planifie"])
 
-    # _charger_notes accepte des valeurs None dans le dict sessions.
     notes = _charger_notes(students, teaching_unit, sessions_raw)
+    formula, cycle = _formule_matiere(teaching_unit, niveau, students)
+    libelles_cc = [i["cc_label"] for n in notes["CC"].values() for i in n.get("notes_cc") or []]
+
+    eligibles = None
+    if _mode_saisie(type_dexamen) == "rattrapage":
+        from udshed.utils import rattrapage as regle
+
+        eligibles = regle.eligibles([s["student"] for s in students], teaching_unit, academic_year,
+                                    semestre_effectif, filiere, niveau)
 
     return {
         "config": config,
-        "saisie": _etats_saisie(academic_year, semestre_effectif, teaching_unit, filiere, niveau, session_examen),
+        "saisie": _etats_saisie(academic_year, semestre_effectif, teaching_unit, filiere, niveau, sessions_raw),
         "ue_info": ue_info,
-        "formule": _formule_detectee(teaching_unit, filiere, niveau, notes, students),
+        "formule": _serialiser_formule(formula, cycle) if formula else None,
+        "colonnes": _colonnes_saisie(teaching_unit, formula, libelles_cc),
+        "methode_cc": dict(zip(("methode", "n"), methode_cc(formula))),
         "students": students,
         "sessions": sessions_meta,
         "sessions_liste": lister_sessions(
             academic_year, filiere, niveau, semestre_effectif, teaching_unit
         ),
         "notes": notes,
-        "lignes": _lignes_unifiees(students, notes, teaching_unit),
+        "lignes": _lignes_unifiees(students, notes, teaching_unit, sessions_raw, eligibles),
         # Seul l'enseignant de la matière saisit : les autres consultent (grille en lecture seule).
         "modifiable": peut_saisir(teaching_unit),
     }
 
 
-def _lignes_unifiees(students, notes, teaching_unit=None):
-    """Lignes de la saisie unifiée : une ligne par étudiant inscrit.
+@frappe.whitelist()
+def colonnes_cc(teaching_unit):
+    """Colonnes de contrôle continu de la matière (CC1, CC2… et coefficients)."""
+    from udshed.utils import colonnes_cc as cc
 
-    La source unique est la note de la session normale (CC, CCTP, EXAMTP,
-    EXAM) ; à défaut de CC saisi directement sur la session normale, on
-    retombe sur la note de la session CC (données historiques). Les valeurs
-    ne sont présentées que si le drapeau *saisi est posé : le stockage
-    Currency ramène les champs non saisis à 0.0.
+    _verifier_acces_enseignant(teaching_unit)
+    return [dict(c) for c in cc.colonnes_affichees(teaching_unit, cc._libelles_saisis(teaching_unit))]
 
-    Chaque ligne expose les codes anonymes **propres à la matière** :
-    ``code_anonyme`` pour l'examen normal et ``code_anonyme_rattrapage``
-    pour la session de rattrapage (deux jeux distincts).
-    """
-    codes = _codes_anonymes(students, teaching_unit, TYPE_NORMALE)
-    codes_rt = _codes_anonymes(students, teaching_unit, TYPE_RATTRAPAGE)
-    notes_cc = (notes or {}).get("CC", {})
-    lignes = []
-    for s in students or []:
-        nom = s["student"]
-        ex = dict((notes or {}).get("Examen", {}).get(nom, {}))
-        cc = notes_cc.get(nom, {})
-        if not ex.get("cc_saisi") and cc.get("note_cc_moyenne"):
-            ex["note_cc_moyenne"] = cc.get("note_cc_moyenne")
-            ex["cc_saisi"] = 1
-        lignes.append(
-            {
-                "matricule": s.get("matricule") or "",
-                "nom": s.get("nom") or "",
-                "prenom": s.get("prenom") or "",
-                "code_anonyme": codes.get(nom, ""),
-                "code_anonyme_rattrapage": codes_rt.get(nom, ""),
-                "student": nom,
-                "cc": ex.get("note_cc_moyenne") if ex.get("cc_saisi") else None,
-                "cctp": ex.get("note_cctp") if ex.get("cctp_saisi") else None,
-                "examtp": ex.get("note_examtp") if ex.get("examtp_saisi") else None,
-                "examen": ex.get("note_examen") if ex.get("examen_saisi") else None,
-                "note_finale": ex.get("note_finale"),
-                "note_pct": ex.get("note_pct"),
-                "grade": ex.get("grade"),
-                "point": ex.get("point"),
-                "mention": ex.get("mention"),
-                "statut": ex.get("statut"),
-            }
-        )
-    return lignes
+
+@frappe.whitelist(methods=["POST"])
+def definir_colonnes_cc(teaching_unit, colonnes):
+    """Règle les colonnes de contrôle continu de la matière (réservé à l'enseignant de la matière)."""
+    from udshed.utils import colonnes_cc as cc
+
+    _verifier_acces_enseignant(teaching_unit, ecriture=True)
+    if isinstance(colonnes, str):
+        colonnes = frappe.parse_json(colonnes) or []
+    return [dict(c) for c in cc.definir(teaching_unit, colonnes)]
 
 
 @frappe.whitelist()
@@ -1477,196 +1506,210 @@ def get_enseignants(academic_year, filiere, niveau, semestre=None):
 
 
 @frappe.whitelist()
-def calculer_apercu(student, teaching_unit, notes_cc=None, note_examen=None, note_tp=None, note_examen_rattrapage=None, note_cctp=None, note_examtp=None):
-    """Calcule à la volée (sans enregistrer) moyenne CC, note retenue, note finale, % et grade.
+def calculer_apercu(student, teaching_unit, notes_cc=None, note_examen=None, note_tp=None, note_examen_rattrapage=None,
+                    note_cctp=None, note_examtp=None, valeurs=None, mode=None, academic_year=None, semestre=None):
+    """Calcule à la volée (sans enregistrer) la moyenne CC, la note retenue, la note finale et le grade.
 
-    La combinaison des évaluations renseignées est détectée automatiquement et
-    la formule est résolue dans la Grade Formula (poids de la configuration).
-    Utilise le même moteur central que l'enregistrement (Session Examen Note)
-    afin que l'aperçu affiché au professeur soit strictement identique au
-    résultat qui sera réellement enregistré.
+    Même moteur que l'enregistrement (Session Examen Note) : l'aperçu affiché est exactement le résultat
+    qui sera enregistré. ``valeurs`` suit le format de l'écran ({"cc:CC1": 12, "examen": "ABS", ...}).
+    Au rattrapage (``mode="rattrapage"``), les autres composantes sont celles de la session normale.
     """
     _verifier_acces_enseignant(teaching_unit)
     from udshed.udshed.doctype.session_examen_note.session_examen_note import SessionExamenNote  # noqa: F401
 
-    type_ue = frappe.db.get_value("Teaching Unit", teaching_unit, "type_ue") or "Sans TP"
-
     doc = frappe.new_doc("Session Examen Note")
     doc.student = student
     doc.teaching_unit = teaching_unit
-    doc.type_ue = type_ue
+    doc.type_ue = frappe.db.get_value("Teaching Unit", teaching_unit, "type_ue") or "Sans TP"
 
+    if isinstance(valeurs, str):
+        valeurs = frappe.parse_json(valeurs) or {}
     if isinstance(notes_cc, str):
         try:
             notes_cc = frappe.parse_json(notes_cc) or []
         except Exception:
             notes_cc = []
-    for item in notes_cc or []:
-        valeur = item.get("note_cc")
-        if valeur in (None, ""):
-            continue
-        doc.append(
-            "notes_cc",
-            {
-                "cc_label": item.get("cc_label") or "CC",
-                "cc_weight": flt(item.get("cc_weight") or 1),
-                "note_cc": flt(valeur),
-            },
-        )
+    ligne = {"valeurs": dict(valeurs or {})}
+    if notes_cc is not None:
+        ligne["notes_cc"] = notes_cc
+    for cle, v in (("note_examen", note_examen), ("note_tp", note_tp), ("note_cctp", note_cctp),
+                   ("note_examtp", note_examtp), ("note_examen_rattrapage", note_examen_rattrapage)):
+        if v is not None:
+            ligne[cle] = v
 
-    if note_examen not in (None, ""):
-        doc.note_examen = flt(note_examen)
-    if note_tp not in (None, ""):
-        doc.note_tp = flt(note_tp)
-    if note_cctp not in (None, ""):
-        doc.note_cctp = flt(note_cctp)
-    if note_examtp not in (None, ""):
-        doc.note_examtp = flt(note_examtp)
-    if note_examen_rattrapage not in (None, ""):
-        doc.note_examen_rattrapage = flt(note_examen_rattrapage)
+    if mode == "rattrapage":
+        normale = _note_normale_contexte(student, teaching_unit, academic_year, semestre)
+        if normale:
+            for r in normale.notes_cc:
+                doc.append("notes_cc", {"cc_label": r.cc_label, "cc_weight": r.cc_weight, "note_cc": r.note_cc,
+                                        "absent": r.absent})
+            from udshed.udshed.doctype.session_examen_note.session_examen_note import CHAMPS_REPRIS
+
+            for champ, drapeau in CHAMPS_REPRIS:
+                doc.set(champ, normale.get(champ))
+                doc.set(drapeau, normale.get(drapeau))
+            doc.absences = normale.absences
+        doc._type_session = "Examen de rattrapage"
+        brut = ligne["valeurs"].get("rattrapage", note_examen_rattrapage)
+        valeurs_rt, _r = {"rattrapage": brut}, False
+        _appliquer_valeurs(doc, valeurs_rt)
+    else:
+        doc._type_session = TYPE_NORMALE
+        valeurs_n, remplacer = _normaliser_ligne(ligne, teaching_unit)
+        _appliquer_valeurs(doc, valeurs_n, remplacer)
 
     doc.deriver_drapeaux_saisie()
+    doc.valider_saisie()
     doc.calculer_note_cc_moyenne()
     doc.calculer_note_examen_active()
     doc.calculer_note_finale()
     doc.determiner_grade()
 
-    from udshed.grade_calculation import get_student_cycle
-
-    formula = doc._formule_note()
+    formula = doc.formule()
     cycle = get_student_cycle(student)
-    formule = (
-        _serialiser_formule(formula, cycle, doc.combinaison_detectee())
-        if formula
-        else None
-    )
-
+    complete = bool(doc.note_complete)
     return {
         "note_cc_moyenne": doc.note_cc_moyenne,
         "note_examen_active": doc.note_examen_active,
-        "note_finale": doc.note_finale,
-        "note_pct": doc.note_pct,
+        "note_finale": doc.note_finale if complete else None,
+        "note_pct": doc.note_pct if complete else None,
         "grade": doc.grade,
         "point": doc.point,
         "mention": doc.mention,
         "type_resultat": doc.type_resultat,
+        "complete": 1 if complete else 0,
+        "manquantes": [LIBELLES_COMPOSANTES.get(c, c) for c in doc.composantes_manquantes()],
         "combinaison": doc.combinaison_detectee(),
-        "formule_manquante": bool(doc.formule_manquante()),
-        "formule": formule,
+        "formule_manquante": formula is None,
+        "formule": _serialiser_formule(formula, cycle) if formula else None,
     }
 
 
-def _controle_saisie(academic_year, filiere, semestre, teaching_unit, mode, session_examen=None):
-    """Filière dans le périmètre de l'utilisateur et saisie ouverte (période / dérogation)."""
+def _note_normale_contexte(student, teaching_unit, academic_year=None, semestre=None):
+    filtres = ""
+    valeurs = [TYPE_NORMALE, student, teaching_unit]
+    if academic_year:
+        filtres += " and s.academic_year = %s"
+        valeurs.append(academic_year)
+    if semestre:
+        filtres += " and s.semestre = %s"
+        valeurs.append(semestre)
+    nom = frappe.db.sql(
+        """select n.name from `tabSession Examen Note` n join `tabSession Examen` s on s.name = n.session_examen
+        where s.type_dexamen = %s and n.student = %s and n.teaching_unit = %s""" + filtres +
+        " order by n.note_complete desc, n.modified desc limit 1", valeurs)
+    return frappe.get_doc("Session Examen Note", nom[0][0]) if nom else None
+
+
+def _controle_saisie(academic_year, filiere, semestre, teaching_unit, mode, session_examen=None, niveau=None):
+    """Filière dans le périmètre de l'utilisateur et saisie ouverte (période / dérogation de la classe)."""
     from udshed.utils import perimetre, periode_saisie
 
     perimetre.exiger_filiere(filiere)
     semestre = _semestre_effectif({"semestre": semestre, "teaching_unit": teaching_unit})
-    periode_saisie.exiger_saisie_ouverte(academic_year, semestre, teaching_unit, filiere, mode, session_examen)
+    periode_saisie.exiger_saisie_ouverte(academic_year, semestre, teaching_unit, filiere, mode,
+                                         None if mode == "cc" else session_examen, niveau=niveau)
 
 
-def _etats_saisie(academic_year, semestre, teaching_unit, filiere, niveau, session_examen=None):
-    """État de la saisie par évaluation (bandeau de l'écran)."""
+def _etats_saisie(academic_year, semestre, teaching_unit, filiere, niveau, sessions=None):
+    """État de la saisie par évaluation (bandeau de l'écran).
+
+    Chaque évaluation suit sa propre période : le CC la période « Contrôle continu », l'examen celle de
+    la session normale affichée, le rattrapage celle de la session de rattrapage.
+    """
     from udshed.utils import periode_saisie
 
+    if isinstance(sessions, str) or sessions is None:
+        sessions = {"normale": sessions, "rattrapage": None}
+    par_mode = {"cc": None, "examen": sessions.get("normale"), "rattrapage": sessions.get("rattrapage")}
     etats = {}
-    for mode in ("cc", "examen", "rattrapage"):
-        e = periode_saisie.etat(academic_year, semestre, teaching_unit, filiere, mode, session_examen, niveau)
+    for mode, session in par_mode.items():
+        e = periode_saisie.etat(academic_year, semestre, teaching_unit, filiere, mode, session, niveau)
         c = e.pop("confirmation", None)
         e["confirmation"] = {"par": frappe.utils.get_fullname(c.confirme_par), "le": c.confirme_le} if c else None
         etats[mode] = e
     return etats
 
 
+def _args(academic_year, filiere, niveau, semestre, teaching_unit, session_examen=None):
+    return {"academic_year": academic_year, "filiere": filiere, "niveau": niveau,
+            "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre,
+                                            "teaching_unit": teaching_unit}),
+            "teaching_unit": teaching_unit, "session_examen": session_examen or None}
+
+
+def _session_saisie(args, type_session):
+    """Session visée sans la créer (pour le contrôle de période) : la session choisie, sinon celle de la classe."""
+    return _valider_session_cible(args, args.get("session_examen"), type_session) or _chercher_session(args, type_session)
+
+
 @frappe.whitelist()
-def enregistrer_cc(academic_year, filiere, niveau, semestre, teaching_unit, rows):
-    """Enregistre les notes de contrôle continu pour tous les étudiants."""
+def enregistrer_cc(academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen=None):
+    """Enregistre les notes de contrôle continu (un ou plusieurs CC par étudiant) sur la note de la session normale."""
     _verifier_acces_enseignant(teaching_unit, ecriture=True)
-    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc")
-    args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit}
-    n = _sauvegarder_cc(args, rows)
-    return {"saved": n}
+    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc", niveau=niveau)
+    args = _args(academic_year, filiere, niveau, semestre, teaching_unit, session_examen)
+    return {"saved": _sauvegarder_cc(args, rows)}
 
 
 @frappe.whitelist()
 def enregistrer_evaluations(academic_year, filiere, niveau, semestre, teaching_unit, rows, type_dexamen=None, session_examen=None):
-    """Enregistre la saisie des évaluations d'une UE selon le type d'évaluation.
+    """Enregistre la saisie des évaluations d'une matière dans la session affichée.
 
-    Chaque ligne : {"student", ...}. Seuls les champs présents dans la ligne
-    sont mis à jour (une saisie de CC ne touche jamais aux notes d'examen et
-    réciproquement), et la note existante de la session normale est mise à
-    jour — jamais dupliquée :
-    - type_dexamen = "CC"      -> {"student", "cc", "note_cctp"} (Contrôle continu).
-    - type_dexamen = "Examen"  -> {"student", "code_anonyme", "note_examen", "note_examtp"}.
-    - type_dexamen = "Rattrapage" -> redirige vers enregistrer_rattrapage.
-    - sans type_dexamen (appels historiques/tests) -> comportement unifié
-      CC + CCTP + EXAMTP + EXAM conservé tel quel.
+    Chaque ligne : {"student", "valeurs": {"cc:CC1", "cctp", "tp", "examen", "examtp", "rapport",
+    "competence"}, "code_anonyme"} — seules les clés envoyées sont modifiées ; une valeur vaut un nombre,
+    vide (effacée) ou « ABS » (absent, compte 0). Les anciennes clés (cc, note_cctp, note_examen…) restent
+    acceptées. type_dexamen = « Rattrapage » redirige vers enregistrer_rattrapage.
     """
     _verifier_acces_enseignant(teaching_unit, ecriture=True)
-    args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit}
     mode = _mode_saisie(type_dexamen)
     if mode == "rattrapage":
         return enregistrer_rattrapage(
             academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen=session_examen
         )
-    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc" if mode == "cc" else "examen", session_examen)
+    args = _args(academic_year, filiere, niveau, semestre, teaching_unit, session_examen)
+    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc" if mode == "cc" else "examen",
+                     _session_saisie(args, TYPE_NORMALE), niveau)
     rows = _valider_lignes(rows)
     _verifier_programmation_requise(args["academic_year"], args["teaching_unit"])
     session = _get_or_create_session(args, TYPE_NORMALE, args.get("session_examen"))
-    _verifier_non_publiee(session)
     if type_dexamen and mode == "examen":
-        _verifier_codes_anonymes(rows, args)
-    n = 0
-    for row in rows:
-        note = _get_or_create_note(session, row["student"], args)
-        _copier_cc_dans_note(args, row["student"], note)
-        if "cc" in row:
-            cc = row.get("cc")
-            if cc not in (None, ""):
-                note.set("notes_cc", [])
-                note.append("notes_cc", {"cc_label": "CC", "cc_weight": 1, "note_cc": flt(cc)})
-            elif mode == "cc":
-                note.set("notes_cc", [])
-        if "note_cctp" in row:
-            _poser_note(note, "note_cctp", "cctp_saisi", row.get("note_cctp"))
-        if "note_examtp" in row:
-            _poser_note(note, "note_examtp", "examtp_saisi", row.get("note_examtp"))
-        if "note_examen" in row:
-            _poser_note(note, "note_examen", "examen_saisi", row.get("note_examen"))
-        _passer_saisi(note)
-        note.save(ignore_permissions=True)
-        n += 1
-    return {"saved": n, "type_dexamen": mode}
+        _verifier_codes_anonymes(rows, args, TYPE_NORMALE, session)
+    n = _enregistrer_lignes(args, rows, session)
+    return {"saved": n, "type_dexamen": mode, "session_examen": session}
 
 
 @frappe.whitelist()
-def enregistrer_examen(academic_year, filiere, niveau, semestre, teaching_unit, rows):
+def enregistrer_examen(academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen=None):
     """Enregistre les notes de l'examen de session normale."""
     _verifier_acces_enseignant(teaching_unit, ecriture=True)
-    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "examen")
-    args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit}
-    n = _sauvegarder_examen(args, rows)
-    return {"saved": n}
+    args = _args(academic_year, filiere, niveau, semestre, teaching_unit, session_examen)
+    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "examen", _session_saisie(args, TYPE_NORMALE),
+                     niveau)
+    return {"saved": _sauvegarder_examen(args, rows)}
 
 
 @frappe.whitelist()
-def enregistrer_tp(academic_year, filiere, niveau, semestre, teaching_unit, rows):
+def enregistrer_tp(academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen=None):
     """Enregistre les notes de travaux pratiques."""
     _verifier_acces_enseignant(teaching_unit, ecriture=True)
-    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc")
-    args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit}
-    n = _sauvegarder_tp(args, rows)
-    return {"saved": n}
+    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc", niveau=niveau)
+    args = _args(academic_year, filiere, niveau, semestre, teaching_unit, session_examen)
+    return {"saved": _sauvegarder_tp(args, rows)}
 
 
 @frappe.whitelist()
 def enregistrer_rattrapage(academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen=None):
-    """Enregistre les notes de rattrapage."""
+    """Enregistre les notes de rattrapage (étudiants admissibles uniquement)."""
     _verifier_acces_enseignant(teaching_unit, ecriture=True)
-    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "rattrapage", session_examen)
-    args = {"academic_year": academic_year, "filiere": filiere, "niveau": niveau, "semestre": _semestre_effectif({"academic_year": academic_year, "semestre": semestre, "teaching_unit": teaching_unit}), "teaching_unit": teaching_unit, "session_examen": session_examen}
-    n = _sauvegarder_rattrapage(args, rows)
-    return {"saved": n}
+    args = _args(academic_year, filiere, niveau, semestre, teaching_unit, session_examen)
+    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "rattrapage",
+                     _session_saisie(args, TYPE_RATTRAPAGE), niveau)
+    rows = _valider_lignes(rows)
+    if any("code_anonyme" in r for r in rows):
+        session = _session_saisie(args, TYPE_RATTRAPAGE)
+        _verifier_codes_anonymes(rows, args, TYPE_RATTRAPAGE, session, cle="rattrapage")
+    return {"saved": _sauvegarder_rattrapage(args, rows)}
 
 
 CHAMP_SAISI = {TYPE_CC: "cc_saisi", TYPE_NORMALE: "examen_saisi", TYPE_RATTRAPAGE: "rattrapage_saisi"}
@@ -1679,7 +1722,8 @@ def notes_manquantes(session):
         list[dict]: teaching_unit, intitule, manquantes (nombre d'étudiants)
     """
     type_dexamen = frappe.db.get_value("Session Examen", session, "type_dexamen")
-    champ = CHAMP_SAISI.get(type_dexamen)
+    # Session normale : une note est manquante tant qu'elle est incomplète (une évaluation prévue manque).
+    champ = "note_complete" if type_dexamen == TYPE_NORMALE else CHAMP_SAISI.get(type_dexamen)
     if not champ:
         return []
     lignes = frappe.db.sql(
@@ -2536,7 +2580,7 @@ def generer_pdf(academic_year, filiere, niveau, semestre, teaching_unit, session
     code_matiere = ue_info.get("code") or ""
     evaluations = []
     for type_label, cle in (("CC", "cc"), ("EXAM", "normale"), ("RAT", "rattrapage")):
-        date_debut = frappe.db.get_value("Session Examen", sessions[cle], "date_debut")
+        date_debut = frappe.db.get_value("Session Examen", sessions[cle], "date_debut") if sessions.get(cle) else None
         evaluations.append(
             {
                 "type": type_label,
@@ -2653,6 +2697,11 @@ def generer_pdf_cc(academic_year, filiere, niveau, semestre, teaching_unit, sess
     credit = _credits_ue(teaching_unit, filiere, niveau)
 
     has_cctp = any(ligne.get("cctp") is not None for ligne in lignes)
+    from udshed.utils import colonnes_cc as _cc
+
+    libelles_cc = [c.libelle for c in _cc.colonnes_affichees(
+        teaching_unit, [k[3:] for l in lignes for k in (l.get("valeurs") or {}) if k.startswith("cc:")])]
+    plusieurs_cc = len(libelles_cc) > 1
 
     ue_info = _get_ue_info(teaching_unit, filiere, niveau)
     code = ue_info.get("code") or ""
@@ -2660,6 +2709,8 @@ def generer_pdf_cc(academic_year, filiere, niveau, semestre, teaching_unit, sess
     matiere = "{0} — {1}".format(code, intitule) if code and code != intitule else intitule
 
     colonnes = [_("N°"), _("Matricule"), _("Nom"), _("Prénom"), _("Crédit")]
+    if plusieurs_cc:
+        colonnes.extend(libelles_cc)
     if has_cctp:
         colonnes.append("CCTP")
     colonnes.append(_("Note CC"))
@@ -2673,6 +2724,10 @@ def generer_pdf_cc(academic_year, filiere, niveau, semestre, teaching_unit, sess
             "Prénom": ligne["prenom"],
             "Crédit": credit,
         }
+        if plusieurs_cc:
+            for libelle in libelles_cc:
+                v = (ligne.get("valeurs") or {}).get("cc:" + libelle)
+                valeurs[libelle] = ABS if v == ABS else _fmt(v)
         if has_cctp:
             valeurs["CCTP"] = _fmt(ligne.get("cctp"))
         valeurs["Note CC"] = _fmt(ligne.get("cc"))
@@ -2686,7 +2741,7 @@ def generer_pdf_cc(academic_year, filiere, niveau, semestre, teaching_unit, sess
         academic_year=academic_year or "",
         semestre=args["semestre"],
         type_dexamen=_("Contrôle continu"),
-        statut=frappe.db.get_value("Session Examen", sessions["cc"], "statut") or "",
+        statut=(frappe.db.get_value("Session Examen", sessions["cc"], "statut") if sessions.get("cc") else "") or "",
     )
     html = _html_fiche(
         titre=_("Notes de contrôle continu"),
@@ -2963,11 +3018,12 @@ def export_notes(academic_year, filiere, niveau, semestre, teaching_unit, type_d
             identite_cc = [s["matricule"], s["nom"], s["prenom"]]
             harmonise = next((l for l in lignes_unifiees if l["student"] == nom), {})
             valeur_cc = harmonise.get("cc")
-            if valeur_cc is None:
-                # Repli sur la session CC historique (saisie indépendante).
-                valeur_cc = notes["CC"].get(nom, {}).get("note_cc_moyenne")
+            # Chaque colonne CC reçoit SA note (et non la moyenne recopiée partout).
+            valeurs = harmonise.get("valeurs") or {}
             lignes.append(
-                identite_cc + [credit] + [valeur_cc for _ in cc_columns] + [valeur_cc]
+                identite_cc + [credit]
+                + [valeurs.get("cc:" + (c.get("label") or "")) for c in cc_columns]
+                + [valeur_cc]
             )
         elif type_dexamen == "Examen":
             ex = notes["Examen"].get(nom, {})
@@ -3046,3 +3102,116 @@ def export_evaluations(academic_year, filiere, niveau, semestre, teaching_unit, 
             )
 
     _repondre_xlsx(lignes, "notes_{0}_evaluations.xlsx".format(teaching_unit.replace("/", "-")))
+
+
+# ---------------------------------------------------------------------- #
+#  Modèle Excel pré-rempli et import des notes
+# ---------------------------------------------------------------------- #
+def _colonnes_mode(data, mode):
+    if mode == "rattrapage":
+        return [{"field": "rattrapage", "label": _("Rattrapage")}]
+    return (data.get("colonnes") or {}).get("cc" if mode == "cc" else "examen") or []
+
+
+@frappe.whitelist()
+def modele_saisie(academic_year, filiere, niveau, semestre, teaching_unit, type_dexamen=None, session_examen=None):
+    """Feuille Excel de saisie de l'évaluation : étudiants de la classe, colonnes de la matière (CC1, CC2…,
+    CCTP / EXAM, EXAMTP…) et notes déjà saisies. Une note vaut un nombre sur 20 ou « ABS »."""
+    data = charger_data(academic_year, filiere, niveau, semestre, teaching_unit, type_dexamen, session_examen)
+    mode = _mode_saisie(type_dexamen)
+    colonnes = _colonnes_mode(data, mode)
+    entetes = [_("Matricule"), _("Nom"), _("Prénom")]
+    if mode != "cc":
+        entetes.append(_("Code d'anonymat"))
+    entetes += [c["label"] for c in colonnes]
+    lignes = [entetes]
+    for l in data["lignes"]:
+        if mode == "rattrapage" and (l.get("rattrapage") or {}).get("eligible") is False:
+            continue
+        ligne = [l["matricule"], l["nom"], l["prenom"]]
+        if mode != "cc":
+            ligne.append(l["code_anonyme_rattrapage"] if mode == "rattrapage" else l["code_anonyme"])
+        for c in colonnes:
+            v = (l.get("rattrapage") or {}).get("valeur") if mode == "rattrapage" else (l.get("valeurs") or {}).get(c["field"])
+            ligne.append(v)
+        lignes.append(ligne)
+    _repondre_xlsx(lignes, "saisie_{0}_{1}.xlsx".format(teaching_unit.replace("/", "-"), mode))
+
+
+@frappe.whitelist(methods=["POST"])
+def importer_saisie(academic_year, filiere, niveau, semestre, teaching_unit, file_url, type_dexamen=None,
+                    session_examen=None):
+    """Importe la feuille de saisie (modèle Excel). Les étudiants sont reconnus par leur matricule ; une case
+    vide ne modifie rien ; « ABS » marque un absent. Les mêmes contrôles que la saisie à l'écran s'appliquent
+    (enseignant de la matière, période, anonymat, admissibilité au rattrapage, notes validées)."""
+    from frappe.utils.xlsxutils import read_xlsx_file_from_attached_file
+
+    _verifier_acces_enseignant(teaching_unit, ecriture=True)
+    data = charger_data(academic_year, filiere, niveau, semestre, teaching_unit, type_dexamen, session_examen)
+    mode = _mode_saisie(type_dexamen)
+    colonnes = _colonnes_mode(data, mode)
+    tableau = read_xlsx_file_from_attached_file(file_url=file_url) or []
+    if not tableau:
+        frappe.throw(_("Le fichier est vide."))
+
+    def norme(x):
+        return re.sub(r"\s+", " ", str(x or "")).strip().lower()
+
+    entetes = [norme(h) for h in tableau[0]]
+    if norme(_("Matricule")) not in entetes and "matricule" not in entetes:
+        frappe.throw(_("Colonne « Matricule » introuvable : utilisez le modèle Excel de l'écran de saisie."))
+    i_mat = entetes.index("matricule") if "matricule" in entetes else entetes.index(norme(_("Matricule")))
+    index = {}
+    for c in colonnes:
+        for cle in (norme(c["label"]), norme(c["field"]), norme(c["field"].replace("cc:", ""))):
+            if cle in entetes:
+                index[c["field"]] = entetes.index(cle)
+                break
+    if not index:
+        frappe.throw(_("Aucune colonne de note reconnue. Colonnes attendues : {0}.").format(
+            ", ".join(c["label"] for c in colonnes)))
+
+    par_matricule = {norme(l["matricule"]): l for l in data["lignes"]}
+    rows, ignores = [], []
+    for num, ligne in enumerate(tableau[1:], start=2):
+        if not ligne or all(_est_vide(x) if isinstance(x, str) or x is None else False for x in ligne):
+            continue
+        matricule = norme(ligne[i_mat] if i_mat < len(ligne) else "")
+        l = par_matricule.get(matricule)
+        if not l:
+            ignores.append(_("Ligne {0} : matricule « {1} » inconnu dans cette classe.").format(num, matricule))
+            continue
+        valeurs = {}
+        for field, i in index.items():
+            v = ligne[i] if i < len(ligne) else None
+            if v is None or (isinstance(v, str) and not v.strip()):
+                continue
+            valeurs[field] = v
+        if not valeurs:
+            continue
+        if mode == "rattrapage":
+            rt = l.get("rattrapage") or {}
+            if rt.get("eligible") is False:
+                ignores.append(_("Ligne {0} : {1} n'est pas concerné(e) par le rattrapage.").format(num, l["matricule"]))
+                continue
+            if rt.get("verrouillee"):
+                ignores.append(_("Ligne {0} : note validée de {1} (demande de correction).").format(num, l["matricule"]))
+                continue
+            rows.append({"student": l["student"], "note_examen_rattrapage": valeurs.get("rattrapage"),
+                         "code_anonyme": l.get("code_anonyme_rattrapage") or ""})
+        else:
+            if l.get("verrouillee"):
+                ignores.append(_("Ligne {0} : note validée de {1} (demande de correction).").format(num, l["matricule"]))
+                continue
+            row = {"student": l["student"], "valeurs": valeurs}
+            if mode != "cc":
+                row["code_anonyme"] = l.get("code_anonyme") or ""
+            rows.append(row)
+    if not rows:
+        return {"saved": 0, "ignores": ignores}
+    if mode == "rattrapage":
+        r = enregistrer_rattrapage(academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen)
+    else:
+        r = enregistrer_evaluations(academic_year, filiere, niveau, semestre, teaching_unit, rows,
+                                    "CC" if mode == "cc" else "Examen", session_examen)
+    return {"saved": r.get("saved", 0), "ignores": ignores}

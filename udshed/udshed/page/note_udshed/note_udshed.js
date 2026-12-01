@@ -8,13 +8,12 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	const TYPE_RATTRAPAGE_EVAL = "Rattrapage";
 	const TYPES_EVALUATION = [TYPE_CC_EVAL, TYPE_EXAMEN_EVAL, TYPE_RATTRAPAGE_EVAL];
 
-	// Colonnes d'évaluations de la saisie unifiée (ordre d'affichage).
-	const EVALUATIONS = [
-		{ field: "cc", label: "CC" },
-		{ field: "cctp", label: "CCTP" },
-		{ field: "examtp", label: "EXAMTP" },
-		{ field: "examen", label: "EXAM" },
-	];
+	// Colonnes d'évaluations : fournies par le serveur d'après la formule de la matière
+	// (data.colonnes.cc = CC1, CC2…, CCTP, TP ; data.colonnes.examen = EXAM, EXAMTP, Rapport…).
+	function toutes_colonnes() {
+		const c = (state.data && state.data.colonnes) || {};
+		return (c.cc || []).concat(c.examen || []);
+	}
 
 	const COMPOSANTE_COURT = {
 		"Controle Continu(CC)": "CC",
@@ -61,6 +60,21 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		}
 		const n = Number(v);
 		return Number.isFinite(n) ? n : null;
+	}
+
+	// Valeur saisie normalisée : null (vide), "ABS" (absent, compte 0) ou nombre ; undefined si invalide.
+	function to_val(v) {
+		if (v === null || v === undefined) return null;
+		const s = String(v).trim();
+		if (s === "") return null;
+		if (/^abs(ent)?$/i.test(s)) return "ABS";
+		const n = to_num(s);
+		return n === null ? undefined : n;
+	}
+
+	function val_invalide(v) {
+		const x = to_val(v);
+		return x === undefined || (typeof x === "number" && (x < 0 || x > 20));
 	}
 
 	function esc(s) {
@@ -136,22 +150,9 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	}
 
 	function mode_fields(mode) {
-		// CC -> CC + CCTP ; Examen -> EXAM + EXAMTP. Les composantes TP sont
-		// toujours affichées : les masquer quand la Grade Formula en cours ne
-		// les mentionne pas rendait la saisie impossible, alors que le moteur
-		// les accepte et les stocke (Session Examen Note.note_cctp /
-		// note_examtp). Une formule peut être complétée après coup ; le champ
-		// doit donc exister à l'écran.
-		if (mode === "cc") {
-			return [
-				{ field: "cc", label: "CC" },
-				{ field: "cctp", label: "CCTP" },
-			];
-		}
-		return [
-			{ field: "examen", label: "EXAM" },
-			{ field: "examtp", label: "EXAMTP" },
-		];
+		// Colonnes de l'évaluation affichée, d'après la formule de la matière.
+		const c = (state.data && state.data.colonnes) || {};
+		return (mode === "cc" ? c.cc : c.examen) || [];
 	}
 
 	// ------------------------------------------------------------------
@@ -161,7 +162,8 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	let preview_dirty = {};
 	let autosave_timer = null;
 	let autosave_running = false;
-	const AUTOSAVE_DELAY = 1200;
+	// Enregistrement automatique 2 s après la dernière frappe (et à la sortie d'une case).
+	const AUTOSAVE_DELAY = 2000;
 
 	function preview_val(student, key, fallback) {
 		const pv = state.preview[student];
@@ -181,37 +183,34 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 
 	function fire_preview(student) {
 		if (!state.data || !state.filters.cours || state.busy) return;
-		let args = { student, teaching_unit: state.filters.cours };
+		const ctx = state.data_ctx || {};
+		let args = { student, teaching_unit: ctx.teaching_unit, academic_year: ctx.academic_year, semestre: ctx.semestre };
 		if (is_rattrapage_view()) {
-			const rt = to_num(state.rt_cur[student]);
-			if (rt == null) {
+			const rt = to_val(state.rt_cur[student]);
+			if (rt == null || rt === undefined) {
 				delete state.preview[student];
 				update_preview_cells(student);
 				return;
 			}
-			// On transmet CC (moyenne) et note initiale pour que l'aperçu
-			// reproduise exactement le calcul de la note de rattrapage enregistrée.
-			const rt_note = state.data.notes.Rattrapage[student] || {};
-			const cc = rt_note.note_cc_moyenne != null ? rt_note.note_cc_moyenne : (state.data.notes.CC[student] || {}).note_cc_moyenne;
-			const initiale = rt_note.note_examen;
-			if (cc != null) args.notes_cc = JSON.stringify([{ cc_label: "CC", cc_weight: 1, note_cc: cc }]);
-			if (initiale != null) args.note_examen = initiale;
-			args.note_examen_rattrapage = rt;
+			// Même calcul que l'enregistrement : les autres composantes viennent de la session normale.
+			args.mode = "rattrapage";
+			args.valeurs = JSON.stringify({ rattrapage: rt });
 		} else {
 			const row = state.cur[student] || {};
-			const cc = to_num(row.cc);
-			const cctp = to_num(row.cctp);
-			const examtp = to_num(row.examtp);
-			const examen = to_num(row.examen);
-			if (cc == null && cctp == null && examtp == null && examen == null) {
+			const valeurs = {};
+			let une = false, invalide = false;
+			toutes_colonnes().forEach((c) => {
+				const v = to_val(row[c.field]);
+				if (v === undefined) invalide = true;
+				else if (v !== null) une = true;
+				valeurs[c.field] = v === undefined ? null : v;
+			});
+			if (!une || invalide) {
 				delete state.preview[student];
 				update_preview_cells(student);
 				return;
 			}
-			args.notes_cc = cc == null ? "[]" : JSON.stringify([{ cc_label: "CC", cc_weight: 1, note_cc: cc }]);
-			args.note_cctp = cctp;
-			args.note_examtp = examtp;
-			args.note_examen = examen;
+			args.valeurs = JSON.stringify(valeurs);
 		}
 		frappe.call({
 			method: API + "calculer_apercu",
@@ -234,15 +233,26 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 			const key = $(this).data("pv");
 			const saved = $(this).attr("data-pv-saved");
 			const pv = state.preview[student];
-			if (pv && pv[key] !== undefined && pv[key] !== null && pv[key] !== "") {
+			const resultat = ["note_pct", "note_finale", "grade", "point", "mention"].includes(key);
+			if (pv && resultat && !pv.complete) {
+				// Note incomplète : en attente (aucun résultat partiel).
+				if (key === "note_pct") $(this).html(attente_html(pv.manquantes));
+				else $(this).text("—");
+			} else if (pv && pv[key] !== undefined && pv[key] !== null && pv[key] !== "") {
 				const val = pv[key];
 				if (key === "note_pct") $(this).text(fmt_pct(val));
 				else if (key === "grade" || key === "mention" || key === "type_resultat") $(this).text(val);
 				else $(this).text(fmt_num(val));
-			} else if (saved !== undefined && saved !== "") {
-				$(this).text(saved);
+			} else if (saved !== undefined) {
+				$(this).html(saved === "" ? "—" : saved);
 			}
 		});
+	}
+
+	function attente_html(manquantes) {
+		const m = (manquantes || []).join(", ");
+		return '<span class="sn-attente" title="' + esc(m ? __("Manque : {0}", [m]) : "") + '">' +
+			esc(__("En attente")) + (m ? '<small> — ' + esc(m) + "</small>" : "") + "</span>";
 	}
 
 	// ------------------------------------------------------------------
@@ -340,6 +350,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		options: [""],
 		reqd: 1,
 		change: () => {
+			flush_autosave();
 			read_filters();
 			if (state.filters.cours) {
 				load_data();
@@ -354,8 +365,10 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		fieldtype: "Select",
 		options: TYPES_EVALUATION,
 		change: () => {
+			// Chaque évaluation a ses colonnes, sa session et (au rattrapage) ses étudiants admissibles.
+			flush_autosave();
 			read_filters();
-			if (state.filters.cours) render();
+			if (state.filters.cours) load_data();
 		},
 	});
 
@@ -374,6 +387,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		reqd: 0,
 		depends_on: "eval:doc.cours",
 		change: () => {
+			flush_autosave();
 			read_filters();
 			load_data();
 		},
@@ -430,7 +444,9 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	}
 
 	function clear_data() {
+		flush_autosave();
 		state.data = null;
+		state.data_ctx = null;
 		state.cur = {};
 		state.snap = {};
 		state.rt_cur = {};
@@ -632,6 +648,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	// data loading
 	// ------------------------------------------------------------------
 	function load_data() {
+		flush_autosave();
 		read_filters();
 		if (!state.filters.cours) return;
 		show_banner(__("Chargement des notes..."));
@@ -651,12 +668,24 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 			freeze_message: __("Chargement des notes..."),
 			callback: (r) => {
 				state.data = r.message;
+				// Contexte de saisie figé au chargement : l'enregistrement automatique l'utilise même si
+				// les filtres changent entre-temps (les notes partent toujours dans la bonne classe).
+				state.data_ctx = {
+					academic_year: state.filters.academic_year,
+					filiere: state.filters.filiere,
+					niveau: state.filters.niveau,
+					semestre: state.filters.semestre,
+					teaching_unit: state.filters.cours,
+					mode: selected_mode(),
+				};
 				hide_banner();
 				load_state();
 				state.preview = {};
 				preview_dirty = {};
 				remplir_selecteur_session();
+				state.data_ctx.session_examen = session_cible();
 				render();
+				proposer_restauration();
 			},
 			error: (e) => {
 				console.error("[note-udshed] charger_data ERROR =", e);
@@ -670,10 +699,8 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	// Le sélecteur n'est utile qu'à partir de 2 sessions : masqué sinon, pour
 	// ne pas encombrer l'écran dans le cas courant d'une session unique.
 	function session_cle_courante() {
-		const mode = selected_mode();
-		if (mode === "cc") return "cc";
-		if (mode === "rattrapage") return "rattrapage";
-		return "normale";
+		// Le contrôle continu est porté par la session normale.
+		return selected_mode() === "rattrapage" ? "rattrapage" : "normale";
 	}
 
 	function sessions_disponibles() {
@@ -722,23 +749,104 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		state.snap = {};
 		state.rt_cur = {};
 		state.rt_snap = {};
-		const notes_rt = (state.data && state.data.notes && state.data.notes.Rattrapage) || {};
+		const colonnes = toutes_colonnes();
 		(state.data.lignes || []).forEach((ligne) => {
-			const map = {};
-			EVALUATIONS.forEach((e) => {
-				const v = ligne[e.field];
-				map[e.field] = v == null ? "" : String(v);
+			const valeurs = ligne.valeurs || {};
+			const map = {}, snap = {};
+			colonnes.forEach((c) => {
+				const v = valeurs[c.field];
+				map[c.field] = v == null ? "" : String(v);
+				snap[c.field] = v == null ? null : to_val(v);
 			});
 			state.cur[ligne.student] = map;
-			state.snap[ligne.student] = EVALUATIONS.reduce((acc, e) => {
-				acc[e.field] = to_num(ligne[e.field]);
-				return acc;
-			}, {});
-			const rt = notes_rt[ligne.student];
-			state.rt_cur[ligne.student] = rt && rt.note_examen_rattrapage != null ? String(rt.note_examen_rattrapage) : "";
-			state.rt_snap[ligne.student] = rt && rt.note_examen_rattrapage != null ? to_num(rt.note_examen_rattrapage) : null;
+			state.snap[ligne.student] = snap;
+			const rt = (ligne.rattrapage || {}).valeur;
+			state.rt_cur[ligne.student] = rt == null ? "" : String(rt);
+			state.rt_snap[ligne.student] = rt == null ? null : to_val(rt);
 		});
 	}
+
+	// ------------------------------------------------------------------
+	// copie de secours locale (navigateur) des notes non enregistrées
+	// ------------------------------------------------------------------
+	function cle_secours(ctx) {
+		ctx = ctx || state.data_ctx;
+		if (!ctx) return null;
+		return "udshed-saisie:" + [ctx.academic_year, ctx.filiere, ctx.niveau, ctx.semestre, ctx.teaching_unit,
+			ctx.mode, ctx.session_examen || ""].join("|");
+	}
+
+	function lire_secours(cle) {
+		try {
+			return JSON.parse(localStorage.getItem(cle) || "null");
+		} catch (e) {
+			return null;
+		}
+	}
+
+	function ecrire_secours() {
+		const cle = cle_secours();
+		if (!cle) return;
+		const contenu = {};
+		(state.data.students || []).forEach((s) => {
+			if (is_rattrapage_view()) {
+				if (to_val(state.rt_cur[s.student]) !== state.rt_snap[s.student]) contenu[s.student] = { rattrapage: state.rt_cur[s.student] };
+			} else if (row_changed(s.student)) {
+				contenu[s.student] = Object.assign({}, state.cur[s.student]);
+			}
+		});
+		try {
+			if (Object.keys(contenu).length) localStorage.setItem(cle, JSON.stringify({ le: Date.now(), notes: contenu }));
+			else localStorage.removeItem(cle);
+		} catch (e) {
+			/* stockage indisponible : la saisie continue sans copie de secours */
+		}
+	}
+
+	function proposer_restauration() {
+		const cle = cle_secours();
+		const secours = cle && lire_secours(cle);
+		if (!secours || !secours.notes) return;
+		const differences = Object.keys(secours.notes).filter((student) => {
+			if (!state.cur[student]) return false;
+			const n = secours.notes[student];
+			if (is_rattrapage_view()) return to_val(n.rattrapage) !== state.rt_snap[student];
+			return Object.keys(n).some((f) => f in state.cur[student] && to_val(n[f]) !== to_val(state.cur[student][f]));
+		});
+		if (!differences.length) {
+			try { localStorage.removeItem(cle); } catch (e) { /* ignore */ }
+			return;
+		}
+		frappe.confirm(
+			__("{0} note(s) saisie(s) sur ce poste n'ont pas été enregistrées (coupure, fermeture de la page…). Les restaurer et les enregistrer maintenant ?", [differences.length]),
+			() => {
+				differences.forEach((student) => {
+					const n = secours.notes[student];
+					if (is_rattrapage_view()) state.rt_cur[student] = n.rattrapage == null ? "" : String(n.rattrapage);
+					else Object.keys(n).forEach((f) => { if (f in state.cur[student]) state.cur[student][f] = n[f]; });
+				});
+				render();
+				flush_autosave();
+			},
+			() => {
+				try { localStorage.removeItem(cle); } catch (e) { /* ignore */ }
+			}
+		);
+	}
+
+	function notes_en_attente() {
+		if (!state.data) return false;
+		return (state.data.students || []).some((s) =>
+			row_changed(s.student) || to_val(state.rt_cur[s.student]) !== state.rt_snap[s.student]);
+	}
+
+	// Avant de quitter la page avec des notes non enregistrées : avertissement du navigateur.
+	window.addEventListener("beforeunload", (e) => {
+		if (!notes_en_attente()) return;
+		flush_autosave();
+		e.preventDefault();
+		e.returnValue = "";
+	});
 
 	function ue_credits() {
 		return state.data && state.data.ue_info && state.data.ue_info.credits != null ? state.data.ue_info.credits : "";
@@ -784,7 +892,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	function row_changed(student) {
 		const cur = state.cur[student] || {};
 		const snap = state.snap[student] || {};
-		return EVALUATIONS.some((e) => to_num(cur[e.field]) !== snap[e.field]);
+		return toutes_colonnes().some((c) => to_val(cur[c.field]) !== (snap[c.field] === undefined ? null : snap[c.field]));
 	}
 
 	// ------------------------------------------------------------------
@@ -896,8 +1004,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	function render_info() {
 		const ue = state.data.ue_info || {};
 		const enseignant_names = (ue.enseignants || []).map((e) => e.full_name || e.name).filter(Boolean);
-		const combinaison_labels = ((state.data.formule || {}).combinaison || "")
-			.split(" + ")
+		const combinaison_labels = (((state.data.formule || {}).requises) || [])
 			.map((c) => COMPOSANTE_COURT[c.trim()] || c.trim())
 			.filter(Boolean);
 		const initials = (name) =>
@@ -959,7 +1066,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	function active_session_info() {
 		if (!state.data || !state.data.sessions) return null;
 		const mode = selected_mode();
-		if (mode === "cc") return state.data.sessions.cc || null;
+		if (mode === "cc") return state.data.sessions.normale || null;
 		if (mode === "rattrapage") return state.data.sessions.rattrapage || null;
 		return state.data.sessions.normale || null;
 	}
@@ -969,6 +1076,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		const is_rt = mode === "rattrapage";
 		const is_cc = mode === "cc";
 		const session = active_session_info();
+		const modifiable = !(state.data && state.data.modifiable === false);
 		const pdf_msg = is_rt ? null : formule_complete_msg();
 		const pdf_disabled = is_rt ? false : !!pdf_msg;
 		const planifie = !!session && session.planifie !== false;
@@ -989,9 +1097,13 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 						"&#128196; " + __("Feuille de saisie") +
 						"</button>"
 					: "") +
-				(is_rt
-					? '<button type="button" class="btn btn-default btn-sm sn-btn sn-btn-modele">' + __("Modèle Excel") + "</button>"
-					: '') +
+				(is_cc && modifiable
+					? '<button type="button" class="btn btn-default btn-sm sn-btn sn-btn-colonnes-cc">' + __("Colonnes CC") + "</button>"
+					: "") +
+				'<button type="button" class="btn btn-default btn-sm sn-btn sn-btn-modele">&#128229; ' + __("Modèle Excel") + "</button>" +
+				(modifiable
+					? '<button type="button" class="btn btn-default btn-sm sn-btn sn-btn-importer">&#128228; ' + __("Importer Excel") + "</button>"
+					: "") +
 				'<span class="sn-toolbar-sep"></span>' +
 				'<button type="button" class="btn btn-default btn-sm sn-btn sn-btn-pdf" ' + (pdf_disabled ? "disabled title=\"" + esc(pdf_msg) + "\"" : "") + ">" +
 					"&#128196; " + __("Télécharger PDF") +
@@ -1065,138 +1177,131 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	// ------------------------------------------------------------------
 	function render_ev(mode) {
 		const is_cc = mode === "cc";
-		// Cellules en lecture seule quand la session affichée est publiée.
-		// Le code d'anonymat ne doit apparaître QUE lorsque le mode anonyme est
-		// réellement actif. Le CC reste toujours nominatif (pas de bouton
-		// « mode anonyme » dans ce mode), donc `state.anonyme` est forcé à faux
-		// ici pour éviter qu'un mode anonyme laissé actif depuis l'Examen ne
-		// fasse fuiter des codes dans le CC.
+		// Le CC reste toujours nominatif : le mode anonyme ne vaut que pour l'examen.
 		const anon = !is_cc && state.anonyme;
 		const fields = mode_fields(mode);
+		const modifiable = !(state.data && state.data.modifiable === false);
+		const plusieurs_cc = is_cc && fields.filter((e) => e.type === "cc").length > 1;
 		const headers =
 			"<th>" + __("N°") + "</th>" +
 			"<th>" + __(anon ? "Code" : "Matricule") + "</th>" +
 			"<th>" + __(anon ? "Étudiant (anonyme)" : "Nom et Prénoms") + "</th>" +
-			fields.map((e) => '<th class="sn-ev-head">' + esc(e.label) + "</th>").join("") +
+			fields.map((e) => '<th class="sn-ev-head" title="' + esc(e.coefficient != null ? __("Coefficient {0}", [e.coefficient]) : "") + '">' + esc(e.label) + "</th>").join("") +
+			(plusieurs_cc ? "<th>" + __("Moy. CC") + "</th>" : "") +
 			"<th>" + __("MOY (%)") + "</th><th>" + __("GRD") + "</th><th>" + __("PTS") + "</th>";
 
 		const body = (state.data.lignes || [])
 			.map((ligne, idx) => {
 				const row = state.cur[ligne.student] || {};
 				const inputs = fields
-					.map(
-						(e) =>
-							'<td class="sn-num"><input type="number" class="sn-note sn-ev-note" data-student="' +
-							esc(ligne.student) +
-							'" data-field="' +
-							esc(e.field) +
-							'" min="0" max="20" step="0.25" value="' +
-							esc(row[e.field] || "") +
-							'"></td>'
-					)
+					.map((e) => {
+						const verrou = ligne.verrouillee
+							? __("Note validée : modification par demande de correction.")
+							: e.field === "examen" && ligne.examen_leve
+							? __("Note issue des copies anonymes : modification par demande de correction.")
+							: "";
+						const v = row[e.field] || "";
+						return (
+							'<td class="sn-num"><input type="text" inputmode="decimal" autocomplete="off" class="sn-note sn-ev-note' +
+							(val_invalide(v) ? " sn-invalide" : "") + '" data-student="' + esc(ligne.student) +
+							'" data-field="' + esc(e.field) + '" value="' + esc(v) + '" placeholder="—"' +
+							(verrou ? ' disabled title="' + esc(verrou) + '"' : "") + (!modifiable ? " disabled" : "") + "></td>"
+						);
+					})
 					.join("");
+				const moy_cc = plusieurs_cc
+					? '<td class="sn-num" data-pv-student="' + esc(ligne.student) + '" data-pv="note_cc_moyenne" data-pv-saved="' +
+						esc(fmt_num(ligne.cc)) + '">' + fmt_num(preview_val(ligne.student, "note_cc_moyenne", ligne.cc)) + "</td>"
+					: "";
+				const resultat = ligne.complete ? fmt_pct(ligne.note_pct) : attente_html(ligne.manquantes);
 				return (
-					"<tr>" +
-					'<td class="sn-num">' + (idx + 1) + "</td>" +
+					"<tr" + (ligne.verrouillee ? ' class="sn-verrou"' : "") + ">" +
+					'<td class="sn-num">' + (idx + 1) + (ligne.verrouillee ? ' <span title="' + esc(__("Note validée")) + '">&#128274;</span>' : "") + "</td>" +
 					'<td class="sn-mono">' + esc(anon ? ligne.code_anonyme : ligne.matricule) + "</td>" +
 					"<td" + (anon ? ' class="sn-anon"' : "") + ">" + esc(anon ? "Anonyme" : lbl_nom(ligne)) + "</td>" +
-					inputs +
+					inputs + moy_cc +
 					'<td class="sn-num sn-strong" data-pv-student="' + esc(ligne.student) + '" data-pv="note_pct" data-pv-saved="' +
-					esc(fmt_pct(ligne.note_pct)) +
-					'">' +
-					fmt_pct(preview_val(ligne.student, "note_pct", ligne.note_pct)) +
-					"</td>" +
-					'<td data-pv-student="' + esc(ligne.student) + '" data-pv="grade" data-pv-saved="' +
-					esc(ligne.grade || "") +
-					'">' +
-					esc(preview_val(ligne.student, "grade", ligne.grade || "")) +
-					"</td>" +
+					esc(resultat) + '">' + resultat + "</td>" +
+					'<td data-pv-student="' + esc(ligne.student) + '" data-pv="grade" data-pv-saved="' + esc(ligne.grade || "") + '">' +
+					esc(ligne.grade || "—") + "</td>" +
 					'<td class="sn-num" data-pv-student="' + esc(ligne.student) + '" data-pv="point" data-pv-saved="' +
-					esc(fmt_num(ligne.point)) +
-					'">' +
-					fmt_num(preview_val(ligne.student, "point", ligne.point)) +
-					"</td>" +
+					esc(ligne.complete ? fmt_num(ligne.point) : "") + '">' + (ligne.complete ? fmt_num(ligne.point) : "—") + "</td>" +
 					"</tr>"
 				);
 			})
 			.join("");
 
 		const nb_cols = (headers.match(/<th(?:\s|>)/g) || []).length;
+		const aide = '<div class="sn-aide">' + esc(__("Saisissez une note sur 20, ou « ABS » pour un absent (compté 0). Une note reste « en attente » tant qu'une évaluation prévue manque.")) + "</div>";
 		tableWrap.html(
-			'<table class="sn-table"><thead><tr>' +
+			aide + '<table class="sn-table"><thead><tr>' +
 				headers +
 				"</tr></thead><tbody>" +
 				(body || '<tr><td colspan="' + nb_cols + '" class="sn-norows">' + __("Aucun étudiant inscrit à ce cours dans ce contexte académique.") + "</td></tr>") +
 				"</tbody></table>"
 		);
+		Object.keys(state.preview).forEach(update_preview_cells);
 		bind_table_events();
 	}
 
 	// ------------------------------------------------------------------
-	// tableau rattrapage
+	// tableau rattrapage : seuls les étudiants admissibles sont saisissables
 	// ------------------------------------------------------------------
 	function render_rattrapage() {
-		const notes_cc = (state.data.notes && state.data.notes.CC) || {};
-		const notes_rt = (state.data.notes && state.data.notes.Rattrapage) || {};
 		const anon = state.anonyme;
-		// Cellules en lecture seule quand la session affichée est publiée.
-
-
+		const modifiable = !(state.data && state.data.modifiable === false);
 		const headers = [__(anon ? "Code" : "Matricule"), __(anon ? "Étudiant (anonyme)" : "Étudiant"), __("Moy. CC"), __("Session examen"), __("Session rattrapage"), __("Note retenue"), __("Note finale"), __("%"), __("Grade"), __("Points")];
 		const headerHtml = headers.map((h) => "<th>" + esc(h) + "</th>").join("");
+		const lignes = state.data.lignes || [];
+		const nb_admissibles = lignes.filter((l) => (l.rattrapage || {}).eligible !== false).length;
 
-		const body = (state.data.lignes || [])
+		const body = lignes
 			.map((ligne) => {
-				const cc = notes_cc[ligne.student] || {};
-				const rt = notes_rt[ligne.student] || {};
-				const cc_moy = rt.note_cc_moyenne != null ? rt.note_cc_moyenne : cc.note_cc_moyenne;
+				const rt = ligne.rattrapage || {};
+				const non_concerne = rt.eligible === false;
 				const v = state.rt_cur[ligne.student] || "";
-				const src = rt;
-			return (
-				"<tr>" +
-				'<td class="sn-mono">' + esc(anon ? ligne.code_anonyme_rattrapage : ligne.matricule) + "</td>" +
-				"<td" + (anon ? ' class="sn-anon"' : "") + ">" + esc(anon ? "Anonyme" : lbl_nom(ligne)) + "</td>" +
-				'<td class="sn-num">' + fmt_num(cc_moy) + "</td>" +
-					'<td class="sn-num">' + fmt_num(rt.note_examen) + "</td>" +
-					'<td class="sn-num"><input type="number" class="sn-note sn-rt-note" data-student="' + esc(ligne.student) +
-					'" min="0" max="20" step="0.25" value="' + esc(v) + '"></td>' +
+				const verrou = non_concerne
+					? __("Non concerné : matière ou unité validée en session normale.")
+					: rt.verrouillee
+					? __("Note validée : modification par demande de correction.")
+					: rt.leve
+					? __("Note issue des copies anonymes : modification par demande de correction.")
+					: "";
+				const saisi = rt.valeur !== null && rt.valeur !== undefined;
+				const resultat = rt.complete ? fmt_pct(rt.note_pct) : (non_concerne || !saisi ? "—" : attente_html(rt.manquantes));
+				return (
+					"<tr" + (non_concerne ? ' class="sn-non-concerne"' : "") + ">" +
+					'<td class="sn-mono">' + esc(anon ? ligne.code_anonyme_rattrapage : ligne.matricule) + "</td>" +
+					"<td" + (anon ? ' class="sn-anon"' : "") + ">" + esc(anon ? "Anonyme" : lbl_nom(ligne)) +
+					(non_concerne ? ' <small class="text-muted">— ' + esc(__("non concerné")) + "</small>" : "") + "</td>" +
+					'<td class="sn-num">' + fmt_num(rt.note_cc_moyenne != null ? rt.note_cc_moyenne : ligne.cc) + "</td>" +
+					'<td class="sn-num">' + fmt_num(rt.note_examen != null ? rt.note_examen : ligne.examen) + "</td>" +
+					'<td class="sn-num"><input type="text" inputmode="decimal" autocomplete="off" class="sn-note sn-rt-note' +
+					(val_invalide(v) ? " sn-invalide" : "") + '" data-student="' + esc(ligne.student) + '" value="' + esc(v) + '" placeholder="—"' +
+					(verrou ? ' disabled title="' + esc(verrou) + '"' : "") + (!modifiable ? " disabled" : "") + "></td>" +
 					'<td class="sn-num sn-strong" data-pv-student="' + esc(ligne.student) + '" data-pv="note_examen_active" data-pv-saved="' +
-					esc(fmt_num(src.note_examen_active)) +
-					'">' +
-					fmt_num(preview_val(ligne.student, "note_examen_active", src.note_examen_active)) +
-					"</td>" +
+					esc(fmt_num(rt.note_examen_active)) + '">' + fmt_num(preview_val(ligne.student, "note_examen_active", rt.note_examen_active)) + "</td>" +
 					'<td class="sn-num sn-strong" data-pv-student="' + esc(ligne.student) + '" data-pv="note_finale" data-pv-saved="' +
-					esc(fmt_num(src.note_finale)) +
-					'">' +
-					fmt_num(preview_val(ligne.student, "note_finale", src.note_finale)) +
-					"</td>" +
+					esc(fmt_num(rt.note_finale)) + '">' + fmt_num(rt.note_finale) + "</td>" +
 					'<td class="sn-num sn-strong" data-pv-student="' + esc(ligne.student) + '" data-pv="note_pct" data-pv-saved="' +
-					esc(fmt_pct(src.note_pct)) +
-					'">' +
-					fmt_pct(preview_val(ligne.student, "note_pct", src.note_pct)) +
-					"</td>" +
-					'<td data-pv-student="' + esc(ligne.student) + '" data-pv="grade" data-pv-saved="' +
-					esc(src.grade || "") +
-					'">' +
-					esc(preview_val(ligne.student, "grade", src.grade || "")) +
-					"</td>" +
+					esc(resultat) + '">' + resultat + "</td>" +
+					'<td data-pv-student="' + esc(ligne.student) + '" data-pv="grade" data-pv-saved="' + esc(rt.grade || "") + '">' + esc(rt.grade || "—") + "</td>" +
 					'<td class="sn-num" data-pv-student="' + esc(ligne.student) + '" data-pv="point" data-pv-saved="' +
-					esc(fmt_num(src.point)) +
-					'">' +
-					fmt_num(preview_val(ligne.student, "point", src.point)) +
-					"</td>" +
+					esc(rt.complete ? fmt_num(rt.point) : "") + '">' + (rt.complete ? fmt_num(rt.point) : "—") + "</td>" +
 					"</tr>"
 				);
 			})
 			.join("");
 
 		tableWrap.html(
+			'<div class="sn-aide">' + esc(__("{0} étudiant(s) concerné(s) par le rattrapage (matière non validée dans une unité non validée). Saisissez la note sur 20 ou « ABS ».", [nb_admissibles])) + "</div>" +
 			'<table class="sn-table"><thead><tr>' +
 				headerHtml +
 				"</tr></thead><tbody>" +
 				(body || '<tr><td colspan="' + headers.length + '" class="sn-norows">' + __("Aucun étudiant inscrit à ce cours dans ce contexte académique.") + "</td></tr>") +
 				"</tbody></table>"
 		);
+		Object.keys(state.preview).forEach(update_preview_cells);
 		bind_table_events();
 	}
 
@@ -1220,6 +1325,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 			const input = $(e.currentTarget);
 			const student = input.data("student");
 			const value = input.val();
+			input.toggleClass("sn-invalide", val_invalide(value));
 			if (input.hasClass("sn-ev-note")) {
 				const field = input.data("field");
 				if (!state.cur[student]) state.cur[student] = {};
@@ -1227,6 +1333,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 			} else if (input.hasClass("sn-rt-note")) {
 				state.rt_cur[student] = value;
 			}
+			ecrire_secours();
 			schedule_preview(student);
 			schedule_autosave();
 		});
@@ -1234,78 +1341,81 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		tableWrap.on("blur", ".sn-note", () => {
 			flush_autosave();
 		});
+		// Entrée : case suivante (saisie rapide au clavier).
+		tableWrap.off("keydown", ".sn-note");
+		tableWrap.on("keydown", ".sn-note", function (e) {
+			if (e.key !== "Enter") return;
+			e.preventDefault();
+			const champs = tableWrap.find(".sn-note:not([disabled])");
+			champs.eq(champs.index(this) + 1).focus().select();
+		});
 	}
 
 	// ------------------------------------------------------------------
 	// saving
 	// ------------------------------------------------------------------
-	function validate_notes(items) {
-		const problems = [];
-		items.forEach((it) => {
-			if (it.value == null) return;
-			if (it.value < 0 || it.value > 20) {
-				problems.push(esc(it.label) + " : " + it.value);
-			}
+	// Lignes à envoyer : uniquement les étudiants modifiés, colonnes de l'évaluation affichée.
+	function lignes_a_envoyer(is_rt, avec_invalides) {
+		const students = (state.data && state.data.students) || [];
+		const rows = [];
+		const invalides = [];
+		const lignes = {};
+		(state.data.lignes || []).forEach((l) => (lignes[l.student] = l));
+		if (is_rt) {
+			students.forEach((s) => {
+				const brut = state.rt_cur[s.student];
+				const v = to_val(brut);
+				if (v === state.rt_snap[s.student]) return;
+				if (val_invalide(brut)) {
+					invalides.push(esc(s.matricule) + " : " + esc(brut));
+					return;
+				}
+				const ligne = lignes[s.student] || {};
+				rows.push({ student: s.student, note_examen_rattrapage: v, code_anonyme: ligne.code_anonyme_rattrapage || "" });
+			});
+			return avec_invalides ? { rows, invalides } : rows;
+		}
+		const mode = (state.data_ctx && state.data_ctx.mode) || selected_mode();
+		const fields = mode_fields(mode);
+		students.forEach((s) => {
+			if (!row_changed(s.student)) return;
+			const row = state.cur[s.student] || {};
+			const valeurs = {};
+			let ok = true;
+			fields.forEach((e) => {
+				if (val_invalide(row[e.field])) {
+					ok = false;
+					invalides.push(esc(s.matricule) + " — " + esc(e.label) + " : " + esc(row[e.field]));
+				}
+				valeurs[e.field] = to_val(row[e.field]);
+			});
+			if (!ok) return;
+			const entry = { student: s.student, valeurs };
+			if (mode !== "cc") entry.code_anonyme = (lignes[s.student] || {}).code_anonyme || "";
+			rows.push(entry);
 		});
-		return problems;
+		return avec_invalides ? { rows, invalides } : rows;
 	}
 
 	function save_evaluations() {
 		if (!state.data || state.busy) return;
-		const mode = selected_mode();
-		const is_cc = mode === "cc";
-		const fields = mode_fields(mode);
-		const problems = [];
-		const rows = [];
-		state.data.students.forEach((s) => {
-			const row = state.cur[s.student] || {};
-			fields.forEach((e) => {
-				const v = to_num(row[e.field]);
-				if (v != null && (v < 0 || v > 20)) {
-					problems.push(esc(s.matricule) + " — " + esc(e.label) + " : " + v);
-				}
-			});
-			if (row_changed(s.student)) {
-				const entry = { student: s.student };
-				if (is_cc) {
-					entry.cc = to_num(row.cc);
-					entry.note_cctp = to_num(row.cctp);
-				} else {
-					entry.note_examen = to_num(row.examen);
-					entry.note_examtp = to_num(row.examtp);
-					const ligne = (state.data.lignes || []).find((l) => l.student === s.student);
-					entry.code_anonyme = ligne ? ligne.code_anonyme || "" : "";
-				}
-				rows.push(entry);
-			}
-		});
-		if (problems.length) {
-			msg_error(
-				__("Notes invalides (doivent être entre 0 et 20) :") +
-					"<ul><li>" +
-					problems.slice(0, 10).join("</li><li>") +
-					"</li></ul>"
-			);
+		const { rows, invalides } = lignes_a_envoyer(false, true);
+		if (invalides.length) {
+			msg_error(__("Notes invalides (un nombre entre 0 et 20, ou ABS) :") + "<ul><li>" + invalides.slice(0, 10).join("</li><li>") + "</li></ul>");
 			return;
 		}
 		if (!rows.length) {
 			toast(__("Aucune évaluation à enregistrer."), "blue");
 			return;
 		}
-		do_save("enregistrer_evaluations", rows, { type_dexamen: is_cc ? "CC" : "Examen" });
+		do_save("enregistrer_evaluations", rows, { type_dexamen: selected_mode() === "cc" ? "CC" : "Examen" });
 	}
 
 	function save_rattrapage() {
 		if (!state.data || state.busy) return;
-		const problems = [];
-		const rows = [];
-		state.data.students.forEach((s) => {
-			const v = to_num(state.rt_cur[s.student]);
-			if (v != null && (v < 0 || v > 20)) problems.push(esc(s.matricule) + " : " + v);
-			if (v !== state.rt_snap[s.student]) rows.push({ student: s.student, note_examen_rattrapage: v });
-		});
-		if (problems.length) {
-			msg_error(__("Notes de rattrapage invalides (doivent être entre 0 et 20) : ") + problems.join(" ; "));
+		const { rows, invalides } = lignes_a_envoyer(true, true);
+		if (invalides.length) {
+			msg_error(__("Notes de rattrapage invalides (un nombre entre 0 et 20, ou ABS) : ") + invalides.join(" ; "));
 			return;
 		}
 		if (!rows.length) {
@@ -1319,7 +1429,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		clearTimeout(autosave_timer);
 		const periode = etat_saisie();
 		if (periode && !periode.ouverte) return;  // saisie fermée : pas d'enregistrement automatique
-		if (state.busy || autosave_running || !state.data || !state.filters.cours) return;
+		if (state.busy || autosave_running || !state.data || !state.data_ctx) return;
 		autosave_timer = setTimeout(run_autosave, AUTOSAVE_DELAY);
 	}
 
@@ -1329,79 +1439,59 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	}
 
 	function pending_autosave_rows(is_rt) {
-		const students = (state.data && state.data.students) || [];
-		const rows = [];
-		if (is_rt) {
-			students.forEach((s) => {
-				const v = to_num(state.rt_cur[s.student]);
-				if (v === state.rt_snap[s.student]) return;
-				if (v != null && (v < 0 || v > 20)) return;
-				rows.push({ student: s.student, note_examen_rattrapage: v });
-			});
-			return rows;
-		}
-		const mode = selected_mode();
-		const is_cc = mode === "cc";
-		const fields = mode_fields(mode);
-		students.forEach((s) => {
-			if (!row_changed(s.student)) return;
-			const row = state.cur[s.student] || {};
-			const c = { student: s.student };
-			if (is_cc) {
-				c.cc = to_num(row.cc);
-				c.note_cctp = to_num(row.cctp);
-			} else {
-				c.note_examen = to_num(row.examen);
-				c.note_examtp = to_num(row.examtp);
-				const ligne = (state.data.lignes || []).find((l) => l.student === s.student);
-				c.code_anonyme = ligne ? ligne.code_anonyme || "" : "";
-			}
-			const vals = fields.map((e) => to_num(row[e.field]));
-			if (vals.some((v) => v != null && (v < 0 || v > 20))) return;
-			rows.push(c);
-		});
-		return rows;
+		return state.data ? lignes_a_envoyer(is_rt, false) : [];
+	}
+
+	function args_contexte(rows, extra) {
+		const ctx = state.data_ctx || {};
+		return Object.assign({
+			academic_year: ctx.academic_year,
+			filiere: ctx.filiere,
+			niveau: ctx.niveau,
+			semestre: ctx.semestre,
+			teaching_unit: ctx.teaching_unit,
+			// La session affichée : l'enregistrement va exactement là où l'écran montre les notes.
+			session_examen: ctx.session_examen || null,
+			rows,
+		}, extra || {});
 	}
 
 	function run_autosave() {
-		if (state.busy || autosave_running || !state.data || !state.filters.cours) return;
-		const is_rt = is_rattrapage_view();
+		if (state.busy || autosave_running || !state.data || !state.data_ctx) return;
+		const periode = etat_saisie();
+		if (periode && !periode.ouverte) return;
+		if (state.data.modifiable === false) return;
+		const is_rt = state.data_ctx.mode === "rattrapage";
 		const rows = pending_autosave_rows(is_rt);
 		if (!rows.length) return;
 		autosave_running = true;
+		const cle = cle_secours();
+		const data = state.data;
 		page.set_indicator(__("Enregistrement auto..."), "orange");
-		const args = {
-			academic_year: state.filters.academic_year,
-			filiere: state.filters.filiere,
-			niveau: state.filters.niveau,
-			semestre: state.filters.semestre,
-			teaching_unit: state.filters.cours,
-			rows,
-		};
-		if (!is_rt) args.type_dexamen = selected_mode() === "cc" ? "CC" : "Examen";
+		const extra = is_rt ? {} : { type_dexamen: state.data_ctx.mode === "cc" ? "CC" : "Examen" };
 		frappe.call({
 			method: API + (is_rt ? "enregistrer_rattrapage" : "enregistrer_evaluations"),
-			args,
+			args: args_contexte(rows, extra),
 			callback: () => {
 				autosave_running = false;
-				page.set_indicator(__("Prêt"), "green");
+				page.set_indicator(__("Enregistré"), "green");
+				if (state.data !== data) return;  // contexte changé entre-temps : rien à mettre à jour
 				rows.forEach((row) => {
-					const student = row.student;
 					if (is_rt) {
-						state.rt_snap[student] = to_num(state.rt_cur[student]);
+						state.rt_snap[row.student] = row.note_examen_rattrapage;
 					} else {
-						const cur = state.cur[student] || {};
-						state.snap[student] = EVALUATIONS.reduce((acc, e) => {
-							acc[e.field] = to_num(cur[e.field]);
-							return acc;
-						}, {});
+						Object.keys(row.valeurs).forEach((f) => (state.snap[row.student][f] = row.valeurs[f]));
 					}
 				});
+				ecrire_secours();
 				if (pending_autosave_rows(is_rt).length) schedule_autosave();
 			},
-			error: () => {
+			error: (r) => {
 				autosave_running = false;
-				page.set_indicator(__("Échec d'enregistrement"), "red");
+				// Raison visible ; les notes restent à l'écran et dans la copie de secours du navigateur.
+				const raison = frappe.utils.strip_html(error_message(r && r.responseJSON ? r.responseJSON : r) || "");
+				page.set_indicator(__("Non enregistré : {0}", [raison.slice(0, 80)]), "red");
+				if (cle) ecrire_secours();
 			},
 		});
 	}
@@ -1411,27 +1501,14 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		set_busy(true);
 		frappe.call({
 			method: API + method,
-			args: Object.assign(
-				{
-					academic_year: state.filters.academic_year,
-					filiere: state.filters.filiere,
-					niveau: state.filters.niveau,
-					semestre: state.filters.semestre,
-					teaching_unit: state.filters.cours,
-					// Écrit dans la session affichée, et non dans celle que le
-					// backend déduirait : sans cela, un sélecteur de session
-					//porterait à l'écran et l'enregistrement irait ailleurs.
-					session_examen: session_cible(),
-					rows: rows,
-				},
-				extra
-			),
+			args: args_contexte(rows, extra),
 			freeze: true,
 			freeze_message: __("Enregistrement des notes..."),
 			callback: (r) => {
 				state.busy = false;
 				set_busy(false);
 				const n = r.message && r.message.saved != null ? r.message.saved : rows.length;
+				try { localStorage.removeItem(cle_secours()); } catch (e) { /* ignore */ }
 				toast(__("{0} note(s) enregistrée(s).", [n]), "green");
 				load_data();
 			},
@@ -1478,8 +1555,76 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		});
 	}
 
+	// Modèle Excel pré-rempli (étudiants de la classe, colonnes de l'évaluation, notes déjà saisies).
 	function export_modele() {
-		api_download(API + "export_modele", { type_dexamen: TYPE_RATTRAPAGE });
+		if (!state.data_ctx) return;
+		api_download(API + "modele_saisie", Object.assign({}, state.data_ctx, { type_dexamen: active_type(), mode: undefined }));
+	}
+
+	function importer_excel() {
+		if (!state.data_ctx) return;
+		flush_autosave();
+		new frappe.ui.FileUploader({
+			allow_multiple: false,
+			restrictions: { allowed_file_types: [".xlsx"] },
+			on_success: (file) => {
+				frappe.call({
+					method: API + "importer_saisie",
+					args: Object.assign({}, state.data_ctx, { mode: undefined, type_dexamen: active_type(), file_url: file.file_url }),
+					freeze: true,
+					freeze_message: __("Import des notes..."),
+					callback: (r) => {
+						const m = r.message || {};
+						frappe.msgprint({
+							title: __("Import des notes"),
+							indicator: (m.ignores || []).length ? "orange" : "green",
+							message: __("{0} ligne(s) enregistrée(s).", [m.saved || 0]) +
+								((m.ignores || []).length ? "<br>" + __("Lignes ignorées :") + "<ul><li>" + m.ignores.slice(0, 15).map(esc).join("</li><li>") + "</li></ul>" : ""),
+						});
+						load_data();
+					},
+					error: (e) => msg_error(error_message(e)),
+				});
+			},
+		});
+	}
+
+	// Colonnes de contrôle continu de la matière (CC1, CC2… et coefficients).
+	function regler_colonnes_cc() {
+		const actuelles = mode_fields("cc").filter((c) => c.type === "cc");
+		const methode = (state.data.methode_cc || {}).methode || "";
+		const d = new frappe.ui.Dialog({
+			title: __("Colonnes de contrôle continu"),
+			fields: [
+				{
+					fieldtype: "HTML",
+					options: '<p class="text-muted small">' + esc(__("Méthode de calcul de la moyenne CC : {0} (Paramètres, ou formule du cycle si elle en fixe une). Le coefficient ne compte que pour la moyenne pondérée. Renommer une colonne garde ses notes.", [methode])) + "</p>",
+				},
+				{
+					fieldname: "colonnes", fieldtype: "Table", label: __("Colonnes"), cannot_add_rows: false, in_place_edit: true,
+					data: actuelles.map((c) => ({ libelle: c.label, coefficient: c.coefficient != null ? c.coefficient : 1, ancien_libelle: c.label })),
+					fields: [
+						{ fieldname: "libelle", fieldtype: "Data", label: __("Libellé"), in_list_view: 1, reqd: 1 },
+						{ fieldname: "coefficient", fieldtype: "Float", label: __("Coefficient"), in_list_view: 1, default: 1 },
+						{ fieldname: "ancien_libelle", fieldtype: "Data", label: __("Ancien libellé"), hidden: 1 },
+					],
+				},
+			],
+			primary_action_label: __("Enregistrer"),
+			primary_action: (v) => {
+				frappe.call({
+					method: API + "definir_colonnes_cc",
+					args: { teaching_unit: state.data_ctx.teaching_unit, colonnes: v.colonnes || [] },
+					freeze: true,
+					callback: () => {
+						d.hide();
+						toast(__("Colonnes CC enregistrées."));
+						load_data();
+					},
+				});
+			},
+		});
+		d.show();
 	}
 
 	// ------------------------------------------------------------------
@@ -1501,6 +1646,8 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	});
 	toolbar.on("click", ".sn-btn-feuille", export_feuille);
 	toolbar.on("click", ".sn-btn-modele", export_modele);
+	toolbar.on("click", ".sn-btn-importer", importer_excel);
+	toolbar.on("click", ".sn-btn-colonnes-cc", regler_colonnes_cc);
 	toolbar.on("click", ".sn-btn-exportcc", export_cc);
 	toolbar.on("click", ".sn-btn-pdf", () => {
 		if (!state.filters.cours) return;
@@ -1646,4 +1793,10 @@ const STYLES =
 	".sn-empty-icon{font-size:34px;margin-bottom:10px;}" +
 	".sn-empty-title{font-size:16px;font-weight:600;color:#475069;margin-bottom:6px;}" +
 	".sn-empty-sub{font-size:13px;max-width:520px;margin:0 auto;line-height:1.5;}" +
+	".sn-aide{font-size:12px;color:#687178;padding:8px 12px;border-bottom:1px solid #eef1f7;}" +
+	".sn-attente{color:#b26b00;font-weight:500;white-space:nowrap;}.sn-attente small{color:#8a93a3;font-weight:400;}" +
+	".sn-note.sn-invalide{border-color:#e03636;background:#fff5f5;}" +
+	".sn-note[disabled]{background:#f4f5f7;color:#687178;cursor:not-allowed;}" +
+	".sn-non-concerne td{color:#a0a6b1;}" +
+	".sn-verrou td{background:#fbfbf6;}" +
 	"";

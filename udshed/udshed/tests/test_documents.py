@@ -182,7 +182,9 @@ class TestValidationNotes(IntegrationTestCase):
 		niveau = make_level(fos)
 		tu = make_teaching_unit(make_course(), annee, fos, niveau)
 		session = make_session_examen(annee, cal, filiere=fos, niveau=niveau, type_dexamen=TYPE_NORMALE)
-		present = make_session_examen_note(session, make_student(fos, niveau), tu, note_examen=12, statut="Saisi")
+		# Note complète (CC + examen) : seule la note sans examen est « manquante ».
+		present = make_session_examen_note(session, make_student(fos, niveau), tu, note_cc=10, note_examen=12,
+										   statut="Saisi")
 		frappe.db.set_value("Session Examen Note", present.name, "examen_saisi", 1)
 		absent = make_session_examen_note(session, make_student(fos, niveau), tu, statut="Saisi")
 		frappe.db.set_value("Session Examen Note", absent.name, "examen_saisi", 0)

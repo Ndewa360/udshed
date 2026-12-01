@@ -108,8 +108,14 @@ function afficher_champs_selon_type(frm, type_ue) {
         frm.set_df_property("note_tp", "hidden", 0);
     }
     else if (type_ue === "Stage SMSB") {
+        frm.set_df_property("note_examen", "hidden", 0);
         frm.set_df_property("note_rapport", "hidden", 0);
         frm.set_df_property("note_competence", "hidden", 0);
+    }
+    else if (type_ue === "Examen seul") {
+        frm.set_df_property("note_examen", "hidden", 0);
+        frm.set_df_property("note_examen_rattrapage", "hidden", 0);
+        frm.set_df_property("date_rattrapage", "hidden", 0);
     }
 
     frm.refresh_fields();

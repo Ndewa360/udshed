@@ -33,9 +33,13 @@
   "tp_saisi",
   "cctp_saisi",
   "examtp_saisi",
+  "rapport_saisi",
+  "competence_saisi",
+  "absences",
   "section_break_hvfb",
   "note_finale",
   "note_pct",
+  "note_complete",
   "column_break_resultat",
   "grade",
   "point",
@@ -79,7 +83,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Type UE",
-   "options": "Sans TP\nAvec TP\nStage SMSB",
+   "options": "Sans TP\nAvec TP\nStage SMSB\nExamen seul",
    "reqd": 1
   },
   {
@@ -218,6 +222,15 @@
    "read_only": 1
   },
   {
+   "default": "0",
+   "fieldname": "note_complete",
+   "fieldtype": "Check",
+   "label": "Note complète",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "description": "Toutes les évaluations prévues par la formule de la matière sont saisies (ou ABS). Une note incomplète reste « en attente » : ni note finale, ni grade, et elle ne compte pas dans l'unité."
+  },
+  {
    "fieldname": "column_break_resultat",
    "fieldtype": "Column Break"
   },
@@ -304,12 +317,33 @@
    "fieldtype": "Check",
    "label": "EXAMTP saisi",
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "rapport_saisi",
+   "fieldtype": "Check",
+   "label": "Rapport saisi",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "competence_saisi",
+   "fieldtype": "Check",
+   "label": "Compétence saisie",
+   "read_only": 1
+  },
+  {
+   "fieldname": "absences",
+   "fieldtype": "Small Text",
+   "label": "Absences (ABS)",
+   "read_only": 1,
+   "description": "Composantes où l'étudiant est absent (comptées 0)."
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 20:00:00.000000",
+ "modified": "2026-12-01 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Session Examen Note",
