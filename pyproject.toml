@@ -10,7 +10,7 @@ dynamic = ["version"]
 dependencies = [
     # "frappe~=16.0.0" # Installed and managed by bench.
     # Bibliothèques importées par l'app et non fournies par Frappe :
-    "docxtpl~=0.20",  # contrats / fiches enseignants (Word), apporte python-docx
+    "docform>=1.1.0",  # contrats / fiches enseignants (Word), apporte python-docx
     "pandas>=2.2",  # import / export de la grille d'enseignement
 ]
 

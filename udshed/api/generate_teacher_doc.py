@@ -2,7 +2,7 @@ import frappe
 import os
 import base64
 from frappe import _
-from docxtpl import DocxTemplate, InlineImage
+from docform import DocxTemplate, InlineImage
 from docx.shared import Mm
 import udshed.utils.file_utils as file_utils
 import udshed.api.school_setting as school_setting
