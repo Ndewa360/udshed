@@ -146,11 +146,12 @@ class TestPlanning(IntegrationTestCase):
 		self.seance(self.cours_a2)  # même classe, même créneau : désormais libre
 
 	def test_pointage_automatique_du_dimanche(self):
-		from frappe.utils import add_days
+		from frappe.utils import add_days, getdate
 
 		from udshed.utils import pointage
 
-		lundi = pointage.debut_semaine()
+		dimanche = getdate("2026-11-08")  # dimanche : la semaine lundi→dimanche est close
+		lundi = pointage.debut_semaine(dimanche)
 		seance = lambda decalage: self.seance(self.cours_a1, jour=add_days(lundi, decalage)).name  # noqa: E731
 		auto = seance(0)                 # lundi de la semaine : planifiée
 		declaree = seance(1)             # mardi : déclarée « Non fait » à la main
@@ -167,13 +168,31 @@ class TestPlanning(IntegrationTestCase):
 		doc.status = "Annulée"
 		doc.save(ignore_permissions=True)
 
-		pointage.pointer_semaine()
+		pointage.pointer_semaine(dimanche)
 		statut = lambda n: frappe.db.get_value("Planning Item", n, "status")  # noqa: E731
 		self.assertEqual(statut(auto), "Fait")
 		self.assertEqual(statut(rattrapage), "Fait")
 		self.assertEqual(statut(declaree), "Non fait")   # choix explicite respecté
 		self.assertEqual(statut(annulee), "Annulée")
 		self.assertEqual(statut(suivante), "Non fait")
+
+	def test_pointage_en_semaine_ne_pointe_pas_les_seances_futures(self):
+		"""Un lancement manuel en pleine semaine ne clôture pas la semaine courante :
+		seules les semaines révolues passent à « Fait »."""
+		from frappe.utils import add_days, getdate
+
+		from udshed.utils import pointage
+
+		mercredi = getdate("2026-11-04")
+		lundi = pointage.debut_semaine(mercredi)
+		avant = self.seance(self.cours_a1, jour=add_days(lundi, -7)).name      # semaine précédente
+		futur = self.seance(self.cours_a1, jour=add_days(lundi, 4)).name       # vendredi, à venir
+
+		pointage.pointer_semaine(mercredi)
+
+		statut = lambda n: frappe.db.get_value("Planning Item", n, "status")  # noqa: E731
+		self.assertEqual(statut(avant), "Fait")
+		self.assertEqual(statut(futur), "Non fait")
 
 	def test_statut_planifiee_et_seance_deplacee(self):
 		from frappe.utils import add_days

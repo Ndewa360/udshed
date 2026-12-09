@@ -21,15 +21,8 @@ from frappe import _
 from udshed.api import planning_calendar
 from udshed.api.planning_period import _get_period_impl
 from udshed.utils import planning_conflits
+from udshed.utils.types_seance import TYPES_COURS
 
-TYPES_COURS = {
-	"Cours Magistral (CM)",
-	"Traveaux Pratiques (TP)",
-	"Traveaux Dirigés (TD)",
-	"Travaux Pratique (TP)",
-	"Travaux Dirigés (TD)",
-	planning_conflits.TYPE_TPE,
-}
 JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
 
 
@@ -80,6 +73,8 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 			"jour": JOURS[jour.weekday()] if jour.weekday() < len(JOURS) else str(jour),
 			"period": s["period"],
 			"commun": _est_commun(s["cours"]),
+			# Séance autorisée pendant un stage : doit le rester après duplication.
+			"pendant_stage": bool(s.get("pendant_stage")),
 			"motif": "",
 		}
 		if not inclure_evaluations and s["type"] not in TYPES_COURS:
@@ -89,7 +84,10 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 			continue
 
 		salle = element["salle"] if element["mode"] != "En ligne" else None
-		liste = planning_conflits.conflits(s["cours"], jour, s["period"], salle=salle, type_seance=s["type"])
+		liste = planning_conflits.conflits(
+			s["cours"], jour, s["period"], salle=salle, type_seance=s["type"],
+			pendant_stage=element["pendant_stage"],
+		)
 		groupe = planning_conflits.cours_lies(s["cours"]) | {s["cours"]}
 		if any(c["type"] == "stage" for c in liste):
 			element["action"] = "conflit"
@@ -178,6 +176,19 @@ def dupliquer_semaine(academic_year, filiere, niveau, semaine_source, semaine_ci
 		if e["action"] not in ("a_creer", "sans_salle"):
 			continue
 		sans_salle = e["action"] == "sans_salle"
+		# Matériel pédagogique de la séance source : recopié à l'identique. Si le
+		# créneau cible n'a plus assez d'unités libres, l'insertion échoue et la
+		# séance est signalée (les autres continuent).
+		materiels = []
+		if frappe.db.table_exists("Planning Materiel"):
+			materiels = [
+				{"materiel": m.materiel, "quantite": frappe.utils.cint(m.quantite) or 1}
+				for m in frappe.get_all(
+					"Planning Materiel",
+					filters={"parent": e["source"], "parenttype": "Planning Item"},
+					fields=["materiel", "quantite"],
+				)
+			]
 		frappe.db.savepoint("udshed_duplication")
 		try:
 			doc = frappe.get_doc({
@@ -190,6 +201,8 @@ def dupliquer_semaine(academic_year, filiere, niveau, semaine_source, semaine_ci
 				"mode": e["mode"],
 				"batiment": None if sans_salle else e["batiment"],
 				"salle": None if sans_salle else e["salle"],
+				"pendant_stage": frappe.utils.cint(e.get("pendant_stage")),
+				"materiels": materiels,
 			}).insert(ignore_permissions=True)
 			creees.append(doc.name)
 		except frappe.ValidationError as exc:

@@ -16,8 +16,7 @@ from frappe.utils import add_to_date, format_datetime, get_datetime, now_datetim
 from udshed.notifications import emettre
 from udshed.notifications.attentes import (coordination, doyens, enseignants_du_cours, utilisateur_etudiant,
 										   _user_enseignant)
-
-TYPES_COURTS = {"Cours Magistral (CM)": "CM", "Travaux Dirigés (TD)": "TD", "Travaux Pratique (TP)": "TP"}
+from udshed.utils.types_seance import TYPES_COURTS
 
 
 def protege(fn):

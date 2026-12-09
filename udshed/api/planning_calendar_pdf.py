@@ -7,6 +7,7 @@ import udshed.api.planning_permission as planning_permission
 import udshed.api.planning_period as planning_period
 import udshed.api.school_setting as school_setting
 import udshed.utils.file_utils as file_utils
+from udshed.utils import types_seance
 from frappe.utils import add_days
 from frappe.utils.pdf import get_pdf
 
@@ -129,18 +130,7 @@ def generate_planning_pdf(filters, controle=True):
 		except Exception:
 			period = []
 
-	css_by_type = {
-		"Cours Magistral (CM)": "cm",
-		"Cours": "cm",
-		"Traveaux Pratiques (TP)": "tp",
-		"Travaux Pratique (TP)": "tp",
-		"Traveaux Dirigés (TD)": "td",
-		"Travaux Dirigés (TD)": "td",
-		"Controlle Continue (CC)": "cc",
-		"Examen de session normal": "exam",
-		"Examen de rattrapage": "exam",
-		"Travail Personnel (TPE)": "tpe",
-	}
+	css_by_type = types_seance.CSS_PAR_TYPE
 	# Planning d'un enseignant : ses séances viennent de classes aux calendriers
 	# différents. Un créneau absent du calendrier par défaut faisait disparaître
 	# la séance du PDF : on ajoute les créneaux réellement utilisés.

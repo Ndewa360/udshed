@@ -26,6 +26,7 @@ import udshed.api.planning_permission as planning_permission
 import udshed.utils.email_utils as email_utils
 import udshed.utils.file_utils as file_utils
 from udshed.api.planning_calendar_pdf import date_fr
+from udshed.utils.types_seance import TYPES_COURTS
 
 EDITEUR = {
 	"nom": "Ndewa360",
@@ -35,19 +36,6 @@ EDITEUR = {
 
 # Au-delà, l'envoi est mis en file (tâche de fond) au lieu d'être fait dans la requête.
 SEUIL_ENVOI_DIRECT = 3
-
-TYPES_COURTS = {
-	"Cours Magistral (CM)": "CM",
-	"Cours": "CM",
-	"Traveaux Pratiques (TP)": "TP",
-	"Travaux Pratique (TP)": "TP",
-	"Traveaux Dirigés (TD)": "TD",
-	"Travaux Dirigés (TD)": "TD",
-	"Controlle Continue (CC)": "CC",
-	"Examen de session normal": "Examen",
-	"Examen de rattrapage": "Rattrapage",
-	"Travail Personnel (TPE)": "TPE",
-}
 
 
 # ---------------------------------------------------------------------- #

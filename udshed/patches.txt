@@ -38,3 +38,4 @@ udshed.patches.vacataire_sans_convention
 udshed.patches.droits_roles
 udshed.patches.notes_refonte_saisie
 udshed.patches.source_cours_inscrits
+udshed.patches.normaliser_types_seance

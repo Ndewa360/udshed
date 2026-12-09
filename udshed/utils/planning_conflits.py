@@ -26,11 +26,10 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, getdate
 
-TYPE_TPE = "Travail Personnel (TPE)"
-
-
-def est_tpe(type_seance):
-	return bool(type_seance) and "TPE" in str(type_seance)
+# Source unique des types de séance (udshed/utils/types_seance.py). Réexportés
+# ici pour ne pas casser les appelants historiques.
+from udshed.utils.types_seance import TPE as TYPE_TPE  # noqa: F401
+from udshed.utils.types_seance import est_tpe  # noqa: F401
 
 
 def stages_de_la_classe(classes, jour):

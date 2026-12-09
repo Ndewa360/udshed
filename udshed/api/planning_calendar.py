@@ -5,14 +5,8 @@ from datetime import date, datetime, time, timedelta
 
 import udshed.api.course as course
 import udshed.api.planning_permission as planning_permission
-
-PROGRESS_TYPES = {
-	"Cours Magistral (CM)",
-	"Traveaux Pratiques (TP)",
-	"Traveaux Dirigés (TD)",
-	"Travaux Pratique (TP)",
-	"Travaux Dirigés (TD)",
-}
+from udshed.utils import types_seance
+from udshed.utils.types_seance import PROGRESS_TYPES
 
 
 def parse_date(value):
@@ -532,6 +526,7 @@ def create_planning(academic_year, cours, course_type, day_of_week, half_day, ba
 	que l'utilisateur planifie) ; les conflits sont contrôlés par Planning Item.
 	Séance TPE : sans enseignant ni salle à réserver."""
 	try:
+		course_type = types_seance.normaliser_planning(course_type)
 		period = _resolve_period(half_day)
 		day_date = parse_date(day_of_week)
 		teaching_unit = course.get_single_teaching_unit(cours, academic_year)
@@ -566,6 +561,7 @@ def create_planning(academic_year, cours, course_type, day_of_week, half_day, ba
 def update_planning(planning_item_name, academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, statut=None, pendant_stage=None, materiels=None):
 	try:
 		planning_item = frappe.get_doc("Planning Item", planning_item_name)
+		course_type = types_seance.normaliser_planning(course_type)
 		period = _resolve_period(half_day)
 		day_date = parse_date(day_of_week)
 		teaching_unit = course.get_single_teaching_unit(cours, academic_year)

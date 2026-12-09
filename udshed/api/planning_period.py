@@ -32,8 +32,10 @@ def get_period(field_of_study_level,week_start,academic_year):
             academic_year, faculty, filiere, field_of_study_level, require_filters=False
         )
         return _get_period_impl(field_of_study_level,week_start,academic_year)
+    except (frappe.ValidationError, frappe.PermissionError):
+        raise
     except Exception:
-        frappe.log_error(" planning_period get_period")
+        frappe.log_error(title="planning_period get_period", message=frappe.get_traceback())
         frappe.throw(_("Erreur lors du chargement des périodes."))
 
 
@@ -163,8 +165,10 @@ def get_all_periods():
                 }
             )
         return get_unique_sorted_period(result_periods)
+    except (frappe.ValidationError, frappe.PermissionError):
+        raise
     except Exception:
-        frappe.log_error(" planning_period get_all_periods")
+        frappe.log_error(title="planning_period get_all_periods", message=frappe.get_traceback())
         frappe.throw(_("Erreur lors du chargement de toutes les périodes."))
 
 

@@ -28,8 +28,10 @@ def get_room_by_building( building):
 
         data = query.run(as_dict=True)
         return data
+    except (frappe.ValidationError, frappe.PermissionError):
+        raise
     except Exception:
-        frappe.log_error(" building get_room_by_building")
+        frappe.log_error(title="building get_room_by_building", message=frappe.get_traceback())
         frappe.throw(_("Erreur lors du chargement des salles."))
 
 
@@ -72,6 +74,9 @@ def get_available_rooms(date, period, building=None):
                 "date": str(day_date),
                 "period": period,
                 "salle": ["in", room_names],
+                # Une séance annulée libère la salle (comme pour les conflits et
+                # le matériel) : elle ne doit pas apparaître « occupée ».
+                "status": ["!=", "Annulée"],
             },
             fields=["salle", "cours"],
             ignore_permissions=True,
