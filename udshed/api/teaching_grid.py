@@ -1092,7 +1092,13 @@ def modifier_cours(teaching_unit, academic_year, faculty, filiere, niveau, semes
     for champ in _CHAMPS_HEURES:
         if champ in valeurs:
             communs[champ] = _nombre_positif(valeurs[champ], _("Heures"), entier=True)
-    modifies = {k: v for k, v in communs.items() if tu.get(k) != v}
+    if "est_un_stage" in valeurs:
+        communs["est_un_stage"] = frappe.utils.cint(valeurs.get("est_un_stage"))
+    modifies = {
+        k: v
+        for k, v in communs.items()
+        if (frappe.utils.cint(tu.get(k)) if k == "est_un_stage" else tu.get(k)) != v
+    }
     if autres and modifies and not frappe.utils.cint(appliquer_au_tronc_commun):
         frappe.throw(
             _("Ce cours est partagé avec {0} : l'intitulé et les heures seront modifiés pour toutes ces classes, "

@@ -166,6 +166,8 @@ open_course_editor(filters, cours, onDone = () => {}) {
                 { fieldtype: "Float", fieldname: "credits", label: __("Crédits (pour cette classe)"), default: info.credits },
                 { fieldtype: "Check", fieldname: "optionnelle", label: __("Matière optionnelle"), default: info.optionnelle,
                   description: __("Pas obligatoire : sans note elle ne bloque pas l'UE, avec une note elle ne compte que si elle améliore la moyenne.") },
+                { fieldtype: "Check", fieldname: "est_un_stage", label: __("Est un stage"), default: info.est_un_stage,
+                  description: __("Programmé sans enseignant, obligatoirement en type « Stage ».") },
                 { fieldtype: "Column Break" },
                 { fieldtype: "Select", fieldname: "ue_code", label: __("UE"), options: ues, default: info.ue_code, hidden: !info.avec_ue },
                 { fieldtype: "Data", fieldname: "ue_nouveau_code", label: __("Code de la nouvelle UE"), depends_on: "eval:doc.ue_code==='__nouvelle__'" },
@@ -198,6 +200,7 @@ open_course_editor(filters, cours, onDone = () => {}) {
                     intitule_cours: (v.intitule_cours || "").trim(),
                     credits: v.credits,
                     optionnelle: v.optionnelle ? 1 : 0,
+                    est_un_stage: v.est_un_stage ? 1 : 0,
                     nombre_dheure_cm: v.nombre_dheure_cm, nombre_dheure_td: v.nombre_dheure_td,
                     nombre_dheure_tp: v.nombre_dheure_tp, nombre_dheure_tpe: v.nombre_dheure_tpe,
                     enseignants: (v.enseignants || []).filter((e) => e.enseignant)
@@ -212,6 +215,7 @@ open_course_editor(filters, cours, onDone = () => {}) {
                     || ["nombre_dheure_cm", "nombre_dheure_td", "nombre_dheure_tp", "nombre_dheure_tpe"].some((k) => (valeurs[k] || 0) !== (info[k] || 0))
                     || (info.avec_ue && valeurs.ue_code !== info.ue_code)
                     || valeurs.optionnelle !== (info.optionnelle || 0)
+                    || valeurs.est_un_stage !== (info.est_un_stage || 0)
                     || cle(valeurs.enseignants) !== cle(info.enseignants || []);
                 const envoyer = (confirme, pour_cette_classe) => frappe.call({
                     method: "udshed.api.grille_edition.enregistrer_cours",

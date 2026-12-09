@@ -19,7 +19,9 @@ window.Udshed.Dialogs = {
             __("Examen de session normal"),
             __("Examen de rattrapage"),
             // Travail personnel : ni enseignant ni salle à réserver (aucun conflit de salle).
-            "Travail Personnel (TPE)"
+            "Travail Personnel (TPE)",
+            // Stage : cours marqué « Est un stage » ; le serveur impose ce type.
+            "Stage"
         ];
     },
 
@@ -32,6 +34,27 @@ window.Udshed.Dialogs = {
             default: defaultValue ? 1 : 0,
             description: __("À cocher seulement si la classe est en stage à cette date (visite, regroupement…).")
         };
+    },
+
+    // Un cours marqué « Est un stage » impose le type « Stage » : on le sélectionne et on
+    // verrouille le champ (le serveur le force de toute façon, inutile de le choisir).
+    _apply_stage_type(dialog) {
+        const cours = dialog.get_value("cours");
+        if (!cours) {
+            dialog.set_df_property("course_type", "read_only", 0);
+            return;
+        }
+        frappe.db.get_value("Teaching Unit", cours, "est_un_stage").then((r) => {
+            if (dialog.get_value("cours") !== cours) return; // réponse obsolète
+            const estStage = !!(r && r.message && r.message.est_un_stage);
+            if (estStage) {
+                dialog.set_value("course_type", "Stage");
+            } else if (dialog.get_value("course_type") === "Stage") {
+                dialog.set_value("course_type", "");
+            }
+            dialog.set_df_property("course_type", "read_only", estStage ? 1 : 0);
+            dialog.refresh();
+        }).catch(() => dialog.set_df_property("course_type", "read_only", 0));
     },
 
     _mode_options() {
@@ -63,7 +86,7 @@ window.Udshed.Dialogs = {
             label: __("Salle"),
             fieldname: "salle",
             default: defaultValue || null,
-            depends_on: 'eval:doc.mode!="En ligne" && !(doc.course_type || "").includes("TPE")'
+            depends_on: 'eval:doc.mode!="En ligne" && !(doc.course_type || "").includes("TPE") && doc.course_type!="Stage"'
         };
     },
 
@@ -74,7 +97,7 @@ window.Udshed.Dialogs = {
             fieldname: "batiment",
             options: "Building",
             default: defaultValue || null,
-            depends_on: 'eval:doc.mode!="En ligne" && !(doc.course_type || "").includes("TPE")',
+            depends_on: 'eval:doc.mode!="En ligne" && !(doc.course_type || "").includes("TPE") && doc.course_type!="Stage"',
             change() {
                 const dialog = cur_dialog;
                 Udshed.UtilsQueries.loadRooms(this.get_value(), dialog.fields_dict[salleFieldName], (rooms) => {
@@ -120,6 +143,9 @@ window.Udshed.Dialogs = {
                             freeze_message: __("Chargement des cours..."),
                             filters: { ...filter }
                         };
+                    },
+                    change() {
+                        Udshed.Dialogs._apply_stage_type(dialog);
                     },
                     reqd: 1
                 },
@@ -176,6 +202,7 @@ window.Udshed.Dialogs = {
             }
         });
         dialog.show();
+        this._apply_stage_type(dialog);
     },
 
     openEditPlanningDialog(filter, day, half_day, halfLibelle, course, userContext, callback) {
@@ -199,6 +226,9 @@ window.Udshed.Dialogs = {
                             freeze_message: __("Chargement des cours..."),
                             filters: { ...filter }
                         };
+                    },
+                    change() {
+                        Udshed.Dialogs._apply_stage_type(dialog);
                     },
                     reqd: 1,
                     default: item.cours
@@ -298,6 +328,7 @@ window.Udshed.Dialogs = {
             Udshed.Dialogs.openCahierTexte(item.name);
         });
         dialog.show();
+        this._apply_stage_type(dialog);
     },
 
     // Cahier de texte et compte rendu d'une séance (enseignant, coordination, décanat).

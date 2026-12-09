@@ -370,6 +370,17 @@ Controle de l'état d'avancement des cours
 .planning-item.tpe .planning-item-title { color: inherit; }
 .planning-item.tpe .planning-item-details { color: inherit; opacity: 0.9; }
 
+/* Stage : cours marqué « Est un stage » (sans enseignant ni salle). */
+.planning-item.stage {
+  background: linear-gradient(180deg, #fce7f3 0%, #fdf2f8 100%);
+  border-color: #f9a8d4;
+  border-left: 5px solid #be185d;
+  color: #831843;
+}
+.planning-item.stage .planning-item-kind { background: #be185d; color: #fff; }
+.planning-item.stage .planning-item-title { color: inherit; }
+.planning-item.stage .planning-item-details { color: inherit; opacity: 0.9; }
+
 /* Période de stage de la classe pendant la semaine affichée. */
 .planning-stage-bande {
   margin: 0 0 10px;

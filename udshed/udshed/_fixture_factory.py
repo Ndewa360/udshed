@@ -178,7 +178,8 @@ def make_teaching_unit_value(academic_year, code=None, intitule=None, semestre="
 
 
 def make_teaching_unit(
-    course, academic_year, fos, niveau, credits=3, type_ue="Sans TP", unite_de_valeur=None
+    course, academic_year, fos, niveau, credits=3, type_ue="Sans TP", unite_de_valeur=None,
+    est_un_stage=False,
 ):
     doc = frappe.new_doc("Teaching Unit")
     doc.course = course.name
@@ -187,6 +188,7 @@ def make_teaching_unit(
     doc.semestre = "Semestre 1"
     doc.credits = credits
     doc.type_ue = type_ue
+    doc.est_un_stage = 1 if est_un_stage else 0
     if unite_de_valeur:
         doc.unite_de_valeur = getattr(unite_de_valeur, "name", unite_de_valeur)
     doc.append(

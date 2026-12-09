@@ -45,7 +45,7 @@
    "fieldname": "type",
    "fieldtype": "Select",
    "label": "Type",
-   "options": "Cours Magistral (CM)\nTraveaux Pratiques (TP)\nTraveaux Dirigés (TD)\nControlle Continue (CC)\nExamen de session normal\nExamen de rattrapage\nTravail Personnel (TPE)",
+   "options": "Cours Magistral (CM)\nTraveaux Pratiques (TP)\nTraveaux Dirigés (TD)\nControlle Continue (CC)\nExamen de session normal\nExamen de rattrapage\nTravail Personnel (TPE)\nStage",
    "reqd": 1
   },
   {

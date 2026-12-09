@@ -873,7 +873,7 @@ def pv_ue_tableau(matieres, etudiants):
 JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
 LEGENDE_PLANNING = [{"classe": "cm", "libelle": "CM"}, {"classe": "tp", "libelle": "TP"}, {"classe": "td", "libelle": "TD"},
 					{"classe": "cc", "libelle": "CC"}, {"classe": "exam", "libelle": "Examen"},
-					{"classe": "tpe", "libelle": "TPE"}]
+					{"classe": "tpe", "libelle": "TPE"}, {"classe": "stage", "libelle": "Stage"}]
 
 
 def carte_seance(item, vue_enseignant=False):

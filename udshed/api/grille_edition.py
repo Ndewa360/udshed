@@ -343,6 +343,7 @@ def infos_cours(teaching_unit, academic_year, faculty, filiere, niveau, semestre
 		"intitule_cours": tu.intitule_cours,
 		"credits": ligne.course_poid,
 		"optionnelle": frappe.utils.cint(tu.get("optionnelle")),
+		"est_un_stage": frappe.utils.cint(tu.get("est_un_stage")),
 		**{champ: tu.get(champ) or 0 for champ in tg._CHAMPS_HEURES},
 		"ue_code": frappe.db.get_value("Teaching Unit Value", tu.unite_de_valeur, "code") if tu.unite_de_valeur else None,
 		"avec_ue": bool(frappe.db.get_value("Field of study", filiere, "has_uv_in_grid")),
@@ -383,7 +384,13 @@ def enregistrer_cours(teaching_unit, academic_year, faculty, filiere, niveau, se
 			communs[champ] = tg._nombre_positif(valeurs[champ], _("Heures"), entier=True)
 	if "optionnelle" in valeurs:
 		communs["optionnelle"] = frappe.utils.cint(valeurs.get("optionnelle"))
-	modifies = {k: v for k, v in communs.items() if (tu.get(k) or 0 if k == "optionnelle" else tu.get(k)) != v}
+	if "est_un_stage" in valeurs:
+		communs["est_un_stage"] = frappe.utils.cint(valeurs.get("est_un_stage"))
+	modifies = {
+		k: v
+		for k, v in communs.items()
+		if (frappe.utils.cint(tu.get(k)) if k in ("optionnelle", "est_un_stage") else tu.get(k)) != v
+	}
 
 	nouvelle_ue = None
 	if valeurs.get("ue_code"):

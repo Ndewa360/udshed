@@ -159,6 +159,20 @@ class TestGrilleEditionAvancee(IntegrationTestCase):
 		infos = grille_edition.infos_cours(doc.name, **self.ctx)
 		self.assertEqual(infos["ue_code"], self.ue_de(doc.name))
 
+	def test_option_est_un_stage_editable_dans_la_grille(self):
+		grille_edition.enregistrer_cours(self.tu, **self.ctx, valeurs={"est_un_stage": 1})
+		self.assertEqual(frappe.db.get_value("Teaching Unit", self.tu, "est_un_stage"), 1)
+		self.assertEqual(grille_edition.infos_cours(self.tu, **self.ctx)["est_un_stage"], 1)
+		# Une modification qui ne touche pas l'option la conserve.
+		grille_edition.enregistrer_cours(self.tu, **self.ctx, valeurs={"credits": 5})
+		self.assertEqual(frappe.db.get_value("Teaching Unit", self.tu, "est_un_stage"), 1)
+		# Et l'option se retire.
+		grille_edition.enregistrer_cours(self.tu, **self.ctx, valeurs={"est_un_stage": 0})
+		self.assertEqual(frappe.db.get_value("Teaching Unit", self.tu, "est_un_stage"), 0)
+		# L'édition en ligne (modifier_cours) la gère également.
+		teaching_grid.modifier_cours(self.tu, **self.ctx, valeurs={"est_un_stage": 1})
+		self.assertEqual(frappe.db.get_value("Teaching Unit", self.tu, "est_un_stage"), 1)
+
 	# ------------------------------------------------------------------ import
 	def fichier(self, lignes):
 		wb = openpyxl.Workbook()

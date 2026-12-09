@@ -23,8 +23,10 @@ from udshed.udshed._fixture_factory import (
 	make_user_with_role,
 	unique_code,
 )
+from udshed.api import planning_calendar
 from udshed.utils import frais, perimetre, stages
 from udshed.utils.planning_conflits import TYPE_TPE, conflits
+from udshed.utils.types_seance import STAGE
 
 
 def journal(code, **filtres):
@@ -148,6 +150,49 @@ class TestAnneeEtStages(IntegrationTestCase):
 			self._seance(cours, "2027-03-10")
 		self._seance(cours, "2027-03-10", pendant_stage=1)  # visite ou regroupement autorisé
 		self._seance(cours, "2027-05-03")  # après le stage
+
+	def test_cours_stage_programmable_sans_enseignant(self):
+		stage = make_teaching_unit(make_course(), self.annee, self.filiere, self.niveau, est_un_stage=1)
+		# Sans enseignant, mais marqué « Est un stage » : création acceptée, type imposé.
+		cree = planning_calendar.create_planning(
+			self.annee.name, stage.name, "Cours Magistral (CM)", "2026-12-07", self.matin,
+			filiere=self.filiere.name, niveau=self.niveau.name,
+		)
+		self.assertEqual(cree["data"]["type"], STAGE)
+		# La modification via la page reste possible et conserve le type Stage.
+		modifie = planning_calendar.update_planning(
+			cree["data"]["name"], self.annee.name, stage.name, "Cours Magistral (CM)", "2026-12-07",
+			self.matin, filiere=self.filiere.name, niveau=self.niveau.name,
+		)
+		self.assertEqual(modifie["data"]["type"], STAGE)
+
+	def test_cours_normal_sans_enseignant_toujours_refuse(self):
+		cours = make_teaching_unit(make_course(), self.annee, self.filiere, self.niveau)
+		with self.assertRaises(frappe.ValidationError):
+			planning_calendar.create_planning(
+				self.annee.name, cours.name, "Cours Magistral (CM)", "2026-11-17", self.matin,
+				filiere=self.filiere.name, niveau=self.niveau.name,
+			)
+
+	def test_type_stage_reserve_aux_cours_marques_stage(self):
+		cours = self._cours(make_teacher())  # a un enseignant et n'est pas un stage
+		with self.assertRaises(frappe.ValidationError):
+			planning_calendar.create_planning(
+				self.annee.name, cours.name, STAGE, "2026-11-18", self.matin,
+				filiere=self.filiere.name, niveau=self.niveau.name,
+			)
+
+	def test_seance_stage_autorisee_pendant_periode_de_stage(self):
+		frappe.get_doc({"doctype": "Periode Stage", "academic_year": self.annee.name, "filiere": self.filiere.name,
+						"niveau": self.niveau.name, "date_debut": "2027-03-01", "date_fin": "2027-04-30"}).insert(
+			ignore_permissions=True)
+		stage = make_teaching_unit(make_course(), self.annee, self.filiere, self.niveau, est_un_stage=1)
+		# Le stage se déroule pendant la période de stage : aucune case à cocher.
+		self._seance(stage, "2027-03-11", type_=STAGE)
+		# Un cours normal reste bloqué pendant cette période.
+		cours = self._cours(make_teacher())
+		with self.assertRaises(frappe.ValidationError):
+			self._seance(cours, "2027-03-12")
 
 	# ------------------------------------------------------------------ responsable des stages
 	def test_perimetre_du_responsable_des_stages(self):

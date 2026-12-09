@@ -25,19 +25,20 @@ CC = "Controlle Continue (CC)"
 EXAMEN_NORMAL = "Examen de session normal"
 EXAMEN_RATTRAPAGE = "Examen de rattrapage"
 TPE = "Travail Personnel (TPE)"
+STAGE = "Stage"
 
 CM_GRILLE = "Cours Magistral (CM)"
 TP_GRILLE = "Travaux Pratique (TP)"
 TD_GRILLE = "Travaux Dirigés (TD)"
 
 # Libellés effectivement proposés / stockés par champ.
-TYPES_PLANNING = (CM, TP, TD, CC, EXAMEN_NORMAL, EXAMEN_RATTRAPAGE, TPE)
+TYPES_PLANNING = (CM, TP, TD, CC, EXAMEN_NORMAL, EXAMEN_RATTRAPAGE, TPE, STAGE)
 TYPES_GRILLE = (CM_GRILLE, TP_GRILLE, TD_GRILLE)
 TYPES_EVALUATION = (CC, EXAMEN_NORMAL, EXAMEN_RATTRAPAGE)
 
 # Types « de cours » (hors évaluations) : avancement horaire et duplication.
 PROGRESS_TYPES = frozenset({CM, TP, TD, TP_GRILLE, TD_GRILLE})
-TYPES_COURS = frozenset({CM, TP, TD, TPE, TP_GRILLE, TD_GRILLE})
+TYPES_COURS = frozenset({CM, TP, TD, TPE, STAGE, TP_GRILLE, TD_GRILLE})
 
 # Libellé -> code court (emails, récapitulatifs, listes).
 TYPES_COURTS = {
@@ -52,6 +53,7 @@ TYPES_COURTS = {
 	EXAMEN_NORMAL: "Examen",
 	EXAMEN_RATTRAPAGE: "Rattrapage",
 	TPE: "TPE",
+	STAGE: "Stage",
 }
 
 # Libellé -> code CSS (PDF du planning, cartes de l'interface).
@@ -67,6 +69,7 @@ CSS_PAR_TYPE = {
 	EXAMEN_NORMAL: "exam",
 	EXAMEN_RATTRAPAGE: "exam",
 	TPE: "tpe",
+	STAGE: "stage",
 }
 
 # Variantes connues ramenées au libellé « planning ».
@@ -80,6 +83,7 @@ ALIASES_PLANNING = {
 	"TD": TD,
 	"TP": TP,
 	"CC": CC,
+	"Stage SMSB": STAGE,
 }
 
 # Variantes connues ramenées au libellé « grille ».
@@ -109,6 +113,16 @@ def normaliser_grille(type_de_cours):
 def est_tpe(type_seance):
 	"""Séance de travail personnel : ni enseignant ni salle à réserver."""
 	return bool(type_seance) and "TPE" in str(type_seance)
+
+
+def est_stage(type_seance):
+	"""Séance de stage : programmée sans enseignant (ni salle à réserver)."""
+	return normaliser_planning(type_seance) == STAGE
+
+
+def sans_enseignant(type_seance):
+	"""Type de séance qui ne requiert aucun enseignant (TPE ou stage)."""
+	return est_tpe(type_seance) or est_stage(type_seance)
 
 
 def code_court(type_seance):

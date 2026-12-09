@@ -107,6 +107,17 @@ class TestDuplicationPlanning(IntegrationTestCase):
 		examen = next(e for e in data["seances"] if e["type"] == "Examen de session normal")
 		self.assertEqual(examen["action"], "a_creer")
 
+	def test_seance_stage_dupliquee_meme_sans_evaluation(self):
+		stage = make_teaching_unit(make_course(), self.annee, self.fil_a, self.niv_a, est_un_stage=1)
+		self.seance(stage, "2026-11-06", type_="Stage")  # vendredi de la semaine source
+		data = planning_duplication.previsualiser_duplication(**self.args())
+		seance = next(e for e in data["seances"] if e["cours"] == stage.name)
+		self.assertEqual(seance["action"], "a_creer")  # un stage n'est pas une évaluation ignorée
+		planning_duplication.dupliquer_semaine(**self.args())
+		self.assertTrue(frappe.db.exists(
+			"Planning Item", {"cours": stage.name, "date": ["between", ["2026-11-13", "2026-11-13 23:59:59"]]}
+		))
+
 	def test_meme_semaine_refusee(self):
 		with self.assertRaises(frappe.ValidationError):
 			planning_duplication.previsualiser_duplication(**{**self.args(), "semaine_cible": "2026-11-04"})

@@ -478,12 +478,6 @@ def _verifier_droit_planifier(academic_year, teaching_unit, filiere=None, niveau
 	return planning_permission.assert_can_plan(academic_year, faculty, filiere, niveau, teaching_unit)
 
 
-def _est_tpe(course_type):
-	from udshed.utils.planning_conflits import est_tpe
-
-	return est_tpe(course_type)
-
-
 @frappe.whitelist()
 def periodes_stage(academic_year, week_start, filiere=None, niveau=None):
 	"""Périodes de stage de la classe qui touchent la semaine (bande affichée au-dessus du planning)."""
@@ -531,8 +525,14 @@ def create_planning(academic_year, cours, course_type, day_of_week, half_day, ba
 		day_date = parse_date(day_of_week)
 		teaching_unit = course.get_single_teaching_unit(cours, academic_year)
 		unit_info = _unit_info(teaching_unit.name)
+		est_stage = bool(teaching_unit.get("est_un_stage"))
+		if est_stage:
+			# Un cours marqué « Est un stage » se programme obligatoirement en type Stage.
+			course_type = types_seance.STAGE
+		elif course_type == types_seance.STAGE:
+			_throw("Seul un cours marqué « Est un stage » peut être programmé avec le type « Stage ».")
 		scope = _verifier_droit_planifier(academic_year, teaching_unit.name, filiere, niveau)
-		if not unit_info["teachers"] and not _est_tpe(course_type):
+		if not unit_info["teachers"] and not types_seance.sans_enseignant(course_type):
 			_throw("Le cours « {0} » n'a pas d'enseignant assigné.".format(unit_info["intitule"]))
 		with planning_permission.as_coordinator(scope):
 			planning = frappe.get_doc({
@@ -566,10 +566,16 @@ def update_planning(planning_item_name, academic_year, cours, course_type, day_o
 		day_date = parse_date(day_of_week)
 		teaching_unit = course.get_single_teaching_unit(cours, academic_year)
 		unit_info = _unit_info(teaching_unit.name)
+		est_stage = bool(teaching_unit.get("est_un_stage"))
+		if est_stage:
+			# Un cours marqué « Est un stage » se programme obligatoirement en type Stage.
+			course_type = types_seance.STAGE
+		elif course_type == types_seance.STAGE:
+			_throw("Seul un cours marqué « Est un stage » peut être programmé avec le type « Stage ».")
 		# Droit sur la séance existante ET sur le cours de remplacement.
 		_verifier_droit_planifier(planning_item.academic_year, planning_item.cours, filiere, niveau)
 		scope = _verifier_droit_planifier(academic_year, teaching_unit.name, filiere, niveau)
-		if not unit_info["teachers"] and not _est_tpe(course_type):
+		if not unit_info["teachers"] and not types_seance.sans_enseignant(course_type):
 			_throw("Le cours « {0} » n'a pas d'enseignant assigné.".format(unit_info["intitule"]))
 		if pendant_stage is not None:
 			planning_item.pendant_stage = frappe.utils.cint(pendant_stage)

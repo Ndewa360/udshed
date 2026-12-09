@@ -18,6 +18,7 @@
   "semestre",
   "credits",
   "type_ue",
+  "est_un_stage",
   "optionnelle",
   "section_break_mvno",
   "nombre_dheure_cm",
@@ -130,6 +131,13 @@
    "label": "Type UE",
    "options": "Sans TP\nAvec TP\nStage SMSB\nExamen seul",
    "reqd": 1
+  },
+  {
+   "default": "0",
+   "description": "Cours de type stage : peut être programmé au planning sans enseignant, avec le type de séance « Stage ».",
+   "fieldname": "est_un_stage",
+   "fieldtype": "Check",
+   "label": "Est un stage"
   },
   {
    "fieldname": "optionnelle",

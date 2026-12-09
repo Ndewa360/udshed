@@ -363,6 +363,25 @@ class TestPlanning(IntegrationTestCase):
 		self.assertIn("novembre", nom)
 		self.assertIn("EMPLOI DU TEMPS", html)
 
+	def test_pdf_planning_respecte_la_couleur_du_stage(self):
+		"""Une séance de type Stage reçoit la classe CSS « stage » (couleur dédiée) et
+		figure dans la légende, dans le modèle de document comme dans le gabarit d'origine."""
+		from udshed.api import planning_calendar_pdf
+
+		cours_stage = make_teaching_unit(make_course(), self.annee, self.filiere_a, self.niveau_a, est_un_stage=1)
+		frappe.get_doc({
+			"doctype": "Planning Item", "cours": cours_stage.name, "type": "Stage",
+			"date": "2026-11-06", "period": self.matin, "academic_year": self.annee.name, "mode": "En présentiel",
+		}).insert(ignore_permissions=True)
+		filtres = {"academic_year": self.annee.name, "week_start": "2026-11-02",
+				   "filiere": self.filiere_a.name, "niveau": self.niveau_a.name}
+		with patch.object(planning_calendar_pdf, "_pdf", side_effect=lambda html: html), \
+				patch("udshed.utils.documents._vers_pdf", side_effect=lambda html: html):
+			html, _nom, _items, _debut, _fin = planning_calendar_pdf.generate_planning_pdf(filtres)
+		self.assertIn("event stage", html)
+		self.assertIn("box stage", html)
+		self.assertIn(">Stage<", html)
+
 	def test_planning_enseignant_inclut_cours_lie(self):
 		if not frappe.get_meta("Teaching Unit").has_field("groupe_cours_commun"):
 			self.skipTest("groupe_cours_commun absent")

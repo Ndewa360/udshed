@@ -134,6 +134,7 @@ table.donnees td.tpe-cell { background-color: #f0fdfa;
 .event.cc { border-left-color: #c2410c; }
 .event.exam { border-left-color: #b91c1c; }
 .event.tpe { border-left-color: #0f766e; border-left-style: dashed; }
+.event.stage { border-left-color: #be185d; }
 .event-head { margin-bottom: 2px; }
 .event-kind { display: inline-block; background: #334155; color: #fff; font-size: 0.85em; font-weight: 700;
 	padding: 1px 5px; border-radius: 3px; }
@@ -143,6 +144,7 @@ table.donnees td.tpe-cell { background-color: #f0fdfa;
 .event.cc .event-kind { background: #c2410c; }
 .event.exam .event-kind { background: #b91c1c; }
 .event.tpe .event-kind { background: #0f766e; }
+.event.stage .event-kind { background: #be185d; }
 .event-mode { margin-left: 5px; color: #334155; font-size: 0.85em; font-weight: 700; }
 .event-title { margin: 2px 0 1px; color: #0f172a; font-weight: 700; }
 .event-meta { color: #1f2937; font-size: 0.9em; }
@@ -167,6 +169,7 @@ table.donnees td.tpe-cell { background-color: #f0fdfa;
 .legend .box.cc { border-left-color: #c2410c; }
 .legend .box.exam { border-left-color: #b91c1c; }
 .legend .box.tpe { border-left-color: #0f766e; }
+.legend .box.stage { border-left-color: #be185d; }
 """
 
 PAR_TYPE = {

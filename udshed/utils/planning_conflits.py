@@ -29,7 +29,7 @@ from frappe.utils import add_days, getdate
 # Source unique des types de séance (udshed/utils/types_seance.py). Réexportés
 # ici pour ne pas casser les appelants historiques.
 from udshed.utils.types_seance import TPE as TYPE_TPE  # noqa: F401
-from udshed.utils.types_seance import est_tpe  # noqa: F401
+from udshed.utils.types_seance import est_stage, est_tpe, sans_enseignant  # noqa: F401
 
 
 def stages_de_la_classe(classes, jour):
@@ -142,11 +142,13 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 	(par défaut : toutes les classes du cours, cours liés compris).
 	"""
 	mes_classes = classes if classes is not None else classes_du_cours(cours)
-	tpe = est_tpe(type_seance)
-	mes_enseignants = set() if tpe else enseignants_du_cours(cours)
+	sans_prof = sans_enseignant(type_seance)
+	mes_enseignants = set() if sans_prof else enseignants_du_cours(cours)
 	mon_groupe = cours_lies(cours) | {cours}
 	resultat = []
-	if not pendant_stage:
+	# Une séance de stage se déroule précisément pendant la période de stage de la
+	# classe : elle n'entre pas en conflit avec elle.
+	if not pendant_stage and not est_stage(type_seance):
 		for st in stages_de_la_classe(mes_classes, jour):
 			resultat.append({
 				"type": "stage", "item": st.name, "cours": None, "classes": [(st.filiere, st.niveau)],
@@ -155,10 +157,10 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 					_libelle_classe(st.filiere, st.niveau), frappe.format(st.date_debut, {"fieldtype": "Date"}),
 					frappe.format(st.date_fin, {"fieldtype": "Date"}), st.libelle or st.name),
 			})
-	if tpe:
+	if sans_prof:
 		salle = None
 	for seance in seances_du_creneau(jour, period, exclure):
-		autre_tpe = est_tpe(seance.get("type"))
+		autre_sans_prof = sans_enseignant(seance.get("type"))
 		autre = seance.cours
 		if autre in mon_groupe:
 			# Même cours (ou cours lié) déjà planifié sur ce créneau : c'est une
@@ -183,7 +185,7 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 					", ".join(_libelle_classe(f, n) for f, n in sorted(communes)), _intitule(autre)
 				),
 			})
-		profs = set() if autre_tpe else mes_enseignants & enseignants_du_cours(autre)
+		profs = set() if autre_sans_prof else mes_enseignants & enseignants_du_cours(autre)
 		if profs:
 			resultat.append({
 				"type": "enseignant",
@@ -194,7 +196,7 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 					", ".join(sorted(profs)), _intitule(autre)
 				),
 			})
-		if salle and not autre_tpe and seance.salle == salle:
+		if salle and not autre_sans_prof and seance.salle == salle:
 			resultat.append({
 				"type": "salle",
 				"item": seance.name,
