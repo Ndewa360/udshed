@@ -13,6 +13,7 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 				<button class="mee-onglet actif" data-onglet="grille" role="tab">${__("Ma grille d'enseignement")}</button>
 				<button class="mee-onglet" data-onglet="planning" role="tab">${__("Mon planning")}</button>
 				<button class="mee-onglet" data-onglet="resultats" role="tab">${__("Mes résultats")}</button>
+				<button class="mee-onglet" data-onglet="evenements" role="tab">${__("Événements")}</button>
 				<button class="mee-onglet" data-onglet="documents" role="tab">${__("Mes documents")}</button>
 				<button class="mee-onglet" data-onglet="requetes" role="tab">${__("Mes requêtes")}</button>
 				<button class="mee-onglet" data-onglet="frais" role="tab">${__("Mes frais")}</button>
@@ -68,6 +69,7 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 		if (onglet === "grille") return grille();
 		if (onglet === "planning") return planning();
 		if (onglet === "resultats") return resultats();
+		if (onglet === "evenements") return evenements();
 		if (onglet === "documents") return documents();
 		if (onglet === "requetes") return requetes();
 		if (onglet === "frais") return frais();
@@ -300,6 +302,60 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 			$zone.html(`<div class="table-responsive"><table class="table table-bordered table-sm">
 				<thead><tr><th>${__("Année")}</th><th>${__("Semestre")}</th><th>${__("UE")}</th><th class="text-right">${__("Note /20")}</th>
 				<th>${__("Grade")}</th><th>${__("Statut")}</th></tr></thead><tbody>${corps}</tbody></table></div>`);
+		});
+	}
+
+	// ---- Événements : conférences, sorties scolaires, jours fériés — inscription si requise ----
+	function evenements() {
+		const EV = "udshed.api.evenements.";
+		$zone.html(`<div class="text-muted">${__("Chargement...")}</div>`);
+		frappe.call({ method: EV + "a_venir" }).then((r) => {
+			const liste = r.message || [];
+			if (!liste.length) {
+				$zone.html(`<div class="mee-vide">${__("Aucun événement à venir.")}</div>`);
+				return;
+			}
+			const pastille = { "Conférence": "blue", "Sortie scolaire": "green", "Jour férié": "gray", "Autre": "orange" };
+			const lignes = liste.map((e) => {
+				const periode = e.date_fin && e.date_fin !== e.date_debut
+					? `${frappe.datetime.str_to_user(e.date_debut)} — ${frappe.datetime.str_to_user(e.date_fin)}`
+					: frappe.datetime.str_to_user(e.date_debut);
+				let action = "";
+				if (e.inscription_requise) {
+					if (e.mon_statut === "Inscrit" || e.mon_statut === "Présent") {
+						action = `<span class="indicator-pill green">${__("Inscrit(e)")}</span>
+							<button class="btn btn-default btn-sm mee-desister" data-ev="${esc(e.name)}">${__("Se désister")}</button>`;
+					} else if (e.complet) {
+						action = `<span class="indicator-pill red">${__("Complet")}</span>`;
+					} else {
+						action = `<button class="btn btn-primary btn-sm mee-sinscrire" data-ev="${esc(e.name)}">${__("S'inscrire")}</button>`;
+					}
+					if (e.places_restantes !== null && e.places_restantes !== undefined) {
+						action += `<div class="small text-muted">${__("{0} place(s) restante(s)", [e.places_restantes])}</div>`;
+					}
+				}
+				return `<tr><td><span class="indicator-pill ${pastille[e.type_evenement] || "gray"}">${esc(__(e.type_evenement))}</span></td>
+					<td><b>${esc(e.titre)}</b>${e.description ? `<div class="small text-muted">${esc(e.description)}</div>` : ""}</td>
+					<td>${esc(periode)}</td><td>${esc(e.lieu || "")}</td><td>${action}</td></tr>`;
+			}).join("");
+			$zone.html(`<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr>
+				<th>${__("Type")}</th><th>${__("Événement")}</th><th>${__("Date")}</th><th>${__("Lieu")}</th><th></th></tr></thead>
+				<tbody>${lignes}</tbody></table></div>`);
+			$zone.find(".mee-sinscrire").on("click", function () {
+				const ev = $(this).data("ev");
+				frappe.call({ method: EV + "s_inscrire", args: { evenement: ev }, freeze: true }).then(() => {
+					frappe.show_alert({ message: __("Inscription confirmée."), indicator: "green" });
+					evenements();
+				});
+			});
+			$zone.find(".mee-desister").on("click", function () {
+				const ev = $(this).data("ev");
+				frappe.confirm(__("Annuler votre inscription à cet événement ?"), () =>
+					frappe.call({ method: EV + "se_desister", args: { evenement: ev } }).then(() => {
+						frappe.show_alert({ message: __("Inscription annulée."), indicator: "orange" });
+						evenements();
+					}));
+			});
 		});
 	}
 

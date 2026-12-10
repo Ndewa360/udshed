@@ -252,7 +252,12 @@ class SessionInscriptionCandidate(Document):
 		if self.candidature_status == "Accepté":
 			_send_confirmation_email(self)
 		elif self.candidature_status == STATUT_LISTE_ATTENTE:
-			envoyer_resultat_liste_attente(self.name)
+			if self.mode_admission == "Concours":
+				envoyer_resultat_liste_attente(self.name)
+			else:
+				from udshed.api.admission_dossier import envoyer_liste_attente_dossier
+
+				envoyer_liste_attente_dossier(self.name)
 		elif self.candidature_status == "Refusé":
 			_send_rejection_email(self, (self.status_comment or "").strip())
 		# « Inscrit » : l'email du matricule est envoyé par la finalisation

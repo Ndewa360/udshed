@@ -1,0 +1,26 @@
+{% extends "templates/emails/cadre_etablissement.html" %}
+
+{% block contenu %}
+<h2 style="color: #9a6700; font-size: 18px; margin: 0 0 16px 0;">Votre dossier est en liste d'attente</h2>
+
+<p style="color: #3c3e44; font-size: 15px; line-height: 1.6;">
+  Bonjour <strong>{{ first_name }} {{ last_name }}</strong>,
+</p>
+<p style="color: #3c3e44; font-size: 15px; line-height: 1.6;">
+  Votre dossier pour {% if filiere %}<strong>{{ filiere }}</strong>{% if niveau %} ({{ niveau }}){% endif %}{% else %}la formation demandée{% endif %}
+  a été étudié favorablement, mais les places disponibles sont pour l'instant toutes pourvues :
+  il est placé en <strong>liste d'attente</strong>.
+</p>
+<p style="color: #3c3e44; font-size: 15px; line-height: 1.6;">
+  Si une place se libère, vous serez admis(e) dans l'ordre d'arrivée sur la liste et vous recevrez
+  immédiatement un e-mail pour finaliser votre inscription.
+</p>
+{% if lien_admission %}
+<p style="text-align: center; margin: 20px 0;">
+  <a href="{{ lien_admission }}" style="display: inline-block; padding: 12px 24px; background: #1e3a8a; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: bold;">Suivre mon admission</a>
+</p>
+{% endif %}
+<p style="color: #6b6d7a; font-size: 13px; line-height: 1.6;">
+  Numéro de dossier : <strong>{{ doc_name }}</strong>
+</p>
+{% endblock %}

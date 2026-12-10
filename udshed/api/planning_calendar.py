@@ -518,7 +518,7 @@ def materiels_disponibles(day_of_week, half_day, planning_item=None):
 def create_planning(academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, pendant_stage=0, materiels=None):
 	"""Crée une séance. `filiere` / `niveau` : classe affichée dans la page (celle
 	que l'utilisateur planifie) ; les conflits sont contrôlés par Planning Item.
-	Séance TPE : sans enseignant ni salle à réserver."""
+	Séance TPE ou séance pendant une période de stage : sans enseignant ni salle à réserver."""
 	try:
 		course_type = types_seance.normaliser_planning(course_type)
 		period = _resolve_period(half_day)

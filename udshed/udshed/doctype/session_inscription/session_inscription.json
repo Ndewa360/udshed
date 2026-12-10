@@ -17,7 +17,9 @@
   "delai_finalisation",
   "centres_section",
   "centres_examen",
-  "frais_dossier"
+  "frais_dossier",
+  "quotas_section",
+  "filieres"
  ],
  "fields": [
   {
@@ -100,6 +102,18 @@
    "fieldtype": "Currency",
    "label": "Frais de dossier",
    "description": "Montant du ticket de paiement proposé au candidat."
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "quotas_section",
+   "fieldtype": "Section Break",
+   "label": "Quotas d'admission sur dossier"
+  },
+  {
+   "fieldname": "filieres",
+   "fieldtype": "Table",
+   "options": "Session Inscription Filiere",
+   "description": "Une filière/niveau absente de ce tableau n'a pas de limite de places pour l'admission sur dossier (les candidats passent en « Accepté » sans vérification de quota)."
   }
  ],
  "grid_page_length": 50,

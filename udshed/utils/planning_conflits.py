@@ -20,6 +20,8 @@ Séance TPE (travail personnel de l'étudiant) : ni enseignant ni salle à
 réserver ; elle n'occupe que la classe (aucun conflit d'enseignant ou de salle).
 Période de stage (Periode Stage) : la classe est en stage ; une séance n'y est
 acceptée que si elle est explicitement autorisée (`pendant_stage`).
+Jour férié (Evenement, type « Jour férié ») : aucune séance n'est acceptée ce jour-là,
+pour aucune classe concernée — sans dérogation possible, contrairement au stage.
 """
 
 import frappe
@@ -42,6 +44,27 @@ def stages_de_la_classe(classes, jour):
 		res += frappe.get_all("Periode Stage", filters={"filiere": filiere, "niveau": niveau,
 													  "date_debut": ["<=", jour], "date_fin": [">=", jour]},
 							  fields=["name", "libelle", "filiere", "niveau", "date_debut", "date_fin"])
+	return res
+
+
+def jours_feries(classes, jour):
+	"""Jours fériés (Evenement, type « Jour férié », statut « Planifié ») couvrant ce jour
+	pour l'une des classes — un événement sans filière/niveau concerne tout l'établissement."""
+	if not classes or not frappe.db.table_exists("Evenement"):
+		return []
+	jour = getdate(jour)
+	feries = frappe.get_all(
+		"Evenement",
+		filters={"type_evenement": "Jour férié", "statut": "Planifié", "date_debut": ["<=", jour]},
+		fields=["name", "titre", "filiere", "niveau", "date_debut", "date_fin"],
+	)
+	res = []
+	for ev in feries:
+		if getdate(ev.date_fin or ev.date_debut) < jour:
+			continue
+		for filiere, niveau in sorted(classes):
+			if (not ev.filiere or ev.filiere == filiere) and (not ev.niveau or str(ev.niveau) == str(niveau)):
+				res.append({**ev, "filiere": filiere, "niveau": niveau})
 	return res
 
 
@@ -146,6 +169,12 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 	mes_enseignants = set() if sans_prof else enseignants_du_cours(cours)
 	mon_groupe = cours_lies(cours) | {cours}
 	resultat = []
+	for fer in jours_feries(mes_classes, jour):
+		resultat.append({
+			"type": "ferie", "item": fer["name"], "cours": None, "classes": [(fer["filiere"], fer["niveau"])],
+			"message": _("Jour férié : « {0} ». Aucune séance ne peut être programmée ce jour-là.").format(
+				fer["titre"] or fer["name"]),
+		})
 	# Une séance de stage se déroule précisément pendant la période de stage de la
 	# classe : elle n'entre pas en conflit avec elle.
 	if not pendant_stage and not est_stage(type_seance):

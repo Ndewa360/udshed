@@ -229,7 +229,7 @@ class TestAnneeEtStages(IntegrationTestCase):
 							 "type_travail": "Stage", "sujet": "Audit réseau", "statut": "En cours",
 							 "entreprise_partenaire": ent.name}).insert(ignore_permissions=True)
 		self.assertEqual((st.niveau, str(st.date_debut), st.convention_stage, st.entreprise),
-						 (self.niveau.name, "2027-06-01", conv.name, ent.name))
+						 (str(self.niveau.name), "2027-06-01", conv.name, ent.name))
 
 	def test_fiche_demandee_puis_declaree_prete(self):
 		from udshed.api import actes, stages as api_stages

@@ -12,6 +12,7 @@ dependencies = [
     # Bibliothèques importées par l'app et non fournies par Frappe :
     "docxtpl~=0.20",  # contrats / fiches enseignants (Word), apporte python-docx
     "pandas>=2.2",  # import / export de la grille d'enseignement
+    "pypng>=0.20220715",  # rendu PNG du QR code des actes académiques (pyqrcode.png_as_base64_str)
 ]
 
 [build-system]

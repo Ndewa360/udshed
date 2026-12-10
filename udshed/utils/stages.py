@@ -54,8 +54,9 @@ def niveau_de(filiere, libelle):
 	"""Niveau (Field of study Level) de la filière portant ce libellé (« Licence 3 »…)."""
 	if not (filiere and libelle):
 		return None
-	return frappe.db.get_value("Field of study Level", {"parent": filiere, "parenttype": "Field of study",
+	nom = frappe.db.get_value("Field of study Level", {"parent": filiere, "parenttype": "Field of study",
 														"level": libelle}, "name")
+	return str(nom) if nom is not None else None
 
 
 def libelle_niveau(niveau):

@@ -87,8 +87,15 @@ def desister(candidature, motif):
 	if fiche and fiche.decision in (ADMIS, ATTENTE):
 		doc = frappe.get_doc("Concours", fiche.concours)
 		return _desister(doc, fiche, motif).get("promus", [])
-	# Admission sur dossier : pas de liste d'attente à appeler.
+	# Admission sur dossier : si une place occupée se libère, on rappelle le
+	# suivant de la liste d'attente de cette filière/niveau (si un quota y est
+	# configuré ; sinon rien à faire, comme aujourd'hui).
+	ancien_statut = cand.candidature_status
 	_changer_statut(cand.name, STATUT_DESISTE, commentaire=_("Désistement : {0}").format(motif))
+	if ancien_statut == "Accepté" and cand.mode_admission == "Dossier":
+		from udshed.api.admission_dossier import _completer_dossier
+
+		return _completer_dossier(cand.session_inscription, cand.filiere, cand.niveau).get("promus", [])
 	return []
 
 

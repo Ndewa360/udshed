@@ -1,0 +1,223 @@
+{
+ "actions": [],
+ "creation": "2026-12-10 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Evenement",
+ "owner": "Administrator",
+ "modified": "2026-12-10 09:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "academic_year",
+  "type_evenement",
+  "titre",
+  "cb_dates",
+  "date_debut",
+  "date_fin",
+  "sb_public",
+  "filiere",
+  "niveau",
+  "cb_inscription",
+  "inscription_requise",
+  "capacite",
+  "sb_lieu",
+  "lieu",
+  "statut",
+  "description"
+ ],
+ "fields": [
+  {
+   "fieldname": "academic_year",
+   "fieldtype": "Link",
+   "label": "Année académique",
+   "options": "Academic Year",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "type_evenement",
+   "fieldtype": "Select",
+   "label": "Type",
+   "options": "Conférence\nSortie scolaire\nJour férié\nAutre",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "titre",
+   "fieldtype": "Data",
+   "label": "Titre",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cb_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "date_debut",
+   "fieldtype": "Date",
+   "label": "Début",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "date_fin",
+   "fieldtype": "Date",
+   "label": "Fin",
+   "description": "Vide : événement d'un seul jour."
+  },
+  {
+   "fieldname": "sb_public",
+   "fieldtype": "Section Break",
+   "label": "Public concerné"
+  },
+  {
+   "fieldname": "filiere",
+   "fieldtype": "Link",
+   "label": "Filière",
+   "options": "Field of study",
+   "description": "Vide : tout l'établissement.",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "niveau",
+   "fieldtype": "Link",
+   "label": "Niveau",
+   "options": "Field of study Level",
+   "depends_on": "eval:doc.filiere",
+   "description": "Vide : tous les niveaux de la filière."
+  },
+  {
+   "fieldname": "cb_inscription",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "inscription_requise",
+   "fieldtype": "Check",
+   "label": "Inscription des étudiants requise",
+   "depends_on": "eval:doc.type_evenement != 'Jour férié'",
+   "description": "Les étudiants concernés pourront s'inscrire depuis leur espace."
+  },
+  {
+   "fieldname": "capacite",
+   "fieldtype": "Int",
+   "label": "Places (0 = illimité)",
+   "default": "0",
+   "depends_on": "eval:doc.inscription_requise"
+  },
+  {
+   "fieldname": "sb_lieu",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "lieu",
+   "fieldtype": "Data",
+   "label": "Lieu"
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Planifié\nAnnulé",
+   "default": "Planifié",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Registration Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Agent de scolarité",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Planning Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Vice-Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Coordonateur",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "Teacher",
+   "permlevel": 0,
+   "read": 1
+  },
+  {
+   "role": "Student",
+   "permlevel": 0,
+   "read": 1
+  }
+ ],
+ "links": [],
+ "sort_field": "date_debut",
+ "sort_order": "ASC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "format:EVT-{academic_year}-{####}",
+ "naming_rule": "Expression",
+ "title_field": "titre",
+ "show_title_field_in_link": 1,
+ "is_calendar_and_gantt": 1
+}

@@ -80,6 +80,7 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 	$page.html(`
 		<div class="cc-stats" id="cc-stats"></div>
 		<div class="cc-filters" id="cc-filters"></div>
+		<div id="cc-places"></div>
 		<div class="cc-table-wrap">
 			<table class="cc-table">
 				<thead>
@@ -172,6 +173,58 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 			state.page_num = 0;
 			load_stats();
 			load_list();
+			load_places();
+		});
+	}
+
+	// ─── Places par filière (admission sur dossier) ──────────────
+	function load_places() {
+		if (!state.filters.session) { $page.find('#cc-places').empty(); return; }
+		frappe.call({
+			method: 'udshed.api.admission_dossier.resume_places',
+			args: { session_inscription: state.filters.session },
+			callback: function (r) { render_places(r.message || []); }
+		});
+	}
+
+	function render_places(lignes) {
+		var $el = $page.find('#cc-places');
+		if (!lignes.length) { $el.empty(); return; }
+		var esc = frappe.utils.escape_html;
+		var rows = lignes.map(function (l) {
+			var plein = l.occupees >= l.places;
+			return '<tr>'
+				+ '<td>' + esc(l.filiere_label) + '</td>'
+				+ '<td>' + esc(l.niveau_label || '') + '</td>'
+				+ '<td style="text-align:right">' + l.places + '</td>'
+				+ '<td style="text-align:right;' + (plein ? 'color:#b42318;font-weight:600' : '') + '">' + l.occupees + '</td>'
+				+ '<td style="text-align:right;' + (l.en_attente ? 'color:#9a6700;font-weight:600' : '') + '">' + l.en_attente + '</td>'
+				+ '<td>' + (l.en_attente
+					? '<button class="btn btn-xs btn-default cc-appel" data-filiere="' + esc(l.filiere) + '" data-niveau="' + esc(l.niveau) + '">'
+						+ __('Appeler la liste d\'attente') + '</button>'
+					: '') + '</td>'
+				+ '</tr>';
+		}).join('');
+		$el.html('<div class="cc-table-wrap" style="margin-bottom:20px;">'
+			+ '<table class="cc-table"><thead><tr>'
+			+ '<th>' + __('Filière (admission sur dossier)') + '</th><th>' + __('Niveau') + '</th>'
+			+ '<th style="text-align:right">' + __('Places') + '</th><th style="text-align:right">' + __('Occupées') + '</th>'
+			+ '<th style="text-align:right">' + __('En attente') + '</th><th></th></tr></thead>'
+			+ '<tbody>' + rows + '</tbody></table></div>');
+		$el.find('.cc-appel').on('click', function () {
+			frappe.call({
+				method: 'udshed.api.admission_dossier.completer_liste_attente_dossier',
+				args: { session_inscription: state.filters.session, filiere: $(this).data('filiere'), niveau: $(this).data('niveau') },
+				callback: function (r) {
+					var promus = (r.message || {}).promus || [];
+					frappe.msgprint(promus.length
+						? __('Candidat(s) appelé(s) : {0}', [promus.map(function (p) { return esc(p.candidat); }).join(', ')])
+						: __('Aucun candidat en liste d\'attente à appeler pour le moment.'));
+					load_places();
+					load_stats();
+					load_list();
+				}
+			});
 		});
 	}
 
@@ -507,7 +560,27 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 		// Actions
 		$page.find('.cc-modal-actions button:not(.cc-admission)').on('click', function () {
 			var new_status = $(this).data('status');
-			if (new_status === 'Refusé') {
+			if (new_status === 'Accepté') {
+				// Admission sur dossier : accepte s'il reste de la place dans le quota
+				// configuré pour cette filière/niveau, sinon met en liste d'attente.
+				frappe.confirm('Accepter ce dossier ?', function () {
+					frappe.call({
+						method: 'udshed.api.admission_dossier.decider_acceptation',
+						args: { candidature: d.name },
+						callback: function (r) {
+							var statut = (r.message || {}).statut || 'Accepté';
+							frappe.show_alert({
+								message: statut === 'Accepté' ? __('Dossier accepté.') : __('Dossier mis en liste d\'attente : places complètes.'),
+								indicator: statut === 'Accepté' ? 'green' : 'orange'
+							});
+							$page.find('#cc-modal-slot').empty();
+							load_stats();
+							load_list();
+							load_places();
+						}
+					});
+				});
+			} else if (new_status === 'Refusé') {
 				prompt_reject(d.name);
 			} else if (new_status === 'Désisté') {
 				// Le candidat admis ne vient pas : la place est reproposée à la liste d'attente.
@@ -558,6 +631,7 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 					$page.find('#cc-modal-slot').empty();
 					load_stats();
 					load_list();
+					load_places();
 				}
 			}
 		});
@@ -567,4 +641,5 @@ frappe.pages['consultation-candidatures'].on_page_load = function (wrapper) {
 	render_filters();
 	load_stats();
 	load_list();
+	load_places();
 };
