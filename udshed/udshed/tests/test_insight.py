@@ -315,3 +315,36 @@ class TestInsight(IntegrationTestCase):
 		api.exporter("financier", self.annee.name, faculty=self.faculte.name)
 		wb = openpyxl.load_workbook(io.BytesIO(frappe.response["filecontent"]))
 		self.assertEqual(wb.sheetnames, ["Synthèse", "Répartition", "Cours", "Évolution", "Alertes"])
+
+		# Le détail par cours reprend les évaluations par type (comme le tableau).
+		ws = wb["Cours"]
+		entete = [cellule.value for cellule in ws[1]]
+		for libelle in ("CC", "Exam. normal", "Rattrapage"):
+			self.assertIn(libelle, entete)
+		col = entete.index("Exam. normal") + 1
+		self.assertIn(1, [ws.cell(row=r, column=col).value for r in range(2, ws.max_row + 1)])
+
+		# La synthèse ventile le total des évaluations par type.
+		synthese = {ligne[0].value: ligne[1].value for ligne in wb["Synthèse"].iter_rows(min_row=2)}
+		self.assertEqual(synthese["dont examens de session normale"], 1)
+		self.assertEqual(synthese["Évaluations"], 1)
+
+	def test_export_pdf(self):
+		api.exporter_pdf("academique", self.annee.name, faculty=self.faculte.name, observations="Note de test")
+		contenu = frappe.response["filecontent"]
+		self.assertTrue(contenu.startswith(b"%PDF"))
+		self.assertIn(frappe.response["type"], ("binary", "download"))
+		self.assertIn(".pdf", frappe.response["filename"])
+
+	def test_rapport_pdf_bloc_observations(self):
+		from udshed.insight import rapport_pdf
+
+		data = api.tableau_de_bord("academique", self.annee.name, faculty=self.faculte.name)
+
+		rempli = rapport_pdf.html_rapport(data, "Note <confidentielle>")
+		self.assertIn("Observations", rempli)
+		self.assertIn("Note &lt;confidentielle&gt;", rempli)
+		self.assertIn("Visa / Signature", rempli)
+
+		vide = rapport_pdf.html_rapport(data)
+		self.assertIn('<div class="ligne"></div>', vide)

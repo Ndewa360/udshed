@@ -21,7 +21,14 @@ window.Udshed.Insight.Dashboard = class {
             single_column: true,
         });
         this.$corps = $('<div class="uds-insight"></div>').appendTo(this.page.main);
-        this.page.set_primary_action(__("Exporter Excel"), () => this.exporter(), "download");
+        // Un seul bouton « Exporter » : le clic ouvre le menu des deux formats.
+        this.page.set_primary_action({
+            label: __("Exporter"),
+            options: [
+                { label: __("Excel (.xlsx)"), icon: "download", onclick: () => this.exporter() },
+                { label: __("PDF (rapport)"), icon: "file-text", onclick: () => this.dialog_export_pdf() },
+            ],
+        }, () => this.page.primary_action_dropdown?.toggle(), "download");
         this.page.set_secondary_action(__("Actualiser"), () => this.charger());
         this.creer_filtres();
     }
@@ -110,11 +117,43 @@ window.Udshed.Insight.Dashboard = class {
         });
     }
 
-    exporter() {
-        if (!this.filtres.academic_year) return;
+    _parametres() {
+        if (!this.filtres.academic_year) return null;
         const params = new URLSearchParams({ mode: this.mode });
         Object.entries(this.filtres).forEach(([k, v]) => { if (v) params.append(k, v); });
-        window.open(`/api/method/udshed.insight.api.exporter?${params.toString()}`);
+        return params.toString();
+    }
+
+    exporter() {
+        const params = this._parametres();
+        if (!params) return;
+        window.open(`/api/method/udshed.insight.api.exporter?${params}`);
+    }
+
+    dialog_export_pdf() {
+        if (!this.filtres.academic_year) return;
+        const d = new frappe.ui.Dialog({
+            title: __("Rapport PDF"),
+            fields: [{
+                fieldtype: "Small Text", fieldname: "observations",
+                label: __("Observations (facultatif)"),
+                description: __("Ce texte apparaîtra dans le bloc « Observations » du rapport."),
+            }],
+            primary_action_label: __("Générer le PDF"),
+            primary_action: (values) => {
+                d.hide();
+                this.exporter_pdf(values.observations || "");
+            },
+        });
+        d.show();
+    }
+
+    exporter_pdf(observations = "") {
+        const params = this._parametres();
+        if (!params) return;
+        const query = new URLSearchParams(params);
+        if (observations) query.append("observations", observations);
+        window.open(`/api/method/udshed.insight.api.exporter_pdf?${query.toString()}`);
     }
 
     afficher_message(texte, niveau = "info") {

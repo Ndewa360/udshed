@@ -282,6 +282,7 @@ def exporter(mode, academic_year, faculty=None, filiere=None, niveau=None, semes
 	devise = data["devise"]
 	statuts = {"non_planifie": "Non planifié", "en_cours": "En cours", "termine": "Terminé",
 	           "depassement": "Dépassement", "sans_volume": "Sans volume"}
+	types = {t["code"]: t["valeur"] for t in data["types"]}
 
 	synthese = [["Indicateur", "Valeur"],
 	            ["Périmètre", " › ".join(f["libelle"] for f in data["fil_ariane"])],
@@ -290,7 +291,10 @@ def exporter(mode, academic_year, faculty=None, filiere=None, niveau=None, semes
 	            ["Heures effectuées (échues)", k["echu"]], ["Heures pointées « Fait »", k["pointe"]],
 	            ["Taux de réalisation (%)", k["completion"]], ["Couverture du planning (%)", k["couverture"]],
 	            ["Avancement attendu (%)", k["attendu"]], ["Cours en retard", k["en_retard"]],
-	            ["Séances", k["seances"]], ["Séances annulées", k["annulees"]], ["Évaluations", k["evaluations"]]]
+	            ["Séances", k["seances"]], ["Séances annulées", k["annulees"]], ["Évaluations", k["evaluations"]],
+	            ["dont contrôles continus", types.get("CC", 0)],
+	            ["dont examens de session normale", types.get("EXAMEN", 0)],
+	            ["dont examens de rattrapage", types.get("RATTRAPAGE", 0)]]
 	if mode == "financier":
 		synthese += [[f"Budget vacations ({devise})", k["budget"]], [f"Engagé ({devise})", k["engage"]],
 		             [f"Réalisé ({devise})", k["realise"]], ["Taux réalisé (%)", k["taux_realise"]]]
@@ -304,13 +308,15 @@ def exporter(mode, academic_year, faculty=None, filiere=None, niveau=None, semes
 		for l in data["lignes"]
 	]
 	entete_c = ["Code", "Intitulé", "Semestre", "Classes", "Enseignants", "Prévu (h)", "Planifié (h)",
-	            "Effectué (h)", "Pointé (h)", "Réalisation (%)", "Statut", "En retard"]
+	            "Effectué (h)", "Pointé (h)", "Réalisation (%)", "Statut", "En retard",
+	            "CC", "Exam. normal", "Rattrapage"]
 	if mode == "financier":
 		entete_c += [f"Budget ({devise})", f"Engagé ({devise})", f"Réalisé ({devise})"]
 	cours = [entete_c] + [
 		[c["code"], c["intitule"], c["semestre"], ", ".join(c["classes"]), ", ".join(c["enseignants"]),
 		 c["cible"], c["planifie"], c["echu"], c["pointe"], c["completion"], statuts.get(c["statut"], c["statut"]),
-		 "Oui" if c["en_retard"] else ""]
+		 "Oui" if c["en_retard"] else "",
+		 (c["types"] or {}).get("CC", 0), (c["types"] or {}).get("EXAMEN", 0), (c["types"] or {}).get("RATTRAPAGE", 0)]
 		+ ([c["budget"], c["engage"], c["realise"]] if mode == "financier" else [])
 		for c in data["cours"]
 	]
@@ -325,9 +331,22 @@ def exporter(mode, academic_year, faculty=None, filiere=None, niveau=None, semes
 	contenu = classeur_xlsx([
 		(synthese, "Synthèse", [32, 40]),
 		(repartition, "Répartition", [40] + [14] * 9),
-		(cours, "Cours", [14, 40, 12, 40, 40] + [14] * 10),
+		(cours, "Cours", [14, 40, 12, 40, 40] + [14] * (len(entete_c) - 5)),
 		(evolution, "Évolution", [14, 14, 14, 16, 16, 16, 16]),
 		(alertes, "Alertes", [12, 120]),
 	])
 	nom_fichier = f"insight_{mode}_{academic_year}".replace("/", "-")
 	provide_binary_file(nom_fichier, "xlsx", contenu)
+
+
+@frappe.whitelist()
+def exporter_pdf(mode, academic_year, faculty=None, filiere=None, niveau=None, semestre=None,
+                 teacher=None, type_seance=None, observations=None):
+	"""Rapport PDF de la vue courante (mêmes données et périmètre que l'export Excel)."""
+	from frappe.desk.utils import provide_binary_file
+
+	from udshed.insight import rapport_pdf
+
+	data = tableau_de_bord(mode, academic_year, faculty, filiere, niveau, semestre, teacher, type_seance)
+	nom_fichier = f"insight_{mode}_{academic_year}".replace("/", "-")
+	provide_binary_file(nom_fichier, "pdf", rapport_pdf.pdf_rapport(data, observations))
