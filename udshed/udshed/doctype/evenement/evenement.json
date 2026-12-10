@@ -203,11 +203,6 @@
    "role": "Teacher",
    "permlevel": 0,
    "read": 1
-  },
-  {
-   "role": "Student",
-   "permlevel": 0,
-   "read": 1
   }
  ],
  "links": [],
