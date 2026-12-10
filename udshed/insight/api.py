@@ -20,12 +20,24 @@ from udshed.utils import securite
 
 PAGES = {"academique": "insight-academique", "financier": "insight-financier"}
 ROLES_FINANCE_GLOBALE = {"Comptable"}
+# Seuls les types horaires (CM/TD/TP) portent un volume analysable ; filtrer sur
+# une évaluation ou un type sans heures donnerait des indicateurs vides.
+TYPES_FILTRABLES = set(moteur.TYPES_COURS)
 
 
 def _mode(mode):
 	if mode not in PAGES:
 		frappe.throw(_("Vue inconnue : {0}").format(mode))
 	return mode
+
+
+def _type_filtre(type_seance):
+	if not type_seance:
+		return None
+	code = moteur.type_seance(type_seance)
+	if code not in TYPES_FILTRABLES:
+		frappe.throw(_("Le type de séance « {0} » n'a pas de volume horaire à analyser.").format(type_seance))
+	return code
 
 
 def perimetre(mode):
@@ -115,9 +127,13 @@ def _alertes(donnees, resultat, kpis, mode, cours):
 			"{0} h de séances passées ne sont pas pointées « Fait » : celles de la semaine en cours le seront "
 			"automatiquement dimanche à 23 h ; les autres ont été déclarées non faites."
 		).format(non_pointees)})
-	sans_prof = [c["code"] for c in cours if c["cible"] and not c["enseignants"]]
+	sans_prof = [c["code"] for c in cours if c["cible"] and not c["enseignants"] and not c.get("stage")]
 	if sans_prof:
 		alertes.append({"niveau": "warning", "message": _("{0} cours sans enseignant : {1}").format(len(sans_prof), ", ".join(sans_prof)[:300])})
+	if kpis.get("sans_duree"):
+		alertes.append({"niveau": "warning", "message": _(
+			"{0} séances sont planifiées sans créneau horaire valide : elles ne sont pas comptées dans les heures."
+		).format(kpis["sans_duree"])})
 	if mode == "financier":
 		for titre, noms in resultat["alertes_tarifs"].items():
 			alertes.append({"niveau": "danger", "message": _("Tarif horaire manquant pour « {0} » (Udshed Setting) : {1}").format(titre, ", ".join(noms)[:300])})
@@ -163,7 +179,7 @@ def tableau_de_bord(mode, academic_year, faculty=None, filiere=None, niveau=None
 	perim = perimetre(mode)
 	teacher = teacher or perim["enseignant"]
 	_verifier_filtres(perim, teacher, faculty, filiere, niveau)
-	type_filtre = type_seance or None
+	type_filtre = _type_filtre(type_seance)
 
 	donnees = moteur.Donnees(academic_year, semestre or None)
 	classes = _classes_retenues(donnees, perim, faculty, filiere, niveau)
@@ -196,7 +212,12 @@ def tableau_de_bord(mode, academic_year, faculty=None, filiere=None, niveau=None
 	cours.sort(key=lambda c: (not c["en_retard"], ordre.get(c["statut"], 9), c["completion"], c["intitule"] or ""))
 
 	types = {}
+	vus_types = set()
 	for c in cours:
+		g = donnees.groupe_de.get(c["name"], c["name"])
+		if g in vus_types:
+			continue
+		vus_types.add(g)
 		for k, v in c["types"].items():
 			types[k] = types.get(k, 0) + v
 

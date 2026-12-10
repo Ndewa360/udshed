@@ -11,8 +11,12 @@ Cours (Teaching Unit)
   catalogue Course. Le TPE (travail personnel) n'est pas une heure encadrée.
 
 Séances (Planning Item)
-  Types normalisés : CM, TD, TP (heures de cours) ; CC, EXAMEN, RATTRAPAGE
-  (évaluations, comptées à part, ni dans les heures ni dans la paie).
+  Types normalisés d'après `udshed.utils.types_seance` (source unique) :
+  - heures de cours : CM, TD, TP ;
+  - évaluations      : CC, EXAMEN, RATTRAPAGE (comptées à part, ni dans les
+                      heures ni dans la paie) ;
+  - hors heures      : TPE, STAGE (ni heures encadrées, ni évaluations) ; ils
+                      restent comptés dans le nombre de séances et par type.
   - planifiée : toute séance non annulée ;
   - échue     : séance non annulée dont l'heure de fin est passée ;
   - pointée   : séance marquée « Fait » ;
@@ -22,7 +26,9 @@ Séances (Planning Item)
 Cours liés (groupe de cours commun)
   Une séance planifiée via un cours du groupe compte pour CHAQUE cours du
   groupe (c'est le même enseignement) : progression identique à celle du
-  planning.
+  planning. En revanche, les totaux d'heures et de séances ne comptent
+  l'enseignement qu'UNE fois (déduplication par groupe) ; sinon les cours liés
+  gonfleraient artificiellement les indicateurs.
 
 Statut d'un cours
   sans_volume (cible nulle), non_planifie, en_cours, termine, depassement ;
@@ -30,8 +36,9 @@ Statut d'un cours
   planning_incomplet (planifié < cible), surplanifie (planifié > cible).
 
 Finance (vacations)
-  - seuls les enseignants « Vacataire » sont rémunérés ; les permanents ont
-    un coût nul (heures de service) ;
+  - seuls les enseignants dont le statut est explicitement « Vacataire » sont
+    rémunérés ; les permanents (et tout statut vide ou autre, par prudence)
+    ont un coût nul (heures de service) ;
   - tarif horaire par grade (Udshed Setting), clé = titre de l'enseignant,
     à défaut déduite de son grade ; un tarif manquant produit une alerte ;
   - plusieurs enseignants sur un même type (ex. deux CM) se partagent les
@@ -51,13 +58,24 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate, now_datetime
 
+from udshed.utils import types_seance as ts
+
+# Types « horaires » : seuls ceux-là portent un volume encadré et une paie.
 TYPES_COURS = ("CM", "TD", "TP")
 TYPES_EVALUATION = ("CC", "EXAMEN", "RATTRAPAGE")
+# Types programmés sans volume encadré ni évaluation (comptés comme séances).
+TYPES_SANS_HEURES = ("TPE", "STAGE")
 LIBELLES_TYPES = {
 	"CM": "Cours magistral (CM)", "TD": "Travaux dirigés (TD)", "TP": "Travaux pratiques (TP)",
-	"CC": "Contrôle continu", "EXAMEN": "Examen", "RATTRAPAGE": "Rattrapage", "AUTRE": "Autre",
+	"CC": "Contrôle continu", "EXAMEN": "Examen", "RATTRAPAGE": "Rattrapage",
+	"TPE": "Travail personnel (TPE)", "STAGE": "Stage", "AUTRE": "Autre",
 }
 CHAMP_HEURES = {"CM": "nombre_dheure_cm", "TD": "nombre_dheure_td", "TP": "nombre_dheure_tp"}
+CODES_PLANNING = {
+	ts.CM: "CM", ts.TD: "TD", ts.TP: "TP", ts.CC: "CC",
+	ts.EXAMEN_NORMAL: "EXAMEN", ts.EXAMEN_RATTRAPAGE: "RATTRAPAGE",
+	ts.TPE: "TPE", ts.STAGE: "STAGE",
+}
 STATUT_FAIT = "Fait"
 STATUT_ANNULE = "Annulée"
 SEUIL_RETARD = 0.20
@@ -72,8 +90,20 @@ def _sans_accents(texte):
 
 
 def type_seance(libelle):
-	"""« Traveaux Dirigés (TD) », « Travaux Dirigés (TD) », « TD »… -> code normalisé."""
+	"""« Traveaux Dirigés (TD) », « Travaux Dirigés (TD) », « TD »… -> code normalisé.
+
+	S'appuie sur `udshed.utils.types_seance` (source unique des libellés) puis
+	retombe sur une comparaison insensible à la casse et aux accents pour les
+	variantes non répertoriées (données anciennes, saisies manuelles, import).
+	"""
+	canonique = ts.normaliser_planning(libelle)
+	if canonique in CODES_PLANNING:
+		return CODES_PLANNING[canonique]
 	t = _sans_accents(libelle)
+	if "stage" in t:
+		return "STAGE"
+	if "tpe" in t or "personnel" in t:
+		return "TPE"
 	if "rattrapage" in t:
 		return "RATTRAPAGE"
 	if "(cc)" in t or "controle" in t or "controlle" in t:
@@ -174,12 +204,14 @@ class Donnees:
 
 	def _charger(self):
 		avec_groupe = frappe.db.has_column("Teaching Unit", "groupe_cours_commun")
+		avec_stage = frappe.db.has_column("Teaching Unit", "est_un_stage")
 		condition_semestre = "AND tu.semestre = %(semestre)s" if self.semestre else ""
 		lignes = frappe.db.sql(
 			f"""
 			SELECT tu.name, tu.course, tu.intitule_cours, tu.semestre,
 			       tu.nombre_dheure_cm, tu.nombre_dheure_td, tu.nombre_dheure_tp,
 			       {"tu.groupe_cours_commun" if avec_groupe else "NULL"} AS groupe,
+			       {"tu.est_un_stage" if avec_stage else "0"} AS est_un_stage,
 			       l.filiere, l.niveau, fs.name_of_field, fs.faculte, fl.level, fac.faculty_name
 			FROM `tabTeaching Unit` tu
 			INNER JOIN `tabCourse Field of study level item` l ON l.parent = tu.name AND l.parenttype = 'Teaching Unit'
@@ -203,6 +235,7 @@ class Donnees:
 			c = self.cours.setdefault(l.name, {
 				"name": l.name, "code": l.course, "intitule": l.intitule_cours or l.course,
 				"semestre": l.semestre, "groupe": l.groupe or None, "classes": [],
+				"stage": bool(l.get("est_un_stage")),
 				"heures": {t: flt(l.get(CHAMP_HEURES[t])) for t in TYPES_COURS},
 			})
 			if classe not in c["classes"]:
@@ -227,7 +260,7 @@ class Donnees:
 				titre = t.titre or TITRE_PAR_GRADE.get(t.grade)
 				self.enseignants[t.name] = {
 					"name": t.name, "nom": nom, "titre": titre, "grade": t.grade,
-					"vacataire": (t.status or "").strip().lower() != "permanent",
+					"vacataire": (t.status or "").strip().lower() == "vacataire",
 					"statut": t.status or "",
 				}
 
@@ -309,9 +342,18 @@ class Donnees:
 			return 0.0
 		return sum(self.tarif(e)[0] for e in profs) / len(profs)
 
-	def budget_cours(self, tu):
+	def enseignants_du_groupe(self, tu):
+		"""Noms des enseignants de l'enseignement (cours et cours liés)."""
+		vus = []
+		for membre in self.groupes.get(self.groupe_de.get(tu, tu), [tu]):
+			for e, _t in self.affectations.get(membre, []):
+				if e not in vus:
+					vus.append(e)
+		return sorted({self.enseignants.get(e, {}).get("nom", e) for e in vus})
+
+	def budget_cours(self, tu, types=None):
 		c = self.cours[tu]
-		return sum(c["heures"][t] * self.tarif_moyen(tu, t) for t in TYPES_COURS)
+		return sum(c["heures"][t] * self.tarif_moyen(tu, t) for t in (types or TYPES_COURS))
 
 
 # ---------------------------------------------------------------------------
@@ -323,10 +365,14 @@ def calculer(donnees, classes_retenues=None, enseignant=None, type_filtre=None, 
 	`classes_retenues` : ensemble de (filière, niveau) à analyser (None = toutes).
 	`enseignant` : limite aux cours qu'il assure (directement ou via un cours lié)
 	et, en finance, à SA rémunération.
-	`type_filtre` : code de type de séance (CM, TD, TP, CC, EXAMEN, RATTRAPAGE).
+	`type_filtre` : code d'un type horaire à isoler (CM, TD, TP). Les évaluations
+	et les types sans heures (TPE, Stage) ne se filtrent pas ici.
 	"""
 	d = donnees
 	retenue = (lambda c: True) if classes_retenues is None else (lambda c: c in classes_retenues)
+	# Types pris en compte pour le budget : le filtre s'il vise un type horaire,
+	# sinon tous les types horaires.
+	types_budget = (type_filtre,) if type_filtre in TYPES_COURS else TYPES_COURS
 
 	cours_retenus = [nom for nom, c in d.cours.items() if any(retenue(cl) for cl in c["classes"])]
 	if enseignant:
@@ -348,19 +394,23 @@ def calculer(donnees, classes_retenues=None, enseignant=None, type_filtre=None, 
 			"classes_cles": [cl for cl in c["classes"] if retenue(cl)],
 			"lie": len(d.groupes[d.groupe_de[nom]]) > 1,
 			"tronc_commun": len(c["classes"]) > 1,
-			"enseignants": sorted({d.enseignants.get(e, {}).get("nom", e) for e, _t in d.affectations.get(nom, [])}),
+			"stage": c["stage"],
+			"enseignants": d.enseignants_du_groupe(nom),
 			"cible": sum(c["heures"][t] for t in types_cibles),
 			"planifie": 0.0, "echu": 0.0, "pointe": 0.0,
 			"seances": 0, "annulees": 0, "evaluations": 0,
 			"types": {t: 0 for t in LIBELLES_TYPES},
 			"attendu": attendu,
 			"budget": 0.0, "engage": 0.0, "realise": 0.0,
+			"sans_duree": 0,
 		}
 
 	# Séances : chaque séance compte pour tous les cours retenus de son groupe.
 	semaines = {}
 	alertes_tarifs = {}
-	parts_classes = {}   # classe -> {"budget", "engage", "realise"} (finance additive)
+	# Finance et évolution : la finance est additive par CLASSE RETENUE, les
+	# heures comptent une séance physique une seule fois (comme les agrégats).
+	parts_classes = {}   # classe -> {"budget", "engage", "realise"}
 
 	def part(classe, champ, montant):
 		if retenue(classe):
@@ -384,31 +434,41 @@ def calculer(donnees, classes_retenues=None, enseignant=None, type_filtre=None, 
 			st["seances"] += 1
 			st["types"][s["type"]] += 1
 			if not est_cours:
-				st["evaluations"] += 1
+				if s["type"] in TYPES_EVALUATION:
+					st["evaluations"] += 1
+				continue
+			# Une séance « de cours » sans période (donc sans durée) ne peut pas
+			# alimenter les heures : on la signale sans fausser les indicateurs.
+			if s["minutes"] <= 0:
+				st["sans_duree"] += 1
 				continue
 			st["planifie"] += heures
 			if s["echue"]:
 				st["echu"] += heures
 			if s["faite"]:
 				st["pointe"] += heures
-		if s["annulee"] or not est_cours:
+		if s["annulee"] or not est_cours or s["minutes"] <= 0:
 			continue
 
-		# Coût de la séance, calculé une fois, réparti entre les classes servies.
+		# Coût de la séance, calculé une fois, réparti aux classes SERVIES du
+		# périmètre (pas à toutes les classes du groupe) : les montants restent
+		# cohérents avec ce que l'on affiche.
 		if enseignant:
 			profs = d.profs(s["cours"], s["type"])
 			cout = heures * d.tarif(enseignant)[0] / len(profs) if enseignant in profs else 0.0
 		else:
 			cout = heures * d.tarif_moyen(s["cours"], s["type"])
 		classes = d.classes_du_groupe(s["cours"])
-		for cl in classes:
+		classes_p = [cl for cl in classes if retenue(cl)]
+		part_retenue = sum(cout / len(classes) for _ in classes_p)
+		for cl in classes_p:
 			part(cl, "engage", cout / len(classes))
 			if s["echue"]:
 				part(cl, "realise", cout / len(classes))
 		for m in concernes:
-			# Part du cours = ses classes / classes servies (les classes d'un groupe
-			# sont disjointes : une classe ne suit qu'un cours d'un même groupe).
-			partage = len(d.cours[m]["classes"]) / len(classes)
+			# Part du cours = ses classes retenues / classes servies (les classes
+			# d'un groupe sont disjointes : une classe ne suit qu'un cours du groupe).
+			partage = len(stats[m]["classes_cles"]) / len(classes)
 			stats[m]["engage"] += cout * partage
 			if s["echue"]:
 				stats[m]["realise"] += cout * partage
@@ -416,11 +476,12 @@ def calculer(donnees, classes_retenues=None, enseignant=None, type_filtre=None, 
 		if s["date"]:
 			lundi = s["date"] - timedelta(days=s["date"].weekday())
 			sem = semaines.setdefault(lundi, {"planifie": 0.0, "echu": 0.0, "engage": 0.0, "realise": 0.0})
+			# Heures : une séance physique compte une fois (cohérent avec l'agrégat).
 			sem["planifie"] += heures
-			sem["engage"] += cout
+			sem["engage"] += part_retenue
 			if s["echue"]:
 				sem["echu"] += heures
-				sem["realise"] += cout
+				sem["realise"] += part_retenue
 
 	# Budgets : un par enseignement (groupe), réparti entre ses classes.
 	vus = set()
@@ -433,24 +494,26 @@ def calculer(donnees, classes_retenues=None, enseignant=None, type_filtre=None, 
 		if enseignant:
 			def budget_membre(m):
 				total = 0.0
-				for t in TYPES_COURS:
+				for t in types_budget:
 					profs = d.profs(m, t)
 					if enseignant in profs:
 						total += d.cours[m]["heures"][t] * d.tarif(enseignant)[0] / len(profs)
 				return total
 		else:
-			budget_membre = d.budget_cours
+			budget_membre = lambda m: d.budget_cours(m, types_budget)  # noqa: E731
 		budget = max((budget_membre(m) for m in membres), default=0.0)
 		classes = d.classes_du_groupe(nom)
 		for cl in classes:
 			part(cl, "budget", budget / len(classes))
 		for m in membres:
 			if m in stats:
-				stats[m]["budget"] += budget * len(d.cours[m]["classes"]) / len(classes)
+				stats[m]["budget"] += budget * len(stats[m]["classes_cles"]) / len(classes)
 
-	# Alertes de tarification (enseignants des cours retenus).
+	# Alertes de tarification (enseignants des cours retenus, sur les types visés).
 	for nom in cours_retenus:
-		for e, _t in d.affectations.get(nom, []):
+		for e, t in d.affectations.get(nom, []):
+			if t not in types_budget:
+				continue
 			_tarif, manquant = d.tarif(e)
 			if manquant:
 				alertes_tarifs.setdefault(manquant, set()).add(d.enseignants.get(e, {}).get("nom", e))
@@ -490,15 +553,28 @@ def calculer(donnees, classes_retenues=None, enseignant=None, type_filtre=None, 
 # Agrégation
 # ---------------------------------------------------------------------------
 def agreger(donnees, resultat, cours_noms, classes=None):
-	"""Totaux d'un ensemble de cours (heures) et de classes (finance)."""
+	"""Totaux d'un ensemble de cours (heures) et de classes (finance).
+
+	Les heures/séances sont dédupliquées par groupe de cours liés : un même
+	enseignement dispensé à plusieurs classes n'est compté qu'une seule fois.
+	La finance reste additive par classe (répartition calculée en amont).
+	"""
 	stats = resultat["stats"]
 	lignes = [stats[n] for n in cours_noms if n in stats]
-	cible = sum(s["cible"] for s in lignes)
-	planifie = sum(s["planifie"] for s in lignes)
-	echu = sum(s["echu"] for s in lignes)
-	pointe = sum(s["pointe"] for s in lignes)
-	attendu_pondere = sum((s["attendu"] or 0) * s["cible"] for s in lignes if s["attendu"] is not None)
+	# Déduplication par enseignement (groupe) pour les indicateurs horaires.
+	representants = {}
+	for nom in cours_noms:
+		if nom not in stats:
+			continue
+		representants.setdefault(donnees.groupe_de.get(nom, nom), nom)
+	lignes_h = [stats[n] for n in representants.values()]
+	cible = sum(s["cible"] for s in lignes_h)
+	planifie = sum(s["planifie"] for s in lignes_h)
+	echu = sum(s["echu"] for s in lignes_h)
+	pointe = sum(s["pointe"] for s in lignes_h)
+	attendu_pondere = sum((s["attendu"] or 0) * s["cible"] for s in lignes_h if s["attendu"] is not None)
 	statuts = {k: 0 for k in ("non_planifie", "en_cours", "termine", "depassement", "sans_volume")}
+	# Statuts comptés par cours (comme le tableau), les heures/séances par groupe.
 	for s in lignes:
 		statuts[s["statut"]] += 1
 	parts = resultat["parts_classes"]
@@ -511,9 +587,10 @@ def agreger(donnees, resultat, cours_noms, classes=None):
 		"cible": round(cible, 2), "planifie": round(planifie, 2), "echu": round(echu, 2), "pointe": round(pointe, 2),
 		"completion": _pct(echu, cible), "couverture": _pct(planifie, cible), "taux_pointage": _pct(pointe, echu),
 		"attendu": round(100 * attendu_pondere / cible, 1) if cible else None,
-		"seances": sum(s["seances"] for s in lignes),
-		"annulees": sum(s["annulees"] for s in lignes),
-		"evaluations": sum(s["evaluations"] for s in lignes),
+		"seances": sum(s["seances"] for s in lignes_h),
+		"annulees": sum(s["annulees"] for s in lignes_h),
+		"evaluations": sum(s["evaluations"] for s in lignes_h),
+		"sans_duree": sum(s["sans_duree"] for s in lignes_h),
 		"statuts": statuts,
 		"en_retard": sum(1 for s in lignes if s["en_retard"]),
 		"planning_incomplet": sum(1 for s in lignes if s["planning_incomplet"]),

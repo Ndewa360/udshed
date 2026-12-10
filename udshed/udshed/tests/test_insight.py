@@ -120,9 +120,77 @@ class TestInsight(IntegrationTestCase):
 	def test_types_normalises(self):
 		cas = {"Traveaux Dirigés (TD)": "TD", "Travaux Dirigés (TD)": "TD", "Travaux Pratique (TP)": "TP",
 		       "Traveaux Pratiques (TP)": "TP", "Cours Magistral (CM)": "CM", "Controlle Continue (CC)": "CC",
-		       "Examen de session normal": "EXAMEN", "Examen de rattrapage": "RATTRAPAGE"}
+		       "Examen de session normal": "EXAMEN", "Examen de rattrapage": "RATTRAPAGE",
+		       "Travail Personnel (TPE)": "TPE", "Stage": "STAGE", "Stage SMSB": "STAGE"}
 		for libelle, code in cas.items():
 			self.assertEqual(moteur.type_seance(libelle), code, libelle)
+
+	def _nouveau_niveau(self, libelle, ordre):
+		# Recharger la filière : le document chargé en setUpClass est devenu obsolète
+		# après les enregistrements ultérieurs (contrôle de version Frappe).
+		fos = frappe.get_doc("Field of study", self.fil_b.name)
+		fos._test_calendar, fos._test_teacher = self.cal, self.coord_a
+		return make_level(fos, level=libelle, order=ordre)
+
+	def test_tpe_et_stage_hors_heures_et_hors_evaluations(self):
+		niv = self._nouveau_niveau("Master 1", 4)
+		classe = (self.fil_b.name, str(niv.name))
+		normal = self.cours([classe], cm=2)
+		stage = make_teaching_unit(make_course(), self.annee, self.fil_b, niv, credits=2, est_un_stage=1)
+		j = lambda n: add_days(getdate(), n)  # noqa: E731
+		self.seance(normal, j(-10), "Travail Personnel (TPE)")
+		self.seance(stage, j(-9), "Stage")
+		_d, r = self.calcul({classe})
+		n = r["stats"][normal.name]
+		# Le TPE n'est ni heure encadrée ni évaluation : seule la séance est comptée.
+		self.assertEqual((n["cible"], n["planifie"], n["echu"], n["evaluations"]), (2, 0, 0, 0))
+		self.assertEqual((n["seances"], n["types"]["TPE"], n["statut"]), (1, 1, "non_planifie"))
+		s = r["stats"][stage.name]
+		# Un cours de stage n'a pas de volume CM/TD/TP et ses séances ne sont pas
+		# des évaluations.
+		self.assertEqual((s["cible"], s["evaluations"], s["seances"]), (0, 0, 1))
+		self.assertEqual((s["types"]["STAGE"], s["statut"], s["stage"]), (1, "sans_volume", True))
+
+	def test_cours_lies_heures_comptees_une_fois(self):
+		d, r = self.calcul({self.A, self.B})
+		groupe = moteur.agreger(d, r, [self.c3.name, self.c4.name], [self.A, self.B])
+		self.assertEqual((groupe["cible"], groupe["echu"]), (2, 2))
+		tout = moteur.agreger(d, r, list(r["stats"]), [self.A, self.B])
+		# c1 (6 h) + c2 (4 h) + enseignement lié c3/c4 (2 h, compté une fois).
+		self.assertEqual((tout["cible"], tout["echu"]), (12, 8))
+
+	def test_evolution_coherente_avec_les_totaux(self):
+		d, r = self.calcul({self.A, self.B})
+		tout = moteur.agreger(d, r, list(r["stats"]), [self.A, self.B])
+		self.assertEqual(round(sum(s["planifie"] for s in r["semaines"].values()), 2), tout["planifie"])
+		self.assertAlmostEqual(round(sum(s["engage"] for s in r["semaines"].values()), 2), tout["engage"])
+		# Sous-périmètre : une seule classe d'un tronc commun / de cours liés.
+		d_b, r_b = self.calcul({self.B})
+		b = moteur.agreger(d_b, r_b, list(r_b["stats"]), [self.B])
+		self.assertEqual(round(sum(s["planifie"] for s in r_b["semaines"].values()), 2), b["planifie"])
+		self.assertAlmostEqual(round(sum(s["engage"] for s in r_b["semaines"].values()), 2), b["engage"])
+
+	def test_budget_respecte_le_filtre_de_type(self):
+		_d, r = self.calcul({self.A, self.B}, type_filtre="TD")
+		c1 = r["stats"][self.c1.name]
+		self.assertEqual((c1["cible"], c1["planifie"], c1["echu"]), (2, 2, 2))
+		# Le TD de c1 est assuré par un permanent : budget TD nul (et non 40 000
+		# comme le donnerait le budget « tous types »).
+		self.assertEqual(r["stats"][self.c1.name]["budget"], 0)
+		_d2, r2 = self.calcul({self.A, self.B}, type_filtre="CM")
+		self.assertEqual(r2["stats"][self.c1.name]["cible"], 4)
+		self.assertEqual(r2["stats"][self.c1.name]["budget"], 40000)
+
+	def test_enseignant_sans_statut_non_remunere(self):
+		niv = self._nouveau_niveau("Master 2", 5)
+		classe = (self.fil_b.name, str(niv.name))
+		teacher = make_teacher()
+		frappe.db.set_value("Teacher", teacher.name, {"status": "", "titre": "Professeur"})
+		tu = self.cours([classe], cm=2, profs=[(teacher.name, "Cours Magistral (CM)")])
+		_d, r = self.calcul({classe})
+		# Statut vide : par prudence, aucune rémunération (seul « Vacataire » paie).
+		self.assertEqual(r["stats"][tu.name]["budget"], 0)
+		self.assertNotIn(teacher.name, {n for noms in r["alertes_tarifs"].values() for n in noms})
 
 	def test_heures_planifiees_echues_pointees(self):
 		_d, r = self.calcul({self.A, self.B})
@@ -195,6 +263,14 @@ class TestInsight(IntegrationTestCase):
 	# ------------------------------------------------------------------ #
 	#  API : vues, périmètre
 	# ------------------------------------------------------------------ #
+	def test_filtre_type_d_evaluation_refuse(self):
+		# Filtrer sur une évaluation ou un type sans heures n'a pas de sens :
+		# refus explicite plutôt que des indicateurs à zéro.
+		with self.assertRaises(frappe.ValidationError):
+			api.tableau_de_bord("academique", self.annee.name, type_seance="CC")
+		with self.assertRaises(frappe.ValidationError):
+			api.tableau_de_bord("financier", self.annee.name, type_seance="Examen de session normal")
+
 	def test_tableau_de_bord_vues(self):
 		data = api.tableau_de_bord("financier", self.annee.name, faculty=self.faculte.name)
 		self.assertEqual(data["vue"], "faculte")

@@ -40,8 +40,7 @@ window.Udshed.Insight.Dashboard = class {
             teacher: champ({ fieldtype: "Select", fieldname: "teacher", label: __("Enseignant") }),
             type_seance: champ({ fieldtype: "Select", fieldname: "type_seance", label: __("Type de séance"),
                 options: [{ value: "", label: __("Tous les types") }, { value: "CM", label: "CM" }, { value: "TD", label: "TD" },
-                    { value: "TP", label: "TP" }, { value: "CC", label: __("Contrôle continu") },
-                    { value: "EXAMEN", label: __("Examen") }, { value: "RATTRAPAGE", label: __("Rattrapage") }] }),
+                    { value: "TP", label: "TP" }] }),
         };
         // Année de la session (non modifiable) ; à défaut, l'année courante des réglages.
         const annee_session = window.Udshed && Udshed.Session && Udshed.Session.annee();
@@ -265,20 +264,28 @@ window.Udshed.Insight.Dashboard = class {
                 c.surplanifie ? `<span class="indicator-pill orange">${__("sur-planifié")}</span>` : "",
                 c.tronc_commun ? `<span class="indicator-pill blue">${__("tronc commun")}</span>` : "",
                 c.lie ? `<span class="indicator-pill purple">🔗 ${__("lié")}</span>` : "",
+                c.stage ? `<span class="indicator-pill purple">${__("stage")}</span>` : "",
             ].join(" ");
+            const enseignants = this.esc(c.enseignants.join(", ")) ||
+                (c.stage ? `<span class="text-muted">${__("sans enseignant (stage)")}</span>`
+                    : `<span class="text-danger">${__("aucun enseignant")}</span>`);
             return `<tr class="ui-ligne-cours">
                 <td><strong>${this.esc(c.code)}</strong> ${this.esc(c.intitule)}<div class="small text-muted">${this.esc(c.classes.join(", "))}</div>
-                    <div class="small text-muted">${this.esc(c.enseignants.join(", ")) || `<span class="text-danger">${__("aucun enseignant")}</span>`}</div></td>
+                    <div class="small text-muted">${enseignants}</div></td>
                 <td class="text-right">${this.h(c.cible)}</td>
                 <td class="text-right">${this.h(c.planifie)}</td>
                 <td class="text-right">${this.h(c.echu)}<div class="small text-muted">${__("pointé")} ${this.h(c.pointe)}</div></td>
                 <td style="min-width:150px">${this.barre(c.completion, c.attendu_pct)}<span class="small">${this.pct(c.completion)}</span></td>
                 <td><span class="indicator-pill ${coul}">${lib}</span> ${drapeaux}</td>
+                <td class="text-right">${(c.types || {}).CC || 0}</td>
+                <td class="text-right">${(c.types || {}).EXAMEN || 0}</td>
+                <td class="text-right">${(c.types || {}).RATTRAPAGE || 0}</td>
                 ${fin ? `<td class="text-right">${this.argent(c.budget)}</td><td class="text-right">${this.argent(c.engage)}</td><td class="text-right">${this.argent(c.realise)}</td>` : ""}
                 ${fiche ? `<td><button class="btn btn-xs btn-default ui-fiche" data-tu="${this.esc(c.name)}" data-fait="${c.echu}" data-total="${c.cible}">
                     ${__("Fiche de progression")}</button></td>` : ""}
             </tr>`;
         }).join("");
+        const colonnes = 9 + (fin ? 3 : 0) + (fiche ? 1 : 0);
         return `<div class="ui-carte"><div class="d-flex justify-content-between align-items-center flex-wrap" style="gap:8px">
                 <h6 class="mb-0">${__("Cours")} (${data.cours.length}) <span class="small text-muted">— ${__("en retard d'abord")}</span></h6>
                 <input class="form-control input-sm ui-recherche" style="max-width:260px" placeholder="${__("Rechercher un cours, une classe, un enseignant")}">
@@ -286,9 +293,12 @@ window.Udshed.Insight.Dashboard = class {
             <div class="ui-table"><table class="table table-sm">
                 <thead><tr><th>${__("Cours")}</th><th class="text-right">${__("Prévu")}</th><th class="text-right">${__("Planifié")}</th>
                     <th class="text-right">${__("Effectué")}</th><th>${__("Réalisation")}</th><th>${__("Statut")}</th>
+                    <th class="text-right" title="${__("Contrôles continus")}">${__("CC")}</th>
+                    <th class="text-right" title="${__("Examens de session normale")}">${__("Exam.")}</th>
+                    <th class="text-right" title="${__("Examens de rattrapage")}">${__("Ratt.")}</th>
                     ${fin ? `<th class="text-right">${__("Budget")}</th><th class="text-right">${__("Engagé")}</th><th class="text-right">${__("Réalisé")}</th>` : ""}
                     ${fiche ? "<th></th>" : ""}</tr></thead>
-                <tbody>${lignes || `<tr><td colspan="9" class="text-muted text-center">${__("Aucun cours sur ce périmètre.")}</td></tr>`}</tbody>
+                <tbody>${lignes || `<tr><td colspan="${colonnes}" class="text-muted text-center">${__("Aucun cours sur ce périmètre.")}</td></tr>`}</tbody>
             </table></div></div>`;
     }
 
