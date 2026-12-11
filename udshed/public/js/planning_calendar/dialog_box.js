@@ -10,19 +10,29 @@ window.Udshed.Dialogs = {
         return Udshed.Messages.error(err, title);
     },
 
+    // Valeur = libellé canonique stocké en base ; seul le libellé est traduit.
+    // Traduire la valeur casserait les conflits, le CSS et les patchs de normalisation.
     _type_options() {
         return [
-            __("Cours Magistral (CM)"),
-            __("Traveaux Pratiques (TP)"),
-            __("Traveaux Dirigés (TD)"),
-            __("Controlle Continue (CC)"),
-            __("Examen de session normal"),
-            __("Examen de rattrapage"),
+            "Cours Magistral (CM)",
+            "Traveaux Pratiques (TP)",
+            "Traveaux Dirigés (TD)",
+            "Controlle Continue (CC)",
+            "Examen de session normal",
+            "Examen de rattrapage",
             // Travail personnel : ni enseignant ni salle à réserver (aucun conflit de salle).
             "Travail Personnel (TPE)",
             // Stage : cours marqué « Est un stage » ; le serveur impose ce type.
             "Stage"
-        ];
+        ].map((value) => ({ value, label: __(value) }));
+    },
+
+    _session_type(type) {
+        const valeur = type || "";
+        if (valeur.includes("CC") || valeur.includes("Controlle Continue")) return "Controlle Continue (CC)";
+        if (valeur.toLowerCase().includes("rattrapage")) return "Examen de rattrapage";
+        if (valeur.includes("Examen de session normal")) return "Examen de session normal";
+        return null;
     },
 
     // Séance programmée pendant une période de stage de la classe (refusée sinon).
@@ -77,6 +87,17 @@ window.Udshed.Dialogs = {
                     .filter((r) => !txt || (r.label + " " + r.description).toLowerCase().includes(txt.toLowerCase()))
                     .map((r) => ({ value: r.value, label: r.label, description: r.description })));
             }
+        };
+    },
+
+    _teacher_field(defaultValue) {
+        return {
+            fieldtype: "Link",
+            label: __("Enseignant de la séance"),
+            fieldname: "enseignant",
+            options: "Teacher",
+            default: defaultValue || null,
+            description: __("Vide : les enseignants de l'UE. Permet d'affecter un remplaçant à cette séance.")
         };
     },
 
@@ -166,6 +187,7 @@ window.Udshed.Dialogs = {
                     reqd: 1,
                     change() { dialog.refresh(); }
                 },
+                this._teacher_field(null),
                 this._building_field(null, "salle"),
                 this._room_field(null),
                 this._materiel_field(day, half_day, null, []),
@@ -182,6 +204,7 @@ window.Udshed.Dialogs = {
                         cours: values.cours,
                         course_type: values.course_type,
                         mode: values.mode,
+                        enseignant: values.enseignant || null,
                         batiment: values.batiment || null,
                         salle: values.salle || null,
                         day_of_week: frappe.datetime.obj_to_str(day),
@@ -251,6 +274,7 @@ window.Udshed.Dialogs = {
                     reqd: 1,
                     change() { dialog.refresh(); }
                 },
+                this._teacher_field(item.enseignant_id),
                 this._building_field(item.batiment_name || item.batiment, "salle"),
                 this._room_field(item.salle_name || item.salle),
                 this._materiel_field(day, half_day, item.name, item.materiels_ids || []),
@@ -283,6 +307,7 @@ window.Udshed.Dialogs = {
                         cours: values.cours,
                         course_type: values.course_type,
                         mode: values.mode,
+                        enseignant: values.enseignant || null,
                         batiment: values.batiment || null,
                         salle: values.salle || null,
                         day_of_week: frappe.datetime.obj_to_str(day),
@@ -327,6 +352,15 @@ window.Udshed.Dialogs = {
             dialog.hide();
             Udshed.Dialogs.openCahierTexte(item.name);
         });
+        if (this._session_type(item.type)) {
+            dialog.$wrapper.find(".modal-footer").prepend(`
+                <button class="btn btn-default btn-saisie-notes"><i class="fa fa-pencil"></i> ${__("Saisir les notes")}</button>
+            `);
+            dialog.$wrapper.find(".btn-saisie-notes").on("click", () => {
+                dialog.hide();
+                Udshed.Dialogs.openGradeEntryDialog(item.name);
+            });
+        }
         dialog.show();
         this._apply_stage_type(dialog);
     },
@@ -365,6 +399,58 @@ window.Udshed.Dialogs = {
                     if (typeof callback === "function") callback();
                 }));
             }
+            d.show();
+        });
+    },
+
+    // Saisie des notes depuis une séance CC / examen (udshed/api/planning_grade_entry.py).
+    openGradeEntryDialog(planning_item) {
+        frappe.xcall("udshed.api.planning_grade_entry.get_students_for_grade_entry",
+            { planning_item_name: planning_item }).then((data) => {
+            const p = data.planning || {};
+            if (!p.session_type) {
+                Udshed.Messages.warning(__("Cette séance ne correspond pas à une session de notes."));
+                return;
+            }
+            const champ = p.session_type === "Controlle Continue (CC)" ? "note_cc"
+                : p.session_type === "Examen de rattrapage" ? "note_examen_rattrapage" : "note_examen";
+            const esc = (v) => frappe.utils.escape_html(v === null || v === undefined ? "" : String(v));
+            const rows = (data.students || []).map((s) => `
+                <tr data-student="${esc(s.student)}">
+                    <td>${esc(s.matricule)}</td><td>${esc(s.nom)}</td>
+                    <td><input type="number" class="form-control input-sm grade-note" step="0.01" min="0" max="20"
+                        value="${s[champ] === null || s[champ] === undefined ? "" : esc(s[champ])}"></td>
+                </tr>`).join("");
+            const d = new frappe.ui.Dialog({
+                title: __("Saisie des notes — {0}", [p.intitule_cours]),
+                size: "large",
+                fields: [
+                    { fieldtype: "HTML", fieldname: "notes_html", options: rows
+                        ? `<table class="table table-sm"><thead><tr><th>${__("Matricule")}</th><th>${__("Étudiant")}</th>
+                            <th>${__("Note / 20")}</th></tr></thead><tbody>${rows}</tbody></table>`
+                        : `<div class="text-muted">${__("Aucun étudiant inscrit à cette UE.")}</div>` }
+                ],
+                primary_action_label: __("Enregistrer"),
+                primary_action() {
+                    const grades = [];
+                    d.$wrapper.find("tr[data-student]").each(function () {
+                        const valeur = $(this).find(".grade-note").val();
+                        if (valeur !== "" && valeur !== null && valeur !== undefined) {
+                            grades.push({ student: $(this).data("student"), note: Number(valeur) });
+                        }
+                    });
+                    if (!grades.length) { d.hide(); return; }
+                    frappe.xcall("udshed.api.planning_grade_entry.save_bulk_grades",
+                        { planning_item_name: planning_item, grades: JSON.stringify(grades) }).then((r) => {
+                        d.hide();
+                        if ((r.errors || []).length) {
+                            Udshed.Messages.warning(__("{0} note(s) enregistrée(s), {1} erreur(s).", [r.saved, r.errors.length]));
+                        } else {
+                            Udshed.Messages.success(__("{0} note(s) enregistrée(s).", [r.saved]));
+                        }
+                    });
+                }
+            });
             d.show();
         });
     },
@@ -465,6 +551,12 @@ window.Udshed.Dialogs = {
                     Udshed.Messages.warning(__("{0} séance(s) dupliquée(s), {1} non créée(s) (créneau pris entre-temps).", [res.creees, res.echecs.length]));
                 } else {
                     Udshed.Messages.success(__("{0} séance(s) dupliquée(s).", [res.creees]));
+                }
+                const aReattribuer = res.sans_salle || [];
+                if (aReattribuer.length) {
+                    const liste = aReattribuer.map((e) => `${e.intitule} (${e.date})`).join(", ");
+                    Udshed.Messages.warning(__("{0} séance(s) créée(s) sans salle, à réattribuer : {1}",
+                        [aReattribuer.length, liste]));
                 }
                 if (typeof callback === "function") callback();
             },
@@ -591,7 +683,8 @@ window.Udshed.Dialogs = {
             { value: "Wednesday", label: __("Mercredi") },
             { value: "Thursday", label: __("Jeudi") },
             { value: "Friday", label: __("Vendredi") },
-            { value: "Saturday", label: __("Samedi") }
+            { value: "Saturday", label: __("Samedi") },
+            { value: "Sunday", label: __("Dimanche") }
         ];
         const periodOptions = (periods || []).map((period) => ({
             value: period.name,
@@ -608,7 +701,7 @@ window.Udshed.Dialogs = {
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;")
             .replace(/'/g, "&#39;");
-        const dayOffsets = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5 };
+        const dayOffsets = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5, Sunday: 6 };
         let availabilityDialog;
 
         const render = async () => {

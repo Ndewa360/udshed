@@ -311,7 +311,7 @@ def _minutes(debut, fin):
 		hd, md = (int(x) for x in d.split(":"))
 		hf, mf = (int(x) for x in f.split(":"))
 		return max(0, (hf * 60 + mf) - (hd * 60 + md))
-	except Exception:
+	except (TypeError, ValueError):
 		return 0
 
 

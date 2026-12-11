@@ -27,7 +27,7 @@ def protege(fn):
 		try:
 			return fn(*args, **kwargs)
 		except Exception:
-			frappe.log_error(title=f"udshed: automatisation {fn.__name__}")
+			frappe.log_error(title=f"udshed: automatisation {fn.__name__}", message=frappe.get_traceback())
 			return None
 	return enveloppe
 

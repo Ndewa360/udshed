@@ -35,8 +35,7 @@ window.Udshed.UI = {
     get_grid_calendar_item(items, filter, coursePeriod) {
         const grid = Udshed.Utils.initDataPeriodForUi(coursePeriod);
         items.forEach((item) => {
-            const date = new Date(item.date);
-            const dayOfWeek = date.toLocaleDateString("en-US", { weekday: "long" });
+            const dayOfWeek = Udshed.DateUtils.dayNameFromServerDate(item.date);
             if (!grid[dayOfWeek]) return;
             const cell = grid[dayOfWeek].get(item.period);
             if (!cell) {
@@ -100,10 +99,11 @@ window.Udshed.UI = {
             "Controlle Continue (CC)": "cc",
             "Examen de session normal": "exam",
             "Examen de rattrapage": "exam",
-            "Travail Personnel (TPE)": "tpe"
+            "Travail Personnel (TPE)": "tpe",
+            "Stage": "stage"
         };
 
-        for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]) {
+        for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]) {
             for (const period of coursePeriod) {
                 const periodItem = grid_data && grid_data[day] ? grid_data[day].get(period.name) : null;
                 let periodCell = "";
@@ -169,7 +169,8 @@ window.Udshed.UI = {
             <div class="planning-header">Mercredi</div>
             <div class="planning-header">Jeudi</div>
             <div class="planning-header">Vendredi</div>
-            <div class="planning-header">Samedi</div>`;
+            <div class="planning-header">Samedi</div>
+            <div class="planning-header">Dimanche</div>`;
         for (const period of plan.keys()) {
             const info = plan.get(period);
             const start = String(info.heure_de_debut || "").split(":");

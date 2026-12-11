@@ -11,6 +11,7 @@
  "field_order": [
   "cours",
   "type",
+  "enseignant",
   "academic_year",
   "mode",
   "column_break_ieyd",
@@ -47,6 +48,13 @@
    "label": "Type",
    "options": "Cours Magistral (CM)\nTraveaux Pratiques (TP)\nTraveaux Dirigés (TD)\nControlle Continue (CC)\nExamen de session normal\nExamen de rattrapage\nTravail Personnel (TPE)\nStage",
    "reqd": 1
+  },
+  {
+   "description": "Intervenant de cette séance (remplaçant, vacataire). Vide : les enseignants de l'UE.",
+   "fieldname": "enseignant",
+   "fieldtype": "Link",
+   "label": "Enseignant",
+   "options": "Teacher"
   },
   {
    "fieldname": "column_break_ieyd",
@@ -182,7 +190,7 @@
  "index_web_pages_for_search": 1,
  "is_calendar_and_gantt": 1,
  "links": [],
- "modified": "2026-11-30 09:00:00.000000",
+ "modified": "2026-12-11 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Planning Item",

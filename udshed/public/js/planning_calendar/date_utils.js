@@ -20,6 +20,13 @@ window.Udshed.DateUtils = {
         return this.createLocalDate(current.getFullYear(), current.getMonth(), current.getDate() + diff);
     },
 
+    dayNameFromServerDate(value) {
+        const parts = String(value || "").slice(0, 10).split("-").map(Number);
+        if (parts.length !== 3 || parts.some((part) => !Number.isInteger(part))) return null;
+        return this.createLocalDate(parts[0], parts[1] - 1, parts[2])
+            .toLocaleDateString("en-US", { weekday: "long" });
+    },
+
     dateValue(date) {
         if (!date) return NaN;
         return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -83,7 +90,7 @@ window.Udshed.DateUtils = {
         const label = document.getElementById("week-label");
         if (!label || !currentWeekStart) return;
         const start = new Date(currentWeekStart);
-        const end = this.addDays(start, 5);
+        const end = this.addDays(start, 6);
         const options = { day: "2-digit", month: "long", year: "numeric" };
         label.innerText = `Semaine du ${start.toLocaleDateString("fr-FR", options)} au ${end.toLocaleDateString("fr-FR", options)}`;
     },
@@ -94,7 +101,7 @@ window.Udshed.DateUtils = {
         const lastDay = this.createLocalDate(year, month + 1, 0);
         let current = this.getMonday(firstDay);
         while (this.dateValue(current) <= this.dateValue(lastDay)) {
-            if (this.dateValue(this.addDays(current, 5)) >= this.dateValue(firstDay)) {
+            if (this.dateValue(this.addDays(current, 6)) >= this.dateValue(firstDay)) {
                 weeks.push(new Date(current));
             }
             current = this.addDays(current, 7);
@@ -110,7 +117,7 @@ window.Udshed.DateUtils = {
         }
         const firstDay = this.createLocalDate(year, month, 1);
         const monday = this.getMonday(firstDay);
-        const weekEnd = this.addDays(monday, 5);
+        const weekEnd = this.addDays(monday, 6);
         return this.dateValue(weekEnd) < this.dateValue(firstDay) ? this.addDays(monday, 7) : monday;
     },
 
@@ -136,7 +143,7 @@ window.Udshed.DateUtils = {
         weekSelect.innerHTML = "";
         const weeks = this.getWeeksOfMonth(year, month);
         weeks.forEach((weekStart, index) => {
-            const end = this.addDays(weekStart, 5);
+            const end = this.addDays(weekStart, 6);
             const option = document.createElement("option");
             option.value = String(weekStart.getTime());
             option.text = `Semaine ${index + 1} : ${weekStart.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })} - ${end.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })}`;

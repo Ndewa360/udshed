@@ -7,6 +7,8 @@ une inscription des étudiants (avec une capacité limitée ou non). Un jour fé
 plus la programmation du planning ce jour-là (voir udshed.utils.planning_conflits).
 """
 
+from collections import Counter
+
 import frappe
 from frappe import _
 from frappe.utils import getdate, now_datetime, nowdate
@@ -32,10 +34,53 @@ def _places_prises(evenement):
 	)
 
 
-def _ma_classe(student):
+def _annee_de_reference(student):
+	"""Année académique qui fait foi pour la fiche Student de l'étudiant.
+
+	L'année courante du réglage si elle est renseignée ; sinon l'année marquée
+	courante ; sinon sa réinscription la plus récente. None si aucune n'est connue.
+	"""
+	annee = frappe.db.get_single_value("Udshed Setting", "current_year")
+	if annee:
+		return annee
+	lignes = frappe.get_all("Academic Year", filters={"is_current_year": 1}, pluck="name", limit=1)
+	if lignes:
+		return lignes[0]
+	lignes = frappe.get_all(
+		"Academic Reregistration",
+		filters={"student": student.name},
+		pluck="academic_year",
+		order_by="academic_year desc",
+		limit=1,
+	)
+	return lignes[0] if lignes else None
+
+
+def _classe_pour_annee(student, academic_year):
+	"""Filière/niveau de l'étudiant pour l'année de l'événement.
+
+	La réinscription de cette année-là fait foi (l'étudiant peut changer de
+	niveau). Sans réinscription, on ne se rabat sur la fiche Student que pour
+	l'année de référence : projeter la classe actuelle sur une année future
+	inscrirait l'étudiant à des événements qu'il ne suivra peut-être pas.
+	"""
 	from udshed.utils.stages import niveau_de
 
-	return student.filiere, niveau_de(student.filiere, student.niveau_actuel)
+	reg = None
+	if academic_year:
+		reg = frappe.db.get_value(
+			"Academic Reregistration",
+			{"student": student.name, "academic_year": academic_year},
+			["filiere", "niveau"],
+			as_dict=True,
+		)
+	if reg and reg.filiere:
+		return reg.filiere, niveau_de(reg.filiere, reg.niveau)
+
+	reference = _annee_de_reference(student)
+	if not academic_year or not reference or academic_year == reference:
+		return student.filiere, niveau_de(student.filiere, student.niveau_actuel)
+	return None, None
 
 
 @frappe.whitelist()
@@ -43,32 +88,48 @@ def a_venir():
 	"""Événements non passés qui concernent l'étudiant connecté (sa filière/niveau, ou toute
 	l'école), avec son statut d'inscription le cas échéant."""
 	s = _mon_etudiant()
-	filiere, niveau = _ma_classe(s)
 	aujourdhui = getdate(nowdate())
 	tous = frappe.get_all(
 		"Evenement",
 		filters={"statut": "Planifié"},
 		fields=["name", "titre", "type_evenement", "date_debut", "date_fin", "lieu", "description",
-				"inscription_requise", "capacite", "filiere", "niveau"],
+				"academic_year", "inscription_requise", "capacite", "filiere", "niveau"],
 		order_by="date_debut asc",
 	)
 	mes_participations = {
 		p.evenement: p.statut
 		for p in frappe.get_all("Participation Evenement", filters={"student": s.name}, fields=["evenement", "statut"])
 	}
+	prises = Counter()
+	if tous:
+		prises = Counter(
+			p.evenement
+			for p in frappe.get_all(
+				"Participation Evenement",
+				filters={"evenement": ["in", [ev.name for ev in tous]],
+						 "statut": ["in", list(STATUTS_PARTICIPATION_ACTIFS)]},
+				fields=["evenement"],
+			)
+		)
+	classes = {}
 	resultat = []
 	for ev in tous:
 		fin = getdate(ev.date_fin or ev.date_debut)
-		if fin < aujourdhui or not _concerne(ev, filiere, niveau):
+		if fin < aujourdhui:
 			continue
-		prises = _places_prises(ev.name) if ev.inscription_requise else 0
+		if ev.academic_year not in classes:
+			classes[ev.academic_year] = _classe_pour_annee(s, ev.academic_year)
+		filiere, niveau = classes[ev.academic_year]
+		if not _concerne(ev, filiere, niveau):
+			continue
+		occupations = prises.get(ev.name, 0) if ev.inscription_requise else 0
 		resultat.append({
 			"name": ev.name, "titre": ev.titre, "type_evenement": ev.type_evenement,
 			"date_debut": ev.date_debut, "date_fin": ev.date_fin, "lieu": ev.lieu, "description": ev.description,
 			"inscription_requise": ev.inscription_requise,
 			"mon_statut": mes_participations.get(ev.name),
-			"places_restantes": (ev.capacite - prises) if (ev.inscription_requise and ev.capacite) else None,
-			"complet": bool(ev.inscription_requise and ev.capacite and prises >= ev.capacite),
+			"places_restantes": (ev.capacite - occupations) if (ev.inscription_requise and ev.capacite) else None,
+			"complet": bool(ev.inscription_requise and ev.capacite and occupations >= ev.capacite),
 		})
 	return resultat
 
@@ -85,10 +146,12 @@ def s_inscrire(evenement):
 	fin = getdate(ev.date_fin or ev.date_debut)
 	if fin < getdate(nowdate()):
 		frappe.throw(_("Cet événement est déjà passé."))
-	filiere, niveau = _ma_classe(s)
+	filiere, niveau = _classe_pour_annee(s, ev.academic_year)
 	if not _concerne(ev, filiere, niveau):
 		frappe.throw(_("Cet événement ne concerne pas votre classe."))
 
+	# Sérialise les inscriptions concurrentes : la capacité ne peut pas être dépassée.
+	frappe.db.get_value("Evenement", evenement, "name", for_update=True)
 	existante = frappe.db.get_value("Participation Evenement", {"evenement": evenement, "student": s.name}, "name")
 	if existante:
 		doc = frappe.get_doc("Participation Evenement", existante)

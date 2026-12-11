@@ -9,6 +9,7 @@ import udshed.api.planning_permission as planning_permission
 
 @frappe.whitelist()
 def get_room_by_building( building):
+    planning_permission.assert_can_view_planning(require_filters=False)
     try:
         Room = DocType("Room")
         Building = DocType("Building")
@@ -30,9 +31,10 @@ def get_room_by_building( building):
         return data
     except (frappe.ValidationError, frappe.PermissionError):
         raise
-    except Exception:
+    except Exception as exc:
         frappe.log_error(title="building get_room_by_building", message=frappe.get_traceback())
-        frappe.throw(_("Erreur lors du chargement des salles."))
+        frappe.throw(_("Erreur lors du chargement des salles : {0}").format(
+            frappe.utils.strip_html(str(exc)) or exc.__class__.__name__))
 
 
 @frappe.whitelist()
@@ -41,6 +43,9 @@ def get_available_rooms(date, period, building=None):
     day_date = getdate(date)
     if not period or not frappe.db.exists("Planning Period", period):
         frappe.throw(_("Créneau horaire introuvable."))
+    from udshed.utils.planning_conflits import periodes_qui_se_chevauchent
+
+    periodes = periodes_qui_se_chevauchent(period)
 
     buildings = frappe.get_all(
         "Building",
@@ -71,12 +76,15 @@ def get_available_rooms(date, period, building=None):
         planning_items = frappe.get_all(
             "Planning Item",
             filters={
-                "date": str(day_date),
-                "period": period,
+                "date": ["between", [f"{day_date} 00:00:00", f"{day_date} 23:59:59"]],
+                "period": ["in", periodes],
                 "salle": ["in", room_names],
                 # Une séance annulée libère la salle (comme pour les conflits et
-                # le matériel) : elle ne doit pas apparaître « occupée ».
+                # le matériel) : elle ne doit pas apparaître « occupée ». Une
+                # séance en ligne n'en réserve aucune, même si une valeur
+                # résiduelle est restée en base avant le nettoyage.
                 "status": ["!=", "Annulée"],
+                "mode": ["!=", "En ligne"],
             },
             fields=["salle", "cours"],
             ignore_permissions=True,

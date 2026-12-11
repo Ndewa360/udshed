@@ -68,7 +68,7 @@ def get_user_context():
 				FieldOfStudyLevel.level
 			)
 			.where(
-				(Teacher.email == user)
+				(Teacher.user == user) | (Teacher.email == user)
 			)
 		)
 
@@ -139,7 +139,7 @@ def get_user_context():
 				CourseTeacherItem.enseignant			
 			)	
 			.where(
-				(Teacher.email == user)
+				(Teacher.user == user) | (Teacher.email == user)
 			)
 		)
 

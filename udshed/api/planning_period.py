@@ -1,8 +1,27 @@
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, time, timedelta
 import frappe
 from frappe import _
 
 import udshed.api.planning_permission as planning_permission
+
+
+def _cause(exc):
+	"""Détail lisible d'une exception inattendue, sans balises HTML."""
+	return frappe.utils.strip_html(str(exc)) or exc.__class__.__name__
+
+
+def _minutes_heure(valeur):
+    """Minutes depuis minuit d'une heure Frappe (timedelta, time ou « HH:MM[:SS] »)."""
+    if isinstance(valeur, timedelta):
+        return int(valeur.total_seconds() // 60)
+    if isinstance(valeur, time):
+        return valeur.hour * 60 + valeur.minute
+    parties = str(valeur or "").split(":")
+    try:
+        return int(parties[0]) * 60 + int(parties[1]) if len(parties) >= 2 else 0
+    except (TypeError, ValueError):
+        return 0
+
 
 def get_unique_sorted_period(periods):
     set_period = {}
@@ -20,7 +39,9 @@ def get_unique_sorted_period(periods):
             if "fuseau_horaire" in d:
                 data_to_set["fuseau_horaire"] = d["fuseau_horaire"]
             unique.append(data_to_set)
-    return sorted(unique,key = lambda x: f"{datetime.strptime(str(x["heure_de_debut"]), "%H:%M:%S").strftime('%H:%M')}-{datetime.strptime(str(x["heure_de_fin"]), "%H:%M:%S").strftime('%H:%M')}")
+    return sorted(unique, key=lambda x: (
+        _minutes_heure(x["heure_de_debut"]), _minutes_heure(x["heure_de_fin"]), str(x["name"])
+    ))
 
 
 @frappe.whitelist()
@@ -34,9 +55,9 @@ def get_period(field_of_study_level,week_start,academic_year):
         return _get_period_impl(field_of_study_level,week_start,academic_year)
     except (frappe.ValidationError, frappe.PermissionError):
         raise
-    except Exception:
+    except Exception as exc:
         frappe.log_error(title="planning_period get_period", message=frappe.get_traceback())
-        frappe.throw(_("Erreur lors du chargement des périodes."))
+        frappe.throw(_("Erreur lors du chargement des périodes : {0}").format(_cause(exc)))
 
 
 def _date_debut(valeur):
@@ -167,9 +188,9 @@ def get_all_periods():
         return get_unique_sorted_period(result_periods)
     except (frappe.ValidationError, frappe.PermissionError):
         raise
-    except Exception:
+    except Exception as exc:
         frappe.log_error(title="planning_period get_all_periods", message=frappe.get_traceback())
-        frappe.throw(_("Erreur lors du chargement de toutes les périodes."))
+        frappe.throw(_("Erreur lors du chargement de toutes les périodes : {0}").format(_cause(exc)))
 
 
 @frappe.whitelist()
@@ -210,6 +231,6 @@ def periodes_par_defaut():
                 for p in periods
             ]
         )
-    except Exception:
-        frappe.log_error(" planning_period get_default_period")
-        frappe.throw(_("Erreur lors du chargement de la période par défaut."))
+    except Exception as exc:
+        frappe.log_error(title="planning_period get_default_period", message=frappe.get_traceback())
+        frappe.throw(_("Erreur lors du chargement de la période par défaut : {0}").format(_cause(exc)))

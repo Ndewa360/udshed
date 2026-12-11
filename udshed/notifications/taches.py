@@ -20,7 +20,7 @@ def _sur(fn, *args):
 	try:
 		return fn(*args)
 	except Exception:
-		frappe.log_error(title=f"udshed: tâche {fn.__name__}")
+		frappe.log_error(title=f"udshed: tâche {fn.__name__}", message=frappe.get_traceback())
 		return None
 
 

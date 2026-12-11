@@ -110,9 +110,10 @@ def get_students_for_grade_entry(planning_item_name):
 		}
 	except (frappe.ValidationError, frappe.PermissionError):
 		raise
-	except Exception:
+	except Exception as exc:
 		frappe.log_error(title="planning_grade_entry get_students", message=frappe.get_traceback())
-		frappe.throw(_("Erreur lors du chargement des étudiants pour la saisie des notes."))
+		frappe.throw(_("Erreur lors du chargement des étudiants pour la saisie des notes : {0}").format(
+			frappe.utils.strip_html(str(exc)) or exc.__class__.__name__))
 
 
 @frappe.whitelist()

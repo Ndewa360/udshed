@@ -352,7 +352,7 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
                 Udshed.Messages.warning(__("Vous n'avez pas le droit de modifier ce créneau."));
                 return;
             }
-            const day = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5 }[$(this).data("day")];
+            const day = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5, Sunday: 6 }[$(this).data("day")];
             const cellDate = new Date(currentWeekStart);
             cellDate.setDate(cellDate.getDate() + day);
             const half = $(this).data("half");

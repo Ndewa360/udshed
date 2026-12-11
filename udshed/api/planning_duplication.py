@@ -23,7 +23,7 @@ from udshed.api.planning_period import _get_period_impl
 from udshed.utils import planning_conflits
 from udshed.utils.types_seance import TYPES_COURS
 
-JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
+JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
 
 
 def _lundi(valeur):
@@ -67,6 +67,7 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 			"intitule": s.get("intitule_label") or s.get("course_label") or s["cours"],
 			"type": s["type"],
 			"mode": s.get("mode") or "En présentiel",
+			"enseignant": s.get("enseignant_id") or None,
 			"batiment": s.get("batiment_name") or None,
 			"salle": s.get("salle_name") or None,
 			"date": str(jour),
@@ -86,12 +87,15 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 		salle = element["salle"] if element["mode"] != "En ligne" else None
 		liste = planning_conflits.conflits(
 			s["cours"], jour, s["period"], salle=salle, type_seance=s["type"],
-			pendant_stage=element["pendant_stage"],
+			enseignant=element["enseignant"], pendant_stage=element["pendant_stage"],
 		)
 		groupe = planning_conflits.cours_lies(s["cours"]) | {s["cours"]}
 		if any(c["type"] == "stage" for c in liste):
 			element["action"] = "conflit"
 			element["motif"] = next(c["message"] for c in liste if c["type"] == "stage")
+		elif any(c["type"] == "ferie" for c in liste):
+			element["action"] = "conflit"
+			element["motif"] = next(c["message"] for c in liste if c["type"] == "ferie")
 		elif any(c["cours"] in groupe for c in liste):
 			element["action"] = "deja_planifiee"
 			element["motif"] = _("Déjà programmée sur ce créneau (cours commun planifié par une autre classe).")
@@ -101,7 +105,7 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 		elif any(c["type"] == "enseignant" for c in liste):
 			element["action"] = "conflit"
 			element["motif"] = next(c["message"] for c in liste if c["type"] == "enseignant")
-		elif liste:
+		elif any(c["type"] == "salle" for c in liste):
 			element["action"] = "sans_salle"
 			element["motif"] = _("Salle {0} déjà occupée : séance créée sans salle (à réattribuer).").format(element["salle"])
 		else:
@@ -171,7 +175,7 @@ def dupliquer_semaine(academic_year, filiere, niveau, semaine_source, semaine_ci
 	pris entre la prévisualisation et la duplication est simplement signalé.
 	"""
 	analyse = _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, frappe.utils.cint(inclure_evaluations))
-	creees, echecs = [], []
+	creees, echecs, reattribuer = [], [], []
 	for e in analyse["seances"]:
 		if e["action"] not in ("a_creer", "sans_salle"):
 			continue
@@ -199,15 +203,20 @@ def dupliquer_semaine(academic_year, filiere, niveau, semaine_source, semaine_ci
 				"period": e["period"],
 				"academic_year": academic_year,
 				"mode": e["mode"],
+				"enseignant": e["enseignant"],
 				"batiment": None if sans_salle else e["batiment"],
 				"salle": None if sans_salle else e["salle"],
 				"pendant_stage": frappe.utils.cint(e.get("pendant_stage")),
 				"materiels": materiels,
 			}).insert(ignore_permissions=True)
 			creees.append(doc.name)
+			if sans_salle:
+				reattribuer.append({"name": doc.name, "intitule": e["intitule"], "date": e["date"],
+									"motif": e["motif"]})
 		except frappe.ValidationError as exc:
 			# Créneau pris entre-temps : on annule cette seule séance et on continue.
 			frappe.db.rollback(save_point="udshed_duplication")
 			frappe.clear_messages()
 			echecs.append({"intitule": e["intitule"], "date": e["date"], "motif": frappe.utils.strip_html(str(exc))})
-	return {"creees": len(creees), "echecs": echecs, "stats": analyse["stats"]}
+	return {"creees": len(creees), "echecs": echecs, "sans_salle": reattribuer,
+			"stats": analyse["stats"]}

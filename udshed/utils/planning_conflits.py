@@ -24,6 +24,8 @@ Jour férié (Evenement, type « Jour férié ») : aucune séance n'est accept�
 pour aucune classe concernée — sans dérogation possible, contrairement au stage.
 """
 
+from datetime import time, timedelta
+
 import frappe
 from frappe import _
 from frappe.utils import add_days, getdate
@@ -142,22 +144,68 @@ def _intitule(teaching_unit):
 	return frappe.db.get_value("Teaching Unit", teaching_unit, "intitule_cours") or teaching_unit
 
 
+def _minutes_heure(valeur):
+	"""Minutes depuis minuit d'une heure Frappe (timedelta, time ou « HH:MM[:SS] »)."""
+	if isinstance(valeur, timedelta):
+		return int(valeur.total_seconds() // 60)
+	if isinstance(valeur, time):
+		return valeur.hour * 60 + valeur.minute
+	parties = str(valeur or "").split(":")
+	try:
+		return int(parties[0]) * 60 + int(parties[1]) if len(parties) >= 2 else 0
+	except (TypeError, ValueError):
+		return 0
+
+
+def periodes_qui_se_chevauchent(period):
+	"""Créneaux dont l'intervalle horaire recoupe celui de `period`.
+
+	Deux périodes peuvent avoir des noms distincts et se superposer partiellement
+	(08:00-12:00 et 10:00-12:00) : une égalité sur `period` laissait passer deux
+	séances simultanées d'une même classe, d'un même enseignant ou d'une même salle.
+	"""
+	if not period:
+		return []
+	row = frappe.db.get_value("Planning Period", period, ["heure_de_debut", "heure_de_fin"], as_dict=True)
+	if not row:
+		return [period]
+	debut, fin = _minutes_heure(row.heure_de_debut), _minutes_heure(row.heure_de_fin)
+	if fin <= debut:
+		return [period]
+	res = {period}
+	for p in frappe.get_all("Planning Period", fields=["name", "heure_de_debut", "heure_de_fin"]):
+		d, f = _minutes_heure(p.heure_de_debut), _minutes_heure(p.heure_de_fin)
+		if f > d and d < fin and debut < f:
+			res.add(p.name)
+	return sorted(res)
+
+
 def seances_du_creneau(jour, period, exclure=None):
-	"""Séances déjà planifiées à cette date (tout horaire du jour) et période."""
+	"""Séances déjà planifiées à cette date sur un créneau qui se chevauche."""
 	jour = getdate(jour)
+	periodes = periodes_qui_se_chevauchent(period)
 	filters = [
 		["date", ">=", jour],
 		["date", "<", add_days(jour, 1)],
-		["period", "=", period],
+		["period", "in", periodes or [""]],
 	]
 	if exclure:
 		filters.append(["name", "!=", exclure])
 	# Une séance annulée libère le créneau (classe, enseignant, salle).
 	filters.append(["status", "!=", "Annulée"])
-	return frappe.get_all("Planning Item", filters=filters, fields=["name", "cours", "salle", "type"])
+	return frappe.get_all("Planning Item", filters=filters,
+						  fields=["name", "cours", "salle", "type", "mode", "period", "enseignant"])
 
 
-def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_seance=None, pendant_stage=False):
+def enseignants_de_la_seance(seance):
+	"""Intervenants d'une séance : celui de la séance s'il est renseigné, sinon ceux de l'UE."""
+	if seance.get("enseignant"):
+		return {seance.enseignant}
+	return enseignants_du_cours(seance.cours)
+
+
+def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_seance=None,
+			 pendant_stage=False, enseignant=None):
 	"""Liste des conflits d'une séance projetée (vide = créneau libre).
 
 	Chaque conflit : {type: classe|enseignant|salle|stage, item, cours, message, classes}.
@@ -166,7 +214,7 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 	"""
 	mes_classes = classes if classes is not None else classes_du_cours(cours)
 	sans_prof = sans_enseignant(type_seance)
-	mes_enseignants = set() if sans_prof else enseignants_du_cours(cours)
+	mes_enseignants = set() if sans_prof else ({enseignant} if enseignant else enseignants_du_cours(cours))
 	mon_groupe = cours_lies(cours) | {cours}
 	resultat = []
 	for fer in jours_feries(mes_classes, jour):
@@ -190,6 +238,10 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 		salle = None
 	for seance in seances_du_creneau(jour, period, exclure):
 		autre_sans_prof = sans_enseignant(seance.get("type"))
+		# Une séance en ligne ne réserve aucune salle : une valeur résiduelle en
+		# base (données antérieures au nettoyage) ne doit pas bloquer une salle.
+		if seance.get("mode") == "En ligne":
+			seance.salle = None
 		autre = seance.cours
 		if autre in mon_groupe:
 			# Même cours (ou cours lié) déjà planifié sur ce créneau : c'est une
@@ -214,7 +266,7 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 					", ".join(_libelle_classe(f, n) for f, n in sorted(communes)), _intitule(autre)
 				),
 			})
-		profs = set() if autre_sans_prof else mes_enseignants & enseignants_du_cours(autre)
+		profs = set() if autre_sans_prof else mes_enseignants & enseignants_de_la_seance(seance)
 		if profs:
 			resultat.append({
 				"type": "enseignant",
@@ -238,9 +290,10 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 	return resultat
 
 
-def verifier_conflits(cours, jour, period, salle=None, exclure=None, type_seance=None, pendant_stage=False):
+def verifier_conflits(cours, jour, period, salle=None, exclure=None, type_seance=None,
+					  pendant_stage=False, enseignant=None):
 	"""Lève une ValidationError listant tous les conflits, s'il y en a."""
 	liste = conflits(cours, jour, period, salle=salle, exclure=exclure, type_seance=type_seance,
-					 pendant_stage=pendant_stage)
+					 pendant_stage=pendant_stage, enseignant=enseignant)
 	if liste:
 		frappe.throw("<br>".join(dict.fromkeys(c["message"] for c in liste)), title=_("Créneau indisponible"))

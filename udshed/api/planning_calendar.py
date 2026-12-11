@@ -30,6 +30,11 @@ def _log():
 	frappe.log_error(title="planning_calendar", message=frappe.get_traceback())
 
 
+def _cause(exc):
+	"""Détail lisible d'une exception inattendue, sans balises HTML."""
+	return frappe.utils.strip_html(str(exc)) or exc.__class__.__name__
+
+
 def _resolve_period(half_day):
 	if not half_day:
 		_throw("Aucun créneau horaire sélectionné.")
@@ -260,11 +265,12 @@ def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teach
 				CourseNiveauFiliere.filiere,
 				FieldOfStudy.faculte.as_("faculty"),
 				CourseEnseignant.enseignant,
+				PlanningItem.enseignant.as_("enseignant_seance"),
 			)
 			.where(
 				(PlanningItem.academic_year == academic_year)
 				& (PlanningItem.date >= date_week_start)
-				& (PlanningItem.date < frappe.utils.add_days(date_week_start, 6))
+				& (PlanningItem.date < frappe.utils.add_days(date_week_start, 7))
 			)
 			.distinct()
 		)
@@ -289,17 +295,21 @@ def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teach
 			cours_enseignant = _cours_de_lenseignant(academic_year, teacher)
 			if not cours_enseignant:
 				return []
-			query = query.where(PlanningItem.cours.isin(cours_enseignant))
+			query = query.where(PlanningItem.cours.isin(cours_enseignant)
+								| (PlanningItem.enseignant == teacher))
 
 		data = query.run(as_dict=True)
 		seen = {}
 		for row in data:
 			pid = row.name
+			# L'intervenant de la séance fait foi (remplaçant, vacataire) ; à défaut,
+			# les enseignants de l'UE, pour ne pas réécrire l'historique existant.
+			enseignant = row.get("enseignant_seance") or row.enseignant
 			if pid not in seen:
-				row._teachers = [row.enseignant] if row.enseignant else []
+				row._teachers = []
 				seen[pid] = row
-			elif row.enseignant and row.enseignant not in seen[pid]._teachers:
-				seen[pid]._teachers.append(row.enseignant)
+			if enseignant and enseignant not in seen[pid]._teachers:
+				seen[pid]._teachers.append(enseignant)
 
 		teacher_cache = {}
 		room_cache = {}
@@ -308,6 +318,7 @@ def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teach
 			doc["teacher_ids"] = [t for t in (doc._teachers or []) if t]
 			doc["teachers"] = [_format_teacher(t, teacher_cache) for t in doc["teacher_ids"]]
 			doc["enseignant"] = doc["teachers"][0] if doc["teachers"] else ""
+			doc["enseignant_id"] = doc["teacher_ids"][0] if doc["teacher_ids"] else ""
 			del doc["_teachers"]
 			doc["niveau_label"] = _level_label(doc.niveau)
 			doc["salle_name"] = doc.salle or ""
@@ -347,9 +358,9 @@ def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teach
 		return rows
 	except (frappe.ValidationError, frappe.PermissionError):
 		raise
-	except Exception:
+	except Exception as exc:
 		_log()
-		_throw("Erreur lors du chargement du planning.")
+		_throw("Erreur lors du chargement du planning : {0}".format(_cause(exc)))
 
 
 def _cours_de_lenseignant(academic_year, teacher):
@@ -511,11 +522,12 @@ def materiels_disponibles(day_of_week, half_day, planning_item=None):
 	"""Matériel pédagogique libre sur ce créneau (dialogue du planning)."""
 	from udshed.utils import materiel
 
+	planning_permission.assert_can_view_planning(require_filters=False)
 	return materiel.disponibles(parse_date(day_of_week), _resolve_period(half_day), planning_item)
 
 
 @frappe.whitelist()
-def create_planning(academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, pendant_stage=0, materiels=None):
+def create_planning(academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, pendant_stage=0, materiels=None, enseignant=None):
 	"""Crée une séance. `filiere` / `niveau` : classe affichée dans la page (celle
 	que l'utilisateur planifie) ; les conflits sont contrôlés par Planning Item.
 	Séance TPE ou séance pendant une période de stage : sans enseignant ni salle à réserver."""
@@ -545,6 +557,7 @@ def create_planning(academic_year, cours, course_type, day_of_week, half_day, ba
 				"batiment": batiment,
 				"salle": salle,
 				"mode": mode,
+				"enseignant": enseignant or None,
 				"pendant_stage": frappe.utils.cint(pendant_stage),
 				"materiels": _materiels(materiels) or [],
 			})
@@ -552,13 +565,13 @@ def create_planning(academic_year, cours, course_type, day_of_week, half_day, ba
 		return {"status": True, "data": planning.as_dict()}
 	except (frappe.ValidationError, frappe.PermissionError):
 		raise
-	except Exception:
+	except Exception as exc:
 		_log()
-		_throw("Erreur lors de la création du planning.")
+		_throw("Erreur lors de la création du planning : {0}".format(_cause(exc)))
 
 
 @frappe.whitelist()
-def update_planning(planning_item_name, academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, statut=None, pendant_stage=None, materiels=None):
+def update_planning(planning_item_name, academic_year, cours, course_type, day_of_week, half_day, batiment=None, salle=None, mode="En présentiel", filiere=None, niveau=None, statut=None, pendant_stage=None, materiels=None, enseignant=None):
 	try:
 		planning_item = frappe.get_doc("Planning Item", planning_item_name)
 		course_type = types_seance.normaliser_planning(course_type)
@@ -585,6 +598,7 @@ def update_planning(planning_item_name, academic_year, cours, course_type, day_o
 		planning_item.period = period
 		planning_item.academic_year = academic_year
 		planning_item.mode = mode
+		planning_item.enseignant = enseignant or None
 		if statut:
 			from udshed.utils import pointage
 
@@ -611,9 +625,9 @@ def update_planning(planning_item_name, academic_year, cours, course_type, day_o
 		return {"status": True, "data": planning_item.as_dict()}
 	except (frappe.ValidationError, frappe.PermissionError):
 		raise
-	except Exception:
+	except Exception as exc:
 		_log()
-		_throw("Erreur lors de la modification du planning.")
+		_throw("Erreur lors de la modification du planning : {0}".format(_cause(exc)))
 
 
 @frappe.whitelist()
@@ -626,9 +640,9 @@ def delete_planning(planning_name, filiere=None, niveau=None):
 		return True
 	except (frappe.ValidationError, frappe.PermissionError):
 		raise
-	except Exception:
+	except Exception as exc:
 		_log()
-		_throw("Erreur lors de la suppression du planning.")
+		_throw("Erreur lors de la suppression du planning : {0}".format(_cause(exc)))
 
 
 @frappe.whitelist()
@@ -645,9 +659,9 @@ def get_planning_type(field_of_study_level, week_start, academic_year):
 		return type_planning(field_of_study_level, week_start, academic_year)
 	except (frappe.ValidationError, frappe.PermissionError):
 		raise
-	except Exception:
+	except Exception as exc:
 		_log()
-		_throw("Erreur lors de la détermination du type de planning.")
+		_throw("Erreur lors de la détermination du type de planning : {0}".format(_cause(exc)))
 
 
 def type_planning(field_of_study_level, week_start, academic_year):
@@ -671,6 +685,6 @@ def type_planning(field_of_study_level, week_start, academic_year):
 		return "Examen" if session_exam else "Cours"
 	except (frappe.ValidationError, frappe.PermissionError):
 		raise
-	except Exception:
+	except Exception as exc:
 		_log()
-		_throw("Erreur lors de la détermination du type de planning.")
+		_throw("Erreur lors de la détermination du type de planning : {0}".format(_cause(exc)))

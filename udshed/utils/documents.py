@@ -870,7 +870,7 @@ def pv_ue_tableau(matieres, etudiants):
 	return {"colonnes": colonnes, "lignes": lignes, "vide": "Aucun étudiant inscrit dans cette UE.", "classe": "pv-ue"}
 
 
-JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
+JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
 LEGENDE_PLANNING = [{"classe": "cm", "libelle": "CM"}, {"classe": "tp", "libelle": "TP"}, {"classe": "td", "libelle": "TD"},
 					{"classe": "cc", "libelle": "CC"}, {"classe": "exam", "libelle": "Examen"},
 					{"classe": "tpe", "libelle": "TPE"}, {"classe": "stage", "libelle": "Stage"}]

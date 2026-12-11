@@ -8,8 +8,9 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, today
 
-from udshed.api import evenements
+from udshed.api import evenements, evenements_gestion
 from udshed.udshed._fixture_factory import (
+	make_academic_reregistration,
 	make_academic_year,
 	make_calendar_planing,
 	make_course,
@@ -58,6 +59,11 @@ class TestEvenements(IntegrationTestCase):
 		student = make_student(filiere, niveau)
 		user = make_user_with_role("Student")
 		return student, user
+
+	def _classe_unique(self):
+		filiere = make_field_of_study(self.faculte, self.cal, make_teacher())
+		niveau = make_level(filiere, level="Licence 1", order=1)
+		return filiere, niveau
 
 	# ------------------------------------------------------------------ ciblage
 	def test_evenement_global_concerne_tous_les_etudiants(self):
@@ -132,3 +138,112 @@ class TestEvenements(IntegrationTestCase):
 						 filiere=self.filiere_b.name)
 		tu = make_teaching_unit(make_course(), self.annee, self.filiere_a, self.niveau_a1)
 		self.assertNotIn("ferie", {c["type"] for c in conflits(tu.name, jour, self.matin)})
+
+	# ------------------------------------------------------------------ année / réinscription
+	def test_classe_resolue_pour_l_annee_de_l_evenement(self):
+		student, user = self._etudiant(self.filiere_a, self.niveau_a1)
+		ue = make_teaching_unit(make_course(), self.annee, self.filiere_a, self.niveau_a2)
+		make_academic_reregistration(self.filiere_a, "Licence 2", self.annee, [ue], student=student)
+		ev_l2 = self._evenement(titre="Conférence L2", filiere=self.filiere_a.name, niveau=self.niveau_a2.name)
+		ev_l1 = self._evenement(titre="Conférence L1", filiere=self.filiere_a.name, niveau=self.niveau_a1.name)
+		annee_suivante = make_academic_year("2027", "2028")
+		ev_autre_annee = self._evenement(
+			titre="Conférence L2 année suivante", academic_year=annee_suivante.name,
+			filiere=self.filiere_a.name, niveau=self.niveau_a2.name,
+		)
+		_etudiant_connecte(student, user)
+		noms = {e["name"] for e in evenements.a_venir()}
+		self.assertIn(ev_l2.name, noms)
+		self.assertNotIn(ev_l1.name, noms)
+		self.assertNotIn(ev_autre_annee.name, noms)
+
+	# ------------------------------------------------------------------ validations
+	def test_capacite_negative_refusee(self):
+		with self.assertRaises(frappe.ValidationError):
+			self._evenement(titre="Capacité invalide", inscription_requise=1, capacite=-1)
+
+	def test_capacite_ne_descend_pas_sous_les_inscrits(self):
+		ev = self._evenement(titre="Capacité révisée", inscription_requise=1, capacite=2)
+		for _ in range(2):
+			student, user = self._etudiant(self.filiere_b, self.niveau_b1)
+			_etudiant_connecte(student, user)
+			evenements.s_inscrire(ev.name)
+		ev.reload()
+		ev.capacite = 1
+		with self.assertRaises(frappe.ValidationError):
+			ev.save(ignore_permissions=True)
+
+	def test_annulation_desiste_les_inscriptions_actives(self):
+		ev = self._evenement(titre="Annulable", inscription_requise=1)
+		student, user = self._etudiant(self.filiere_b, self.niveau_b1)
+		_etudiant_connecte(student, user)
+		evenements.s_inscrire(ev.name)
+		ev.reload()
+		ev.statut = "Annulé"
+		ev.save(ignore_permissions=True)
+		self.assertEqual(
+			frappe.db.get_value(
+				"Participation Evenement",
+				{"evenement": ev.name, "student": student.name},
+				"statut",
+			),
+			"Désisté",
+		)
+
+	# ------------------------------------------------------------------ gestion (personnel)
+	def test_inscription_dune_classe_par_le_personnel(self):
+		filiere, niveau = self._classe_unique()
+		ev = self._evenement(titre="Sortie de classe", type_evenement="Sortie scolaire", inscription_requise=1,
+							 filiere=filiere.name, niveau=niveau.name)
+		etu1, _ = self._etudiant(filiere, niveau)
+		etu2, _ = self._etudiant(filiere, niveau)
+		autre, _ = self._etudiant(filiere, make_level(filiere, level="Licence 2", order=2))
+
+		resultat = evenements_gestion.inscrire_classe(ev.name, filiere.name, niveau.name)
+
+		self.assertEqual(resultat["inscrits"], 2)
+		for etu in (etu1, etu2):
+			self.assertTrue(frappe.db.exists("Participation Evenement",
+											 {"evenement": ev.name, "student": etu.name, "statut": "Inscrit"}))
+		self.assertFalse(frappe.db.exists("Participation Evenement", {"evenement": ev.name, "student": autre.name}))
+
+	def test_inscription_classe_respecte_la_capacite(self):
+		filiere, niveau = self._classe_unique()
+		ev = self._evenement(titre="Atelier complet", inscription_requise=1, capacite=1,
+							 filiere=filiere.name, niveau=niveau.name)
+		self._etudiant(filiere, niveau)
+		self._etudiant(filiere, niveau)
+		with self.assertRaises(frappe.ValidationError):
+			evenements_gestion.inscrire_classe(ev.name, filiere.name, niveau.name)
+
+	def test_pointage_des_presences(self):
+		filiere, niveau = self._classe_unique()
+		ev = self._evenement(titre="Conférence pointée", inscription_requise=1,
+							 filiere=filiere.name, niveau=niveau.name)
+		etu1, _ = self._etudiant(filiere, niveau)
+		etu2, _ = self._etudiant(filiere, niveau)
+		evenements_gestion.inscrire_classe(ev.name, filiere.name, niveau.name)
+		evenements_gestion.marquer_presences(ev.name, [
+			{"student": etu1.name, "statut": "Présent"},
+			{"student": etu2.name, "statut": "Absent"},
+		])
+		self.assertEqual(frappe.db.get_value("Participation Evenement",
+											 {"evenement": ev.name, "student": etu1.name}, "statut"), "Présent")
+		self.assertEqual(frappe.db.get_value("Participation Evenement",
+											 {"evenement": ev.name, "student": etu2.name}, "statut"), "Absent")
+
+	def test_liste_personnel_compte_les_inscrits(self):
+		filiere, niveau = self._classe_unique()
+		ev = self._evenement(titre="Conférence comptée", inscription_requise=1,
+							 filiere=filiere.name, niveau=niveau.name)
+		self._etudiant(filiere, niveau)
+		self._etudiant(filiere, niveau)
+		evenements_gestion.inscrire_classe(ev.name, filiere.name, niveau.name)
+		ligne = next(e for e in evenements_gestion.liste(annee=self.annee.name)["evenements"] if e["name"] == ev.name)
+		self.assertEqual(ligne["inscrits"], 2)
+
+	def test_gestion_refusee_a_un_etudiant(self):
+		student, user = self._etudiant(self.filiere_b, self.niveau_b1)
+		frappe.set_user(user.name)
+		with self.assertRaises(frappe.PermissionError):
+			evenements_gestion.inscrire_classe("EVT-inexistant", self.filiere_b.name, self.niveau_b1.name)

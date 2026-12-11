@@ -69,7 +69,7 @@ def _pdf(html):
 			},
 		)
 	except Exception:
-		frappe.logger().info("planning_calendar_pdf: repli WeasyPrint")
+		frappe.log_error(title="planning_calendar_pdf: repli WeasyPrint", message=frappe.get_traceback())
 		return _pdf_weasyprint(html)
 
 
@@ -123,11 +123,13 @@ def generate_planning_pdf(filters, controle=True):
 		try:
 			period = planning_period._get_period_impl(niveau_filiere.name, week_start, academic_year) or []
 		except Exception:
+			frappe.log_error(title="planning_calendar_pdf: periodes de la classe", message=frappe.get_traceback())
 			period = []
 	if not period:
 		try:
 			period = planning_period.periodes_par_defaut() or []
 		except Exception:
+			frappe.log_error(title="planning_calendar_pdf: periodes par defaut", message=frappe.get_traceback())
 			period = []
 
 	css_by_type = types_seance.CSS_PAR_TYPE
@@ -135,7 +137,7 @@ def generate_planning_pdf(filters, controle=True):
 	# différents. Un créneau absent du calendrier par défaut faisait disparaître
 	# la séance du PDF : on ajoute les créneaux réellement utilisés.
 	period = _completer_creneaux(period, items)
-	days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+	days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 	grid = {day: {entry.get("name"): [] for entry in period} for day in days}
 	for item in items:
 		day = item.get("date")
@@ -143,7 +145,7 @@ def generate_planning_pdf(filters, controle=True):
 			day = datetime.fromisoformat(day)
 		# Indice du jour, indépendant de la locale du serveur (%A donnait
 		# « lundi » sur un serveur en français et la séance était ignorée).
-		day_name = days[day.weekday()] if hasattr(day, "weekday") and day.weekday() < 6 else None
+		day_name = days[day.weekday()] if hasattr(day, "weekday") and day.weekday() < len(days) else None
 		if day_name not in grid:
 			continue
 		grid[day_name].setdefault(item.get("period"), []).append({
@@ -170,7 +172,7 @@ def generate_planning_pdf(filters, controle=True):
 		})
 
 	start = _date_debut(week_start)
-	end = add_days(start, 5)
+	end = add_days(start, 6)
 	max_items_per_cell = max(
 		(len(cell_items) for day in grid.values() for cell_items in day.values()),
 		default=0,

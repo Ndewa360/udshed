@@ -35,14 +35,20 @@ def valider(doc):
 
 def _utilise(materiel, jour, period, sauf=None):
 	"""Unités de ce matériel déjà réservées par d'autres séances du même créneau."""
+	from udshed.utils.planning_conflits import periodes_qui_se_chevauchent
+
 	jour = getdate(jour)
-	lignes = frappe.db.sql("""
+	periodes = periodes_qui_se_chevauchent(period)
+	cles = {f"p{i}": p for i, p in enumerate(periodes or [""])}
+	params = {"materiel": materiel, "jour": jour, "sauf": str(sauf or ""), **cles}
+	placeholders = ", ".join(f"%({cle})s" for cle in cles)
+	lignes = frappe.db.sql(f"""
 		select coalesce(sum(m.quantite), 0)
 		from `tabPlanning Materiel` m
 		inner join `tabPlanning Item` p on p.name = m.parent and m.parenttype = 'Planning Item'
-		where m.materiel = %(materiel)s and p.period = %(period)s and p.status != 'Annulée'
+		where m.materiel = %(materiel)s and p.period in ({placeholders}) and p.status != 'Annulée'
 			and date(p.date) = %(jour)s and p.name != %(sauf)s
-	""", {"materiel": materiel, "period": period, "jour": jour, "sauf": str(sauf or "")})
+	""", params)
 	return cint(lignes[0][0]) if lignes else 0
 
 

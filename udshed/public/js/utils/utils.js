@@ -60,7 +60,7 @@ window.Udshed.Utils = {
     {
         let grid = {};
 
-        for(let day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"])
+        for(let day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"])
         {
             let mapDay = new Map()
             coursePeriod.forEach((period)=>{

@@ -262,6 +262,7 @@ def _periodes(classe, week_start):
 		try:
 			periodes = planning_period._get_period_impl(classe.niveau, week_start, classe.annee) or []
 		except Exception:
+			frappe.log_error(title="consultation _periodes", message=frappe.get_traceback())
 			periodes = []
 	return periodes or planning_period.periodes_par_defaut() or []
 

@@ -457,6 +457,45 @@ def query_teaching_unit(user=None):
 	return f"`tabTeaching Unit`.`name` in ({_esc(sorted(visibles))})" if visibles else "1=0"
 
 
+def _cours_planning_visibles(user):
+	"""Cours dont les séances sont visibles : None = aucune restriction.
+
+	Un enseignant ne voit que ses UE, un planificateur celles de son périmètre,
+	le personnel en consultation celles des classes de son périmètre.
+	"""
+	from udshed.api.planning_permission import get_scope
+
+	scope = get_scope(user)
+	if scope["is_admin"]:
+		return None
+	if scope.get("lecteur"):
+		filieres = scope.get("filieres") or []
+		if not filieres:
+			return set()
+		return set(frappe.get_all(
+			"Course Field of study level item",
+			filters={"filiere": ["in", filieres], "niveau": ["in", scope.get("niveaux") or [""]],
+					 "parenttype": "Teaching Unit"},
+			pluck="parent",
+			distinct=True,
+		))
+	return set(scope.get("teaching_units") or [])
+
+
+def query_planning_item(user=None):
+	user = user or frappe.session.user
+	cours = _cours_planning_visibles(user)
+	if cours is None:
+		return ""
+	return f"`tabPlanning Item`.`cours` in ({_esc(sorted(cours))})" if cours else "1=0"
+
+
+def has_planning_item(doc, ptype=None, user=None, debug=False):
+	user = user or frappe.session.user
+	cours = _cours_planning_visibles(user)
+	return cours is None or doc.get("cours") in cours
+
+
 def has_teaching_unit(doc, ptype=None, user=None, debug=False):
 	from udshed.utils import acces
 
@@ -541,5 +580,7 @@ def hooks():
 	toutes = list(REGLES) + [dt for dt in DOCTYPES_STAGE if dt not in REGLES]
 	q = {dt: f"udshed.perimetre_hooks.query_{_slug(dt)}" for dt in toutes}
 	q["Periode Saisie Notes"] = "udshed.perimetre_hooks.query_periode_saisie_notes"
+	q["Planning Item"] = "udshed.perimetre_hooks.query_planning_item"
 	h = {dt: f"udshed.perimetre_hooks.has_{_slug(dt)}" for dt in toutes}
+	h["Planning Item"] = "udshed.perimetre_hooks.has_planning_item"
 	return q, h
