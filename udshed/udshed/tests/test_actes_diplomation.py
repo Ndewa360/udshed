@@ -107,6 +107,22 @@ class TestActesDiplomation(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			self.en_tant_que(frappe.db.get_value("Student", autre.name, "utilisateur"), actes.telecharger, res["name"])
 
+	def test_version_word_memes_controles_que_le_pdf(self):
+		from udshed.api.documents_enseignant import telecharger_acte_word
+
+		self.inscrire()
+		res = self.en_tant_que(self.user, actes.obtenir, "Certificat de scolarité")
+		self.en_tant_que(self.responsable.name, telecharger_acte_word, res["name"])
+		self.assertTrue(frappe.response["filecontent"].startswith(b"PK"))
+		autre = make_student(self.fos, self.l3)
+		with self.assertRaises(frappe.PermissionError):
+			self.en_tant_que(frappe.db.get_value("Student", autre.name, "utilisateur"), telecharger_acte_word, res["name"])
+		# Impayés : le blocage vaut pour le Word comme pour le PDF.
+		with patch("udshed.utils.frais.exiger_aucun_blocage", side_effect=frappe.ValidationError("impayé")):
+			for telechargement in (actes.telecharger, telecharger_acte_word):
+				with self.assertRaisesRegex(frappe.ValidationError, "impayé"):
+					self.en_tant_que(self.user, telechargement, res["name"])
+
 	# ------------------------------------------------------------------ diplomation + actes signés
 	def _diplomer(self):
 		self.inscrire()

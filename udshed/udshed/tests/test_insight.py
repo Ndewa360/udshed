@@ -20,6 +20,7 @@ from frappe.utils import add_days, getdate
 from udshed.api import cours_commun
 from udshed.insight import api, moteur
 from udshed.udshed._fixture_factory import (
+	autoriser_dimanche,
 	make_academic_year,
 	make_calendar_planing,
 	make_course,
@@ -36,6 +37,7 @@ class TestInsight(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		autoriser_dimanche()
 		# Scénario construit une fois : chaque enseignant crée un compte User et
 		# Frappe limite les créations d'utilisateurs (60 / heure).
 		cls.annee = make_academic_year("2026", "2027")

@@ -677,15 +677,7 @@ window.Udshed.Dialogs = {
     },
 
     openRoomsAvailabilityDialog(currentWeekStart, periods) {
-        const dayOptions = [
-            { value: "Monday", label: __("Lundi") },
-            { value: "Tuesday", label: __("Mardi") },
-            { value: "Wednesday", label: __("Mercredi") },
-            { value: "Thursday", label: __("Jeudi") },
-            { value: "Friday", label: __("Vendredi") },
-            { value: "Saturday", label: __("Samedi") },
-            { value: "Sunday", label: __("Dimanche") }
-        ];
+        const dayOptions = Udshed.DateUtils.joursPlanning().map(([value, libelle]) => ({ value, label: __(libelle) }));
         const periodOptions = (periods || []).map((period) => ({
             value: period.name,
             label: period.libelle || [period.heure_de_debut, period.heure_de_fin].filter(Boolean).join(" - ") || period.name

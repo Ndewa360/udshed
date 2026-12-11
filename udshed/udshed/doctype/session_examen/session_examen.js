@@ -10,6 +10,18 @@ frappe.ui.form.on("Session Examen", {
 		}
 	},
 	refresh(frm) {
+		if (!frm.is_new() && frm.doc.statut === "Publiée" && frm.perm[0] && frm.perm[0].write) {
+			frm.add_custom_button(__("Relancer les e-mails de publication"), () => {
+				frappe.confirm(
+					__("Envoyer l'e-mail de publication aux étudiants qui ne l'ont pas encore reçu ? Ceux déjà prévenus ne seront pas recontactés."),
+					() => frappe.call({
+						method: "udshed.api.note_notification.relancer_notification_publication",
+						args: { session: frm.doc.name },
+						freeze: true,
+					})
+				);
+			});
+		}
 		if (frm.is_new() || frm.doc.statut !== "Brouillon") {
 			return;
 		}

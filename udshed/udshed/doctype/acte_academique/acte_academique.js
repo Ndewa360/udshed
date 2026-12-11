@@ -20,6 +20,8 @@ frappe.ui.form.on("Acte Academique", {
 		if (["Disponible", "Prêt à retirer", "Retiré", "Demandé"].includes(frm.doc.statut)) {
 			frm.add_custom_button(frm.doc.statut === "Prêt à retirer" ? __("Imprimer pour signature") : __("Télécharger"), () =>
 				open_url_post("/api/method/" + api + "telecharger", { acte: frm.doc.name }, true));
+			frm.add_custom_button(__("Télécharger (Word)"), () =>
+				open_url_post("/api/method/udshed.api.documents_enseignant.telecharger_acte_word", { acte: frm.doc.name }, true));
 		}
 	},
 });

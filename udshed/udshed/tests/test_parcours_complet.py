@@ -20,6 +20,7 @@ from udshed.api import reregistration as rr
 from udshed.api.progression import STATUT_ADMIS
 from udshed.api.saisie_notes import publier_session
 from udshed.udshed._fixture_factory import (
+	autoriser_dimanche,
 	make_agent_scolarite,
 	make_academic_year,
 	make_calendar_planing,
@@ -47,6 +48,7 @@ class TestParcoursComplet(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		autoriser_dimanche()
 		cls._commit = frappe.db.commit
 		frappe.db.commit = lambda *a, **k: None
 		cls._sans_limite = patch("frappe.core.doctype.user.user.throttle_user_creation")

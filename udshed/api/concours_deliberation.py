@@ -128,14 +128,6 @@ def _resume(doc, lignes):
 	return resume
 
 
-@frappe.whitelist()
-def controler_deliberation(concours):
-	_exiger_scolarite()
-	doc = frappe.get_doc("Concours", concours)
-	lignes = _lignes(concours)
-	return {"problemes": _problemes(doc, lignes), "resume": _resume(doc, lignes)}
-
-
 # --------------------------------------------------------------------------- #
 #  3. Publication
 # --------------------------------------------------------------------------- #
@@ -279,19 +271,6 @@ def _completer(doc, formations_a_traiter):
 			promus.append({"candidat": promu.nom_complet, "numero_table": promu.numero_table,
 						   "filiere": promu.filiere, "rang": promu.rang})
 	return promus
-
-
-@frappe.whitelist()
-def enregistrer_desistement(concours, candidat_concours, motif):
-	_exiger_scolarite()
-	doc = frappe.get_doc("Concours", concours)
-	_exiger_publie(doc)
-	if not (motif or "").strip():
-		frappe.throw(_("Indiquez le motif du désistement."))
-	fiche = frappe.get_doc("Candidat Concours", candidat_concours)
-	if fiche.concours != concours:
-		frappe.throw(_("Ce candidat n'appartient pas à ce concours."))
-	return _desister(doc, fiche, motif)
 
 
 def _desister(doc, fiche, motif):

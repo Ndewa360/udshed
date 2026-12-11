@@ -142,9 +142,9 @@ def obtenir(modele, motif=None, par_demande=0):
 	return {"name": acte.name, "statut": acte.statut}
 
 
-@frappe.whitelist()
-def telecharger(acte):
-	doc = frappe.get_doc("Acte Academique", acte)
+def exiger_telechargement(doc):
+	"""Contrôles communs aux versions PDF et Word d'un acte : périmètre du personnel ; pour l'étudiant,
+	son document, disponible, et sans blocage financier."""
 	staff = bool(set(frappe.get_roles()) & ROLES_ACTES)
 	if staff:
 		perimetre.exiger_etudiant(doc.student)
@@ -156,6 +156,12 @@ def telecharger(acte):
 		from udshed.utils import frais
 
 		frais.exiger_aucun_blocage(doc.student, _("Le téléchargement de documents"))
+
+
+@frappe.whitelist()
+def telecharger(acte):
+	doc = frappe.get_doc("Acte Academique", acte)
+	exiger_telechargement(doc)
 	modele = frappe.get_doc("Modele Acte", doc.modele)
 	_repondre_pdf(moteur.pdf(modele, doc.student, doc), f"{doc.type_acte}-{doc.name}.pdf".replace(" ", "_"))
 

@@ -12,6 +12,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate, nowdate
 
 from udshed.udshed._fixture_factory import (
+	autoriser_dimanche,
 	make_academic_year,
 	make_agent_scolarite,
 	make_calendar_planing,
@@ -31,6 +32,7 @@ class TestCahierChargesUdm(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		autoriser_dimanche()
 		cls._sans_limite = patch("frappe.core.doctype.user.user.throttle_user_creation")
 		cls._sans_limite.start()
 		from udshed.notifications import synchroniser_catalogue

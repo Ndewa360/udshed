@@ -103,7 +103,9 @@ window.Udshed.UI = {
             "Stage": "stage"
         };
 
-        for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]) {
+        const jours = Udshed.DateUtils.joursPlanning();
+        calendar_zone[0].style.setProperty("--planning-jours", jours.length);
+        for (const [day] of jours) {
             for (const period of coursePeriod) {
                 const periodItem = grid_data && grid_data[day] ? grid_data[day].get(period.name) : null;
                 let periodCell = "";
@@ -164,13 +166,7 @@ window.Udshed.UI = {
 
         let calendarHTML = `
             <div></div>
-            <div class="planning-header">Lundi</div>
-            <div class="planning-header">Mardi</div>
-            <div class="planning-header">Mercredi</div>
-            <div class="planning-header">Jeudi</div>
-            <div class="planning-header">Vendredi</div>
-            <div class="planning-header">Samedi</div>
-            <div class="planning-header">Dimanche</div>`;
+            ${jours.map(([, libelle]) => `<div class="planning-header">${__(libelle)}</div>`).join("")}`;
         for (const period of plan.keys()) {
             const info = plan.get(period);
             const start = String(info.heure_de_debut || "").split(":");

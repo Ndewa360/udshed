@@ -13,6 +13,7 @@ from frappe.utils import add_days, add_to_date, now_datetime, nowdate
 from udshed.notifications import emettre, envoyer_resumes, synchroniser_catalogue
 from udshed.notifications import attentes, taches
 from udshed.udshed._fixture_factory import (
+	autoriser_dimanche,
 	make_academic_year,
 	make_agent_scolarite,
 	make_calendar_planing,
@@ -38,6 +39,7 @@ class TestAutomatisations(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		autoriser_dimanche()
 		synchroniser_catalogue()
 		cls.annee = make_academic_year("2026", "2027")
 		cls.cal = make_calendar_planing()

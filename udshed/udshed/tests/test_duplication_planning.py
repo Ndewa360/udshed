@@ -118,6 +118,14 @@ class TestDuplicationPlanning(IntegrationTestCase):
 			"Planning Item", {"cours": stage.name, "date": ["between", ["2026-11-13", "2026-11-13 23:59:59"]]}
 		))
 
+	def test_recapitulatif_suit_le_reglage_du_dimanche(self):
+		for inclus, dernier in ((0, "Samedi 14/11"), (1, "Dimanche 15/11")):
+			frappe.db.set_single_value("Udshed Setting", "inclure_dimanche_planning", inclus)
+			data = planning_duplication.previsualiser_duplication(**self.args())
+			self.assertEqual((data["jours"][0], data["jours"][-1]), ("Lundi 09/11", dernier))
+			self.assertEqual(len(data["recapitulatif"][0]["jours"]), 6 + inclus)
+		frappe.db.set_single_value("Udshed Setting", "inclure_dimanche_planning", 0)
+
 	def test_meme_semaine_refusee(self):
 		with self.assertRaises(frappe.ValidationError):
 			planning_duplication.previsualiser_duplication(**{**self.args(), "semaine_cible": "2026-11-04"})

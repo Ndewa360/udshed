@@ -26,6 +26,9 @@
   "apercu_matricule",
   "section_stages",
   "planning_gere_stages",
+  "tab_planning",
+  "section_planning_affichage",
+  "inclure_dimanche_planning",
   "tab_2_tab",
   "section_seuils",
   "seuil_validation_licence",
@@ -199,6 +202,23 @@
    "default": "0",
    "label": "Les responsables du planning gèrent aussi les stages",
    "description": "Coché : le rôle Planning Manager a les mêmes droits que le Responsable des stages (entreprises, conventions, périodes, stages, fiches). Décoché : seuls les responsables des stages (fiche filière › niveaux) les gèrent."
+  },
+  {
+   "fieldname": "tab_planning",
+   "fieldtype": "Tab Break",
+   "label": "Planning"
+  },
+  {
+   "fieldname": "section_planning_affichage",
+   "fieldtype": "Section Break",
+   "label": "Affichage du planning"
+  },
+  {
+   "fieldname": "inclure_dimanche_planning",
+   "fieldtype": "Check",
+   "default": "0",
+   "label": "Inclure le dimanche dans le planning",
+   "description": "Décoché (par défaut) : le planning, le PDF et la duplication couvrent du lundi au samedi. Coché : le dimanche devient une colonne planifiable."
   },
   {
    "fieldname": "tab_2_tab",
@@ -508,7 +528,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-01 10:00:00.000000",
+ "modified": "2026-12-11 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Udshed Setting",

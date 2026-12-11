@@ -410,13 +410,7 @@ body.dense.compact { font-size: 12px; }
 <thead>
 <tr>
   <th class="time"></th>
-  <th>Lundi</th>
-  <th>Mardi</th>
-  <th>Mercredi</th>
-  <th>Jeudi</th>
-  <th>Vendredi</th>
-  <th>Samedi</th>
-  <th>Dimanche</th>
+  {% for _day, libelle in jours %}<th>{{ libelle }}</th>{% endfor %}
 </tr>
 </thead>
 
@@ -432,7 +426,7 @@ body.dense.compact { font-size: 12px; }
       <div>{{ fuseau_horaire }}</div>
     </div>
   </td>
-  {% for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] %}
+  {% for day, _libelle in jours %}
   {% set cell_items = grid[day][half.name] %}
   <td class="cell{% if not cell_items %} empty-cell{% endif %}">
     {% if cell_items %}

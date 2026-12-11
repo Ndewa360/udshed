@@ -68,7 +68,7 @@
 /*End barre*/
 .planning-grid {
   display: grid;
-  grid-template-columns: 140px repeat(7, 1fr);
+  grid-template-columns: 140px repeat(var(--planning-jours, 6), 1fr);
   border: 1px solid var(--border-color);
   border-radius: 8px;
   overflow: hidden;
@@ -694,7 +694,7 @@ Controle de l'état d'avancement des cours
   }
 
   .planning-grid {
-    grid-template-columns: 90px repeat(7, minmax(130px, 1fr));
+    grid-template-columns: 90px repeat(var(--planning-jours, 6), minmax(130px, 1fr));
   }
 
   .planning-cell {

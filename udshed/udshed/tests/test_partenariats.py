@@ -11,6 +11,7 @@ from frappe.utils import add_days, getdate, today
 from udshed.api import actes as api_actes
 from udshed.api import documents_enseignant as api
 from udshed.udshed._fixture_factory import (
+	autoriser_dimanche,
 	make_academic_year,
 	make_calendar_planing,
 	make_course,
@@ -30,6 +31,7 @@ class TestPartenariats(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		autoriser_dimanche()
 		cls._sans_limite = patch("frappe.core.doctype.user.user.throttle_user_creation")
 		cls._sans_limite.start()
 

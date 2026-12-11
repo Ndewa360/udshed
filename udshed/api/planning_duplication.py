@@ -20,10 +20,8 @@ from frappe import _
 
 from udshed.api import planning_calendar
 from udshed.api.planning_period import _get_period_impl
-from udshed.utils import planning_conflits
+from udshed.utils import jours_planning, planning_conflits
 from udshed.utils.types_seance import TYPES_COURS
-
-JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
 
 
 def _lundi(valeur):
@@ -51,6 +49,7 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 	if source == cible:
 		frappe.throw(_("Les semaines source et cible doivent être différentes."))
 	decalage = cible - source
+	jours = jours_planning.libelles()  # lundi → samedi, ou dimanche selon les réglages
 
 	periodes = _get_period_impl(niveau, cible, academic_year) or []
 	ordre_periodes = {p["name"]: i for i, p in enumerate(periodes)}
@@ -71,7 +70,7 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 			"batiment": s.get("batiment_name") or None,
 			"salle": s.get("salle_name") or None,
 			"date": str(jour),
-			"jour": JOURS[jour.weekday()] if jour.weekday() < len(JOURS) else str(jour),
+			"jour": jours[jour.weekday()] if jour.weekday() < len(jours) else str(jour),
 			"period": s["period"],
 			"commun": _est_commun(s["cours"]),
 			# Séance autorisée pendant un stage : doit le rester après duplication.
@@ -124,7 +123,7 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 	for periode in periodes:
 		ligne = {"period": periode["name"], "libelle": periode.get("libelle") or "",
 		         "heures": f"{str(periode.get('heure_de_debut'))[:5]} - {str(periode.get('heure_de_fin'))[:5]}", "jours": []}
-		for i in range(len(JOURS)):
+		for i in range(len(jours)):
 			jour = str(cible + timedelta(days=i))
 			cle = (jour, periode["name"])
 			if cle in occupants:
@@ -145,7 +144,7 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 	return {
 		"semaine_source": str(source),
 		"semaine_cible": str(cible),
-		"jours": [f"{JOURS[i]} {(cible + timedelta(days=i)).strftime('%d/%m')}" for i in range(len(JOURS))],
+		"jours": [f"{nom} {(cible + timedelta(days=i)).strftime('%d/%m')}" for i, nom in enumerate(jours)],
 		"seances": seances,
 		"recapitulatif": recap,
 		"stats": {

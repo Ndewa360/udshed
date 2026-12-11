@@ -10,7 +10,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from udshed.api import planning_calendar, planning_period, user_data
+from udshed.api import planning_calendar, planning_calendar_pdf, planning_period, user_data
 from udshed.api.building import get_available_rooms
 from udshed.perimetre_hooks import has_planning_item, query_planning_item
 from udshed.udshed._fixture_factory import (
@@ -24,6 +24,7 @@ from udshed.udshed._fixture_factory import (
 	make_teaching_unit,
 	make_user_with_role,
 )
+from udshed.utils import jours_planning
 from udshed.utils.planning_conflits import conflits, periodes_qui_se_chevauchent
 
 
@@ -60,8 +61,13 @@ class TestPlanningAudit(IntegrationTestCase):
 			cours.append("table_enseignant", {"enseignant": self.prof.name, "type_de_cours": "Cours Magistral (CM)"})
 			cours.save(ignore_permissions=True)
 
+		self.dimanche(0)
+
 	def tearDown(self):
 		frappe.set_user("Administrator")
+
+	def dimanche(self, inclus):
+		frappe.db.set_single_value("Udshed Setting", "inclure_dimanche_planning", inclus)
 
 	def seance(self, cours, jour="2026-11-02", period=None, **kw):
 		doc = frappe.get_doc({
@@ -133,9 +139,60 @@ class TestPlanningAudit(IntegrationTestCase):
 		self.assertIn("enseignant", {c["type"] for c in conflits(
 			self.cours2.name, "2026-11-02", self.matin, enseignant=remplacant.name)})
 
-	def test_dimanche_est_dans_la_semaine(self):
+	def test_dimanche_inclus_est_dans_la_semaine(self):
+		self.dimanche(1)
 		doc = self.seance(self.cours1, jour="2026-11-08")
 		self.assertIn(doc.name, {r["name"] for r in self._semaine()})
+		self.assertEqual(jours_planning.libelles()[-1], "Dimanche")
+		self.assertEqual(str(jours_planning.fin_semaine("2026-11-02")), "2026-11-08")
+
+	def test_dimanche_exclu_par_defaut(self):
+		self.assertEqual(jours_planning.libelles()[-1], "Samedi")
+		self.assertEqual(str(jours_planning.fin_semaine("2026-11-02")), "2026-11-07")
+		with self.assertRaisesRegex(frappe.ValidationError, "dimanche"):
+			self.seance(self.cours1, jour="2026-11-08")
+		samedi = self.seance(self.cours1, jour="2026-11-07")
+		self.assertIn(samedi.name, {r["name"] for r in self._semaine()})
+		samedi.date = "2026-11-08"  # déplacer une séance vers un dimanche est refusé aussi
+		with self.assertRaisesRegex(frappe.ValidationError, "dimanche"):
+			samedi.save(ignore_permissions=True)
+
+	def test_seance_existante_le_dimanche_reste_annulable(self):
+		self.dimanche(1)
+		doc = self.seance(self.cours1, jour="2026-11-08")
+		self.dimanche(0)
+		doc.reload()
+		doc.status = "Annulée"
+		doc.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Planning Item", doc.name, "status"), "Annulée")
+
+	def test_retirer_le_dimanche_signale_les_seances_masquees(self):
+		self.dimanche(1)
+		jour = frappe.utils.getdate()
+		prochain = frappe.utils.add_days(jour, (6 - jour.weekday()) or 7)
+		self.seance(self.cours1, jour=str(prochain))
+		self.assertGreaterEqual(jours_planning.seances_dimanche_a_venir(), 1)
+		reglages = frappe.get_single("Udshed Setting")
+		reglages.inclure_dimanche_planning = 0
+		with patch("udshed.udshed.doctype.udshed_setting.udshed_setting.frappe.msgprint") as message:
+			reglages.load_doc_before_save()
+			reglages._signaler_dimanches_masques()
+		self.assertTrue(message.called)
+
+	def test_pdf_suit_le_reglage_du_dimanche(self):
+		"""Modèle de document et gabarit de secours : mêmes jours que le calendrier."""
+		filtres = {"academic_year": self.annee.name, "week_start": "2026-11-02", "filiere": self.filiere.name,
+				   "niveau": self.niveau.name, "faculty": self.filiere.faculte}
+		for inclus in (0, 1):
+			self.dimanche(inclus)
+			with patch("udshed.utils.documents.pdf", return_value=None) as modele, \
+					patch("udshed.api.planning_calendar_pdf._pdf", side_effect=lambda html: html):
+				html, nom, _items, _debut, fin = planning_calendar_pdf.generate_planning_pdf(filtres)
+			titres = [c["titre"] for c in modele.call_args[0][1]["tableaux"]["planning"]["colonnes"]]
+			self.assertEqual("Dimanche" in titres, bool(inclus))
+			self.assertEqual("<th>Dimanche</th>" in html, bool(inclus))
+			self.assertIn("<th>Samedi</th>", html)
+			self.assertEqual(str(fin), "2026-11-08" if inclus else "2026-11-07")
 
 	# ------------------------------------------------------------------ périmètre / contexte
 	def test_perimetre_sur_les_seances(self):

@@ -176,18 +176,6 @@ def mes_frais(academic_year=None):
 	return situation(student, annee if annee != "Toutes" else None)
 
 
-@frappe.whitelist()
-def situation_etudiant(student, academic_year=None):
-	if not set(frappe.get_roles()) & set(ROLES_FINANCES + ("Agent de scolarité",)):
-		frappe.throw(_("Accès réservé au service financier et à la scolarité."), frappe.PermissionError)
-	from udshed.utils import perimetre
-	from udshed.utils.session_academique import annee_session
-
-	perimetre.exiger_etudiant(student)
-	annee = academic_year or annee_session()
-	return situation(student, annee if annee != "Toutes" else None)
-
-
 def situation(student, academic_year=None):
 	"""Échéances et paiements de l'étudiant pour une année académique (toutes si non précisée).
 	Les blocages portent sur toutes les années : un impayé ancien bloque toujours."""

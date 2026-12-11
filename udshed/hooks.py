@@ -3,7 +3,7 @@ app_title = "Udshed"
 app_publisher = "Ndewa360"
 app_description = "Gestion académique : candidatures, inscriptions et réinscriptions, planning, notes et résultats"
 app_email = "contact@ndewa-360.com"
-app_license = "mit"
+app_license = "proprietary"
 
 # App logo for login page and navbar
 app_logo_url = ["/assets/udshed/images/logo1.png"]
@@ -287,7 +287,7 @@ standard_queries = {"Field of study Level": "udshed.api.reference.niveaux_query"
 # Année académique de travail, fixée pour la session (udshed.utils.session_academique).
 # extend_bootinfo (recalculé à chaque chargement) et non boot_session : Frappe met le boot en
 # cache par utilisateur, alors que l'année dépend de la session.
-extend_bootinfo = ["udshed.utils.session_academique.boot"]
+extend_bootinfo = ["udshed.utils.session_academique.boot", "udshed.utils.jours_planning.boot"]
 on_logout = "udshed.utils.session_academique.effacer_session"
 # Menu du profil : changer d'année de travail sans se déconnecter.
 standard_navbar_items = [

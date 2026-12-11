@@ -13,6 +13,10 @@ frappe.ui.form.on("Udshed Setting", {
 			});
 		}
 	},
+	// Le planning ouvert ensuite suit tout de suite le réglage, sans recharger la page.
+	after_save: (frm) => {
+		frappe.boot.udshed_planning_jours = { nombre: frm.doc.inclure_dimanche_planning ? 7 : 6 };
+	},
 	format_matricule: (frm) => apercu_matricule(frm),
 	mode_lettre_matricule: (frm) => apercu_matricule(frm),
 	lettre_matricule_fixe: (frm) => apercu_matricule(frm),

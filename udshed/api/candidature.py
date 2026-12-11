@@ -124,21 +124,6 @@ def _verifier_acces_fiche_candidature(doc, jeton=None):
 
 
 @frappe.whitelist(allow_guest=True)
-def get_filieres():
-    """Filières proposées dans le formulaire public de candidature.
-
-    Données publiques (code + libellé). Remplace `frappe.client.get_list`,
-    refusé aux invités qui n'ont pas de permission sur « Field of study ».
-    """
-    return frappe.get_all(
-        "Field of study",
-        fields=["name", "name_of_field"],
-        order_by="name_of_field asc",
-        limit_page_length=0,
-    )
-
-
-@frappe.whitelist(allow_guest=True)
 def telecharger_fiche_pdf(dossier=None, jeton=None):
     """Génère et télécharge la fiche de candidature PDF du candidat.
 

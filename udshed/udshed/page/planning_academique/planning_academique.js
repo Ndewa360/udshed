@@ -340,6 +340,11 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             const selectedMonth = Udshed.DateUtils.parseMonthValue(this.value);
             if (!selectedMonth) return;
             currentWeekStart = Udshed.DateUtils.getFirstWeekInsideMonth(selectedMonth.year, selectedMonth.month);
+            // Mois commençant en fin de semaine (ex. dimanche 1er novembre 2026) : cette semaine est rattachée
+            // au mois précédent et le sélecteur y revenait ; on ouvre la suivante.
+            if (Udshed.DateUtils.getWeekMonth(currentWeekStart).month !== selectedMonth.month) {
+                currentWeekStart = Udshed.DateUtils.addDays(currentWeekStart, 7);
+            }
             await refreshAll();
         });
         grid_wrapper.on("change", "#week-select", async function () {

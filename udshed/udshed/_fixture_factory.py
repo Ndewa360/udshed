@@ -277,6 +277,11 @@ def make_session_examen_note(
     return doc
 
 
+def autoriser_dimanche():
+    """Rend le dimanche planifiable : pour les tests dont les dates dépendent du jour d'exécution."""
+    frappe.db.set_single_value("Udshed Setting", "inclure_dimanche_planning", 1)
+
+
 def make_planning_item(
     teaching_unit,
     academic_year,

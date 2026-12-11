@@ -1,0 +1,9 @@
+# Fins de ligne LF partout, même quand le dépôt est ouvert depuis Windows (WSL).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.docx binary
+*.xlsx binary
+*.pdf binary
+*.woff2 binary

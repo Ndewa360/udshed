@@ -116,15 +116,6 @@ def _dossier(numero_dossier, nom_candidat, jeton):
 	return frappe.get_doc("Session Inscription Candidate", d.name)
 
 
-@frappe.whitelist(allow_guest=True)
-def mes_pieces(numero_dossier, nom_candidat, jeton):
-	doc = _dossier(numero_dossier, nom_candidat, jeton)
-	res = etat(doc)
-	for l in res["pieces"]:
-		l["fichier"] = bool(l["fichier"])  # le candidat voit l'état, pas le lien privé
-	return res
-
-
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 def deposer(numero_dossier, nom_candidat, jeton, piece, nom_fichier, contenu):
 	doc = _dossier(numero_dossier, nom_candidat, jeton)

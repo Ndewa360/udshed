@@ -3,6 +3,21 @@ window.Udshed = window.Udshed || {};
 window.Udshed.DateUtils = {
     MONTH_LABEL_OPTIONS: { month: "long", year: "numeric" },
 
+    SEMAINE: [
+        ["Monday", "Lundi"], ["Tuesday", "Mardi"], ["Wednesday", "Mercredi"], ["Thursday", "Jeudi"],
+        ["Friday", "Vendredi"], ["Saturday", "Samedi"], ["Sunday", "Dimanche"]
+    ],
+
+    // Jours affichés : lundi → samedi, et dimanche si les Réglages Udshed l'incluent (udshed/utils/jours_planning.py).
+    joursPlanning() {
+        const config = (window.frappe && frappe.boot && frappe.boot.udshed_planning_jours) || {};
+        return this.SEMAINE.slice(0, Number(config.nombre) || 6);
+    },
+
+    finSemaine(weekStart) {
+        return this.addDays(weekStart, this.joursPlanning().length - 1);
+    },
+
     createLocalDate(year, month, day) {
         return new Date(year, month, day, 12, 0, 0);
     },
@@ -90,7 +105,7 @@ window.Udshed.DateUtils = {
         const label = document.getElementById("week-label");
         if (!label || !currentWeekStart) return;
         const start = new Date(currentWeekStart);
-        const end = this.addDays(start, 6);
+        const end = this.finSemaine(start);
         const options = { day: "2-digit", month: "long", year: "numeric" };
         label.innerText = `Semaine du ${start.toLocaleDateString("fr-FR", options)} au ${end.toLocaleDateString("fr-FR", options)}`;
     },
@@ -143,7 +158,7 @@ window.Udshed.DateUtils = {
         weekSelect.innerHTML = "";
         const weeks = this.getWeeksOfMonth(year, month);
         weeks.forEach((weekStart, index) => {
-            const end = this.addDays(weekStart, 6);
+            const end = this.finSemaine(weekStart);
             const option = document.createElement("option");
             option.value = String(weekStart.getTime());
             option.text = `Semaine ${index + 1} : ${weekStart.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })} - ${end.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })}`;

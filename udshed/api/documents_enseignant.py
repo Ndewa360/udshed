@@ -235,12 +235,7 @@ def telecharger_acte_word(acte):
 	from udshed.api import actes as api_actes
 
 	doc = frappe.get_doc("Acte Academique", acte)
-	staff = bool(_roles() & api_actes.ROLES_ACTES)
-	if not staff:
-		if doc.student != api_actes._mon_etudiant().name:
-			frappe.throw(_("Ce document ne vous appartient pas."), frappe.PermissionError)
-		if doc.statut != "Disponible":
-			frappe.throw(_("Ce document n'est pas encore disponible (statut : {0}).").format(doc.statut))
+	api_actes.exiger_telechargement(doc)
 	m = frappe.get_doc("Modele Acte", doc.modele)
 	_repondre(documents_word.docx(m, doc.student, doc), f"{doc.type_acte}-{doc.name}.docx".replace(" ", "_"),
 			  "application/vnd.openxmlformats-officedocument.wordprocessingml.document")

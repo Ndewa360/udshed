@@ -1,52 +1,40 @@
-# Diagramme de Déploiement — Module d'Inscription
-
-## Architecture UDSHED (Frappe Bench)
+# Diagramme de déploiement — Admission et inscription
 
 ```mermaid
-deploymentDiagram
-    device "Navigateur" as NAV
-    node "Serveur Bench" as BENCH {
-        node "Nginx" as NGX
-        node "Gunicorn (Frappe WSGI)" as GUN {
-            node "App udshed" as APP {
-                artifact "Pages www<br/>(/inscription, /depot-candidature,<br/>/inscription-form)" as WWW
-                component "API Inscription<br/>(api/inscription.py)" as API_INSC
-                component "API Candidature<br/>(api/candidature.py)" as API_CAND
-                component "API Reinscription<br/>(api/reregistration.py)" as API_REREG
-                component "Contrôleur Candidat<br/>(session_inscription_candidate.py)" as CTRL_CAND
-                component "Doctypes<br/>(Session Inscription, Session Inscription<br/>Candidate, Inscription Academique,<br/>Student, Academic Reregistration)" as DT
-            }
-        }
-        node "Workers RQ" as RQW
-        component "Emails<br/>(frappe.sendmail)" as EM
-        component "PDF / Print Formats<br/>(wkhtmltopdf)" as PDF
-        artifact "site.local<br/>(sites/)" as SITE
-    }
+flowchart LR
+    NAV["Navigateur"]
+    SMTP["Serveur SMTP"]
 
-    database "MariaDB<br/>(Base du site)" as MDB
-    node "Redis" as REDIS
-    device "Serveur SMTP" as SMTP
-    fileSystem "private/files" as FS
+    subgraph BENCH["Serveur Bench"]
+        NGX["Nginx"]
+        subgraph GUN["Gunicorn (Frappe)"]
+            WWW["Pages publiques<br/>/candidature (Web Form)<br/>/mon-dossier<br/>/inscription-form<br/>/reinscription-etudiant<br/>/babillard, /verifier-acte"]
+            DESK["Desk Udshed<br/>pages du personnel<br/>/app/mon-espace-etudiant"]
+            API["API udshed<br/>api/inscription.py<br/>api/candidature.py<br/>api/concours*.py<br/>api/reregistration.py"]
+            CAMP["Règles communes<br/>utils/campagne.py<br/>utils/matricule.py<br/>utils/securite.py<br/>utils/documents.py"]
+            DT["DocTypes<br/>Session Inscription (campagne)<br/>Session Inscription Candidate<br/>Concours, Candidat Concours<br/>Inscription Academique<br/>Student, Academic Reregistration"]
+        end
+        RQ["Workers RQ + planificateur<br/>e-mails, relances, délais dépassés"]
+        REDIS["Redis<br/>cache et files"]
+        PDF["PDF<br/>WeasyPrint / wkhtmltopdf"]
+        FS["sites/&lt;site&gt;<br/>fichiers publics et privés"]
+    end
 
-    link NAV NGX : HTTP/HTTPS
-    link NGX GUN : Reverse proxy
-    link GUN WWW : Frappe routing
-    link WWW API_INSC : "/inscription-form"
-    link WWW API_CAND : "/depot-candidature"
-    link WWW API_REREG : "/reinscription-etudiant"
-    link WWW CTRL_CAND : "/inscription-connexion"
-    link API_INSC DT : Frappe ORM
-    link API_CAND DT : Frappe ORM
-    link API_REREG DT : Frappe ORM
-    link CTRL_CAND DT : Frappe ORM
-    link DT MDB : SQL
-    link API_INSC EM : Envoi email matricule
-    link API_CAND EM : Accusé réception<br/>+ notification coordonnateur
-    link CTRL_CAND EM : Emails de validation
-    link API_INSC PDF : Fiche Officielle UDM
-    link API_CAND PDF : Fiche candidature
-    link API_REREG PDF : Fiche réinscription
-    link PDF FS : Lecture photos/fichiers
-    link EM SMTP : SMTP
-    link MDB REDIS : Cache
-    link APP RQW : Job queue
+    MDB[("MariaDB")]
+
+    NAV -->|HTTPS| NGX --> WWW & DESK
+    WWW --> API
+    DESK --> API
+    API --> CAMP --> DT --> MDB
+    API --> PDF --> FS
+    API --> REDIS --> RQ
+    RQ --> DT
+    RQ -->|SMTP| SMTP
+```
+
+## Points d'attention
+
+- **Planificateur actif** : les relances aux admis et la libération des places dépendent des tâches planifiées
+  (`pause_scheduler` doit valoir 0 et le planificateur être activé sur le site).
+- **Compte e-mail sortant** : sans lui, ni accusé de réception, ni convocation, ni matricule ne partent.
+- **Après une mise à jour** : `bench --site <site> migrate`, puis `bench build --app udshed`.

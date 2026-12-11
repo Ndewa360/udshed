@@ -21,6 +21,18 @@ class UdshedSetting(Document):
 	def on_update(self):
 		if any(self.has_value_changed(champ) for champ in CHAMPS_IDENTITE):
 			synchroniser_identite_site()
+		self._signaler_dimanches_masques()
+
+	def _signaler_dimanches_masques(self):
+		"""Dimanche retiré du planning : prévenir si des séances à venir deviennent invisibles."""
+		if self.inclure_dimanche_planning or not self.has_value_changed("inclure_dimanche_planning"):
+			return
+		from udshed.utils.jours_planning import seances_dimanche_a_venir
+
+		nb = seances_dimanche_a_venir()
+		if nb:
+			frappe.msgprint(_("{0} séance(s) à venir sont programmées un dimanche : elles ne seront plus affichées dans le "
+							  "planning. Déplacez-les ou annulez-les.").format(nb), indicator="orange")
 
 
 def synchroniser_identite_site():

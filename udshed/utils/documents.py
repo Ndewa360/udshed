@@ -870,7 +870,6 @@ def pv_ue_tableau(matieres, etudiants):
 	return {"colonnes": colonnes, "lignes": lignes, "vide": "Aucun étudiant inscrit dans cette UE.", "classe": "pv-ue"}
 
 
-JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
 LEGENDE_PLANNING = [{"classe": "cm", "libelle": "CM"}, {"classe": "tp", "libelle": "TP"}, {"classe": "td", "libelle": "TD"},
 					{"classe": "cc", "libelle": "CC"}, {"classe": "exam", "libelle": "Examen"},
 					{"classe": "tpe", "libelle": "TPE"}, {"classe": "stage", "libelle": "Stage"}]
@@ -916,11 +915,14 @@ def planning_tableau(creneaux, grille, fuseau="", vue_enseignant=False):
 	"""Tableau du planning : une ligne par créneau ({name, libelle, debut, fin}), une colonne par jour ;
 	`grille` : {jour (0 = lundi): {nom du créneau: [séances]}}. Cases vides : « Pas de cours » (modifiable),
 	hachurées comme le calendrier ; une case qui ne contient que du TPE est hachurée de sa couleur (classe tpe-cell)."""
+	from udshed.utils.jours_planning import libelles
+
+	jours = libelles()
 	lignes = []
 	for cr in creneaux:
 		ligne = {"creneau": {"lignes": [cr.get("libelle"), "{0} - {1}".format(cr.get("debut") or "", cr.get("fin") or ""), fuseau]},
 				 "_marques": {}}
-		for i, jour in enumerate(JOURS):
+		for i, jour in enumerate(jours):
 			seances = (grille.get(i) or {}).get(cr.get("name")) or []
 			if seances:
 				cartes = [carte_seance(s, vue_enseignant) for s in seances]
@@ -929,7 +931,7 @@ def planning_tableau(creneaux, grille, fuseau="", vue_enseignant=False):
 					ligne["_marques"][jour] = "tpe-cell"
 		lignes.append(ligne)
 	colonnes = [{"cle": "creneau", "titre": "", "classe": "time", "sans_vide": 1}] + [
-		{"cle": j, "titre": j, "classe": "cell"} for j in JOURS]
+		{"cle": j, "titre": j, "classe": "cell"} for j in jours]
 	return {"colonnes": colonnes, "lignes": lignes, "legende": LEGENDE_PLANNING, "cellule_vide": "Pas de cours",
 			"vide": "Aucun créneau."}
 

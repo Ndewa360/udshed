@@ -1024,10 +1024,6 @@ def _sauvegarder_examen(args, rows, depuis_anonymat=False):
     return _enregistrer_lignes(args, rows, session, depuis_anonymat)
 
 
-def _sauvegarder_tp(args, rows):
-    return _sauvegarder_cc(args, rows)
-
-
 def _sauvegarder_rattrapage(args, rows, depuis_anonymat=False):
     """Note de rattrapage : seule la note de rattrapage est saisie, les autres composantes sont reprises de la
     session normale à chaque calcul (Session Examen Note.synchroniser_depuis_normale)."""
@@ -1484,34 +1480,6 @@ def get_enseignant_courant():
 
 
 @frappe.whitelist()
-def get_enseignants(academic_year, filiere, niveau, semestre=None):
-    """Liste les enseignants qui dispensent une UE dans le contexte sélectionné."""
-    ues = get_ues(academic_year, filiere, niveau, semestre)
-    if not ues:
-        return []
-
-    noms = [u["name"] for u in ues]
-    rows = frappe.get_all(
-        "Course Teacher Item",
-        filters={"parent": ["in", noms]},
-        fields=["parent", "enseignant"],
-        distinct=True,
-    )
-    par_enseignant = {}
-    for row in rows:
-        if not row.enseignant:
-            continue
-        par_enseignant.setdefault(row.enseignant, set()).add(row.parent)
-
-    resultats = [
-        {"name": e, "full_name": _get_enseignant_full_name(e), "nb_ues": len(ues_p)}
-        for e, ues_p in par_enseignant.items()
-    ]
-    resultats.sort(key=lambda t: (t["full_name"] or t["name"]).lower())
-    return resultats
-
-
-@frappe.whitelist()
 def calculer_apercu(student, teaching_unit, notes_cc=None, note_examen=None, note_tp=None, note_examen_rattrapage=None,
                     note_cctp=None, note_examtp=None, valeurs=None, mode=None, academic_year=None, semestre=None):
     """Calcule à la volée (sans enregistrer) la moyenne CC, la note retenue, la note finale et le grade.
@@ -1650,15 +1618,6 @@ def _session_saisie(args, type_session):
 
 
 @frappe.whitelist()
-def enregistrer_cc(academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen=None):
-    """Enregistre les notes de contrôle continu (un ou plusieurs CC par étudiant) sur la note de la session normale."""
-    _verifier_acces_enseignant(teaching_unit, ecriture=True)
-    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc", niveau=niveau)
-    args = _args(academic_year, filiere, niveau, semestre, teaching_unit, session_examen)
-    return {"saved": _sauvegarder_cc(args, rows)}
-
-
-@frappe.whitelist()
 def enregistrer_evaluations(academic_year, filiere, niveau, semestre, teaching_unit, rows, type_dexamen=None, session_examen=None):
     """Enregistre la saisie des évaluations d'une matière dans la session affichée.
 
@@ -1683,25 +1642,6 @@ def enregistrer_evaluations(academic_year, filiere, niveau, semestre, teaching_u
         _verifier_codes_anonymes(rows, args, TYPE_NORMALE, session)
     n = _enregistrer_lignes(args, rows, session)
     return {"saved": n, "type_dexamen": mode, "session_examen": session}
-
-
-@frappe.whitelist()
-def enregistrer_examen(academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen=None):
-    """Enregistre les notes de l'examen de session normale."""
-    _verifier_acces_enseignant(teaching_unit, ecriture=True)
-    args = _args(academic_year, filiere, niveau, semestre, teaching_unit, session_examen)
-    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "examen", _session_saisie(args, TYPE_NORMALE),
-                     niveau)
-    return {"saved": _sauvegarder_examen(args, rows)}
-
-
-@frappe.whitelist()
-def enregistrer_tp(academic_year, filiere, niveau, semestre, teaching_unit, rows, session_examen=None):
-    """Enregistre les notes de travaux pratiques."""
-    _verifier_acces_enseignant(teaching_unit, ecriture=True)
-    _controle_saisie(academic_year, filiere, semestre, teaching_unit, "cc", niveau=niveau)
-    args = _args(academic_year, filiere, niveau, semestre, teaching_unit, session_examen)
-    return {"saved": _sauvegarder_tp(args, rows)}
 
 
 @frappe.whitelist()

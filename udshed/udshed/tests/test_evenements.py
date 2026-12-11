@@ -35,6 +35,8 @@ class TestEvenements(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		cls.annee = make_academic_year("2026", "2027")
+		# La classe d'un étudiant sans réinscription ne vaut que pour l'année courante des réglages.
+		frappe.db.set_single_value("Udshed Setting", "current_year", cls.annee.name)
 		cls.cal = make_calendar_planing()
 		cls.cal.append("heure_planification", {"libelle": "Matin", "heure_de_debut": "08:00:00",
 											   "heure_de_fin": "12:00:00"})

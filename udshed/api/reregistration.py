@@ -105,14 +105,6 @@ def get_niveau_precedent(filiere, niveau):
 
 
 @frappe.whitelist()
-def get_notes_decision(student, academic_year):
-	"""Décision du module de notes pour un étudiant et une année (affichage)."""
-	if not _autorise_etudiant(student):
-		frappe.throw("Vous n'êtes pas autorisé à consulter cet étudiant.")
-	return {"decision": _decision_annee_etudiant(student, academic_year)}
-
-
-@frappe.whitelist()
 def get_open_sessions():
 	"""Sessions de réinscription ouvertes, dans leur période.
 
@@ -254,62 +246,6 @@ def get_ordered_levels(filiere):
 		}
 		for l in levels
 	]
-
-
-@frappe.whitelist()
-def get_previous_level_courses(filiere, niveau_label, academic_year):
-	"""
-	Retourne les matières du niveau précédent
-	pour pré-remplir la table des résultats précédents.
-
-	Args:
-		filiere: name/ID de la filière (Field of study)
-		niveau_label: label du niveau actuel (ex: "Licence 1"), valeur du Select
-		academic_year: name/ID de l'année académique
-	"""
-	filiere_doc = frappe.get_doc("Field of study", filiere)
-
-	# Trouver l'order du niveau actuel par son label (valeur Select)
-	niveau_actuel_order = None
-	niveau_precedent_name = None
-
-	for row in filiere_doc.field_of_study_level:
-		if row.level == niveau_label:
-			niveau_actuel_order = row.order
-			break
-
-	if not niveau_actuel_order:
-		return []
-
-	# Trouver le niveau précédent (order - 1)
-	for row in filiere_doc.field_of_study_level:
-		if row.order == (niveau_actuel_order - 1):
-			niveau_precedent_name = row.name
-			break
-
-	if not niveau_precedent_name:
-		return []
-
-	# Récupérer les matières du niveau précédent
-	TeachingUnit = DocType("Teaching Unit")
-	CourseLevel = DocType("Course Field of study level item")
-
-	matieres = (
-		frappe.qb.from_(TeachingUnit)
-		.join(CourseLevel).on(CourseLevel.parent == TeachingUnit.name)
-		.select(
-			TeachingUnit.name,
-			TeachingUnit.intitule_cours,
-			TeachingUnit.semestre
-		)
-		.where(
-			(TeachingUnit.academic_year == academic_year) &
-			(CourseLevel.filiere == filiere) &
-			(CourseLevel.niveau == niveau_precedent_name)
-		)
-	).run(as_dict=True)
-
-	return matieres
 
 
 def _annee_resultats_etudiant(student, niveau_label=None):
@@ -846,48 +782,6 @@ def _determiner_reinscription(student, academic_year, niveau=None):
 
 
 @frappe.whitelist()
-def get_reregistration_summary(student, academic_year):
-	"""
-	Retourne un résumé de la réinscription d'un étudiant
-	pour une année académique donnée
-	"""
-	if not _autorise_etudiant(student):
-		frappe.throw("Vous n'êtes pas autorisé à consulter cet étudiant.")
-
-	reregistration = frappe.get_all(
-		"Academic Reregistration",
-		filters={
-			"student": student,
-			"academic_year": academic_year
-		},
-		fields=["name", "statut", "niveau", "filiere", "semestre"]
-	)
-
-	if not reregistration:
-		return None
-
-	doc = frappe.get_doc("Academic Reregistration", reregistration[0].name)
-
-	# Compter les matières par statut
-	inscrits = len([c for c in doc.cours_inscrits if c.statut == "Inscrit"])
-	dispenses = len([c for c in doc.cours_inscrits if c.statut == "Dispensé"])
-	reportes = len([c for c in doc.cours_inscrits if c.statut == "Reporté"])
-
-	return {
-		"name": doc.name,
-		"statut": doc.statut,
-		"niveau": doc.niveau,
-		"filiere": doc.filiere,
-		"semestre": doc.semestre,
-		"total_matieres": len(doc.cours_inscrits),
-		"inscrits": inscrits,
-		"dispenses": dispenses,
-		"reportes": reportes,
-		"dettes": reportes
-	}
-
-
-@frappe.whitelist()
 def get_student_registrations(student):
 	"""
 	Retourne toutes les réinscriptions d'un étudiant
@@ -910,19 +804,6 @@ def get_student_registrations(student):
 
 
 
-
-
-@frappe.whitelist()
-def get_cycle_map():
-	"""Retourne la carte cycle -> niveaux (tous les niveaux de chaque cycle).
-
-	Source unique de la liste des niveaux possibles, utilises par la page de
-	gestion des niveaux pour afficher, sous chaque cycle, chaque niveau du cycle
-	(ajoute ou non a la filiere).
-	"""
-	from udshed.utils.niveaux import niveaux_par_cycle
-
-	return niveaux_par_cycle()
 
 
 @frappe.whitelist()
@@ -1098,45 +979,6 @@ def delete_level(filiere, level_name):
 	frappe.delete_doc("Field of study Level", level, ignore_permissions=True)
 	frappe.db.commit()
 	return {"status": True, "message": f"Niveau {level_name} supprimé de {filiere}"}
-
-
-@frappe.whitelist()
-def get_reregistrations_by_session(reinscription_session):
-	"""
-	Retourne toutes les réinscriptions d'une session
-	avec leurs statuts — pour le tableau de bord du coordonateur
-	"""
-	_exiger_rapport_reinscription()
-	from udshed.utils import perimetre
-
-	reregistrations = frappe.get_all(
-		"Academic Reregistration",
-		filters=perimetre.filtre({"reinscription_session": reinscription_session}),
-		fields=[
-			"name", "student", "academic_year",
-			"filiere", "niveau", "semestre", "statut"
-		],
-		order_by="creation desc"
-	)
-
-	result = []
-	student_names = list(set(r.get("student") for r in reregistrations))
-	student_map = {}
-	for s_name in student_names:
-		s = frappe.get_doc("Student", s_name)
-		student_map[s_name] = {
-			"nom_etudiant": f"{s.nom} {s.prenom}",
-			"matricule": s.name,
-			"email": s.email
-		}
-
-	for r in reregistrations:
-		result.append({
-			**r,
-			**student_map.get(r.get("student"), {})
-		})
-
-	return result
 
 
 @frappe.whitelist()

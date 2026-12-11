@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 
 import udshed.api.course as course
 import udshed.api.planning_permission as planning_permission
-from udshed.utils import types_seance
+from udshed.utils import jours_planning, types_seance
 from udshed.utils.types_seance import PROGRESS_TYPES
 
 
@@ -270,7 +270,7 @@ def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teach
 			.where(
 				(PlanningItem.academic_year == academic_year)
 				& (PlanningItem.date >= date_week_start)
-				& (PlanningItem.date < frappe.utils.add_days(date_week_start, 7))
+				& (PlanningItem.date < frappe.utils.add_days(date_week_start, jours_planning.nombre()))
 			)
 			.distinct()
 		)
@@ -496,7 +496,7 @@ def periodes_stage(academic_year, week_start, filiere=None, niveau=None):
 		return []
 	planning_permission.assert_can_view_planning(academic_year, None, filiere, niveau, None)
 	debut = parse_date(week_start)
-	fin = frappe.utils.add_days(debut, 6)
+	fin = jours_planning.fin_semaine(debut)
 	return frappe.get_all("Periode Stage", filters={"academic_year": academic_year, "filiere": filiere,
 												  "niveau": niveau, "date_debut": ["<=", fin],
 												  "date_fin": [">=", debut]},

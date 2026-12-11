@@ -11,17 +11,6 @@ from frappe.utils import add_days, getdate
 JOURS_INSCRIPTION_PAR_DEFAUT = 90
 
 
-@frappe.whitelist(allow_guest=True)
-def get_open_session():
-	"""Campagne dont les dépôts sont ouverts aujourd'hui, et l'adresse du formulaire."""
-	from udshed.utils.campagne import campagne_ouverte
-
-	campagne = campagne_ouverte()
-	if not campagne:
-		return None
-	return {"name": campagne.name, "academic_year": campagne.academic_year, "route": "candidature/new"}
-
-
 class SessionInscription(Document):
 	def validate(self):
 		self.validate_dates()
@@ -72,14 +61,3 @@ class SessionInscription(Document):
 			if ligne and ligne not in lignes:
 				lignes.append(ligne)
 		self.centres_examen = "\n".join(lignes)
-
-	@frappe.whitelist()
-	def open_session(self):
-		self.validate_unique_open_session()
-		self.status = "Open"
-		self.save()
-
-	@frappe.whitelist()
-	def close_session(self):
-		self.status = "Closed"
-		self.save()

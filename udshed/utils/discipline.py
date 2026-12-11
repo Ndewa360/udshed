@@ -206,12 +206,6 @@ def mon_dossier():
 
 
 @frappe.whitelist()
-def dossier_etudiant(student):
-	_exiger(ROLES_LECTURE, student)
-	return dossier(student)
-
-
-@frappe.whitelist()
 def telecharger_dossier(student):
 	from udshed.utils import documents
 	from udshed.utils.actes import montant as fmt_montant

@@ -1,142 +1,127 @@
-# Diagramme de Séquence — Module d'Inscription
+# Diagramme de séquence — Admission et inscription
 
-## Flux global : Candidature → Inscription
+Parcours d'un candidat, du dépôt de son dossier à son espace étudiant. La **campagne d'admission**
+(DocType « Session Inscription ») fixe l'année de rentrée, la période de dépôt, les centres d'examen et la
+date limite d'inscription des admis.
+
+Pages publiques : `/candidature/new` (dépôt), `/mon-dossier` (suivi et inscription). Les anciennes adresses
+(`/depot-candidature`, `/suivi-candidature`, `/inscription`…) y redirigent (`hooks.website_redirects`).
+
+## 1. Dépôt de la candidature
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Candidat
-    participant Web as Page Web<br/>(/depot-candidature)
-    participant API_Cand as api/candidature.py<br/>creer_candidature()
-    participant DB as MariaDB<br/>(Frappe ORM)
+    participant Form as Web Form<br/>(/candidature/new)
+    participant Camp as utils/campagne.py
+    participant Ctrl as Session Inscription Candidate<br/>(contrôleur)
+    participant DB as MariaDB
     participant Mail as Serveur SMTP
     actor Coordonnateur
 
-    %% Phase 1 : Dépôt de candidature
-    Candidat->>Web: Remplit le formulaire de candidature
-    Web->>API_Cand: creer_candidature(données)
-    API_Cand->>DB: INSERT Session Inscription Candidate<br/>(status = "En attente")
-    DB-->>API_Cand: doc.name (ex: CAND-2026-00001)
-    API_Cand->>Mail: Envoi email accusé de réception
-    Mail-->>Candidat: Email confirmation + numéro dossier
-    API_Cand->>Mail: Envoi notification coordonnateur
-    Mail-->>Coordonnateur: Notification nouvelle candidature
-    API_Cand-->>Web: {status: "success", numero_dossier}
-    Web-->>Candidat: Affiche confirmation + numéro dossier
+    Candidat->>Form: Ouvre le formulaire
+    Form->>Camp: infos_publiques()
+    Camp-->>Form: établissement, campagne, centres, état (ouverte / à venir / close)
+    Candidat->>Form: Remplit et envoie son dossier
+    Form->>Ctrl: Enregistrement du dossier
+    Ctrl->>Camp: exiger_depot_ouvert()
+    Ctrl->>DB: INSERT (CAND-AAAA-#####, « En attente »)
+    Ctrl->>Mail: Accusé de réception + numéro de dossier
+    Mail-->>Candidat: E-mail
+    Ctrl->>Mail: Notification
+    Mail-->>Coordonnateur: Nouvelle candidature
 ```
 
-## Flux d'authentification et d'inscription
+## 2. Examen du dossier et décision
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Scolarite as Scolarité
+    participant Desk as Page « Consultation<br/>des candidatures »
+    participant Ctrl as Session Inscription Candidate
+    participant Conc as api/concours*.py
+    participant Mail as Serveur SMTP
+    actor Candidat
+
+    Scolarite->>Desk: Examine le dossier et ses pièces
+    alt Admission sur dossier
+        Scolarite->>Ctrl: Accepte, refuse ou place en liste d'attente
+    else Admission par concours
+        Scolarite->>Ctrl: « Autorisé à concourir »
+        Ctrl->>Conc: inscrire_candidat() : numéro de table, code d'anonymat
+        Conc->>Mail: Convocation
+        Note over Conc: Notes, classement, délibération du jury
+        Conc->>Ctrl: Publication des résultats (admis, liste d'attente, non admis)
+    end
+    Ctrl->>Mail: Décision et délai pour confirmer
+    Mail-->>Candidat: E-mail
+```
+
+## 3. Confirmation de la place et inscription
+
+« Accepté » est une offre de place : le matricule et le compte ne sont créés qu'à la finalisation.
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Candidat
-    participant Web_Insc as Page Web<br/>(/inscription-form)
-    participant API_Insc as api/inscription.py<br/>authentifier_et_inscrire()
-    participant DB as MariaDB<br/>(Frappe ORM)
-
-    %% Phase 2 : Authentification
-    Candidat->>Web_Insc: Saisit numéro dossier + nom
-    Web_Insc->>API_Insc: authentifier_et_inscrire(numero_dossier, nom)
-    API_Insc->>DB: Vérifier session inscription ouverte
-    DB-->>API_Insc: Session Inscription (status=Open)
-    API_Insc->>DB: GET Session Inscription Candidate
-    DB-->>API_Insc: dossier (nom, email, filière, niveau...)
-    API_Insc->>API_Insc: _verifier_candidature_validee()<br/>(statut == "Accepté")
-    API_Insc-->>Web_Insc: {status: "authenticated", données candidat}
-    Web_Insc-->>Candidat: Affiche formulaire pré-rempli (étape 2)
-```
-
-## Flux d'enregistrement de l'inscription
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Candidat
-    participant Web_Insc as Page Web<br/>(/inscription-form)
-    participant API_Insc as api/inscription.py<br/>enregistrer_inscription()
-    participant DB as MariaDB<br/>(Frappe ORM)
-    participant PDF as Générateur PDF<br/>(wkhtmltopdf)
+    participant Suivi as /mon-dossier
+    participant Form as /inscription-form
+    participant API as api/inscription.py
+    participant Fin as api/concours_finalisation.py
+    participant DB as MariaDB
     participant Mail as Serveur SMTP
 
-    %% Phase 3 : Enregistrement inscription
-    Candidat->>Web_Insc: Remplit infos complémentaires + soumet
-    Web_Insc->>API_Insc: enregistrer_inscription(dossier, données)
-
-    API_Insc->>DB: Vérifier session ouverte + dossier valide
-    API_Insc->>DB: Vérifier si déjà inscrit pour ce dossier
-    DB-->>API_Insc: None (pas encore inscrit)
-
-    %% Génération matricule
-    API_Insc->>DB: Requête max matricule pour préfixe
-    DB-->>API_Insc: matricules existants
-    API_Insc->>API_Insc: _generer_matricule()<br/>(ex: "26B" + "001" = "26B001")
-
-    %% Création Inscription Academique
-    API_Insc->>DB: INSERT Inscription Academique<br/>(matricule=26B001, dossier_origine, infos)
-    DB-->>API_Insc: doc.name
-    API_Insc->>DB: COMMIT
-
-    %% Finalisation Student + Enrôlement
-    API_Insc->>API_Insc: _finaliser_student_et_enrollement()
-    API_Insc->>DB: Rechercher Student existant par email
-    DB-->>API_Insc: None (pas encore de Student)
-
-    API_Insc->>DB: INSERT Student<br/>(matricule=26B001, nom, prénom, cycle, filière...)<br/>name = matricule (format:{matricule})
-    DB-->>API_Insc: student.name (26B001)
-
-    API_Insc->>DB: GET Session Inscription Candidate
-    API_Insc->>DB: _cree_compte_utilisateur(student, candidate)<br/>Création compte Frappe (role: Student)
-    DB-->>API_Insc: User créé
-
-    API_Insc->>DB: _auto_enroll_student(student, filière, niveau)<br/>Inscription Teaching Units
-    DB-->>API_Insc: Enrôlement créé
-    API_Insc->>DB: COMMIT
-
-    %% Email matricule
-    API_Insc->>DB: GET Inscription Academique (matricule)
-    API_Insc->>PDF: Générer PDF fiche officielle
-    PDF-->>API_Insc: PDF bytes
-    API_Insc->>Mail: Envoi email matricule + PDF link
-    Mail-->>Candidat: Email "Votre matricule: 26B001"
-
-    API_Insc-->>Web_Insc: {status: "success", matricule: "26B001", pdf_url}
-    Web_Insc-->>Candidat: Affiche matricule + lien PDF
+    Candidat->>Suivi: Numéro de dossier + nom
+    Suivi->>Fin: consulter_admission()
+    Fin-->>Suivi: État du dossier + jeton signé
+    alt Le candidat renonce
+        Suivi->>Fin: renoncer_admission()
+        Fin->>DB: « Désisté » (place reproposée à la liste d'attente)
+    else Le candidat confirme
+        Candidat->>Form: Complète ses informations, vérifie sa grille
+        Form->>API: enregistrer_inscription(jeton)
+        API->>API: Campagne ouverte aux inscriptions, délai individuel non dépassé
+        API->>DB: Matricule (format des Réglages Udshed)
+        API->>DB: Inscription Academique, Student, inscription aux UE
+        API->>DB: Compte Frappe (identifiant = matricule, rôle Student)
+        API->>DB: Candidature « Inscrit »
+        API->>Mail: Matricule, fiche d'inscription, lien d'activation
+        Mail-->>Candidat: E-mail
+        Candidat->>Candidat: Se connecte sur /login → /app/mon-espace-etudiant
+    end
 ```
 
-## Flux de validation par le coordonnateur
+Sans réponse à l'échéance, la tâche quotidienne relance le candidat, puis passe son dossier à « Désisté ».
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Coordonnateur
-    participant Desk as Page Desk<br/>(consultation_candidatures)
-    participant Ctrl as session_inscription_candidate.py<br/>update_candidate_status()
-    participant DB as MariaDB<br/>(Frappe ORM)
-    participant Mail as Serveur SMTP
-
-    Coordonnateur->>Desk: Consulte liste candidatures
-    Desk->>Ctrl: get_candidates_list()
-    Ctrl->>DB: SELECT Session Inscription Candidate
-    DB-->>Ctrl: liste candidats
-    Ctrl-->>Desk: données candidates
-
-    Coordonnateur->>Desk: Accepte un candidat
-    Desk->>Ctrl: update_candidate_status(doc_name, "Accepté")
-    Ctrl->>DB: UPDATE candidature_status = "Accepté"
-    Ctrl->>Mail: Envoi email confirmation acceptation
-    Mail-->>Candidat: Email "Votre candidature est acceptée"
-    Ctrl-->>Desk: {status: "success"}
-```
-
-## Résumé des états du candidat
+## États d'une candidature
 
 ```mermaid
 stateDiagram-v2
-    [*] --> En_attente: Dépôt candidature
-    En_attente --> Accepte: Coordonnateur accepte
-    En_attente --> Refuse: Coordonnateur refuse
+    state "En attente" as Attente
+    state "Dossier en cours d'examen" as Examen
+    state "Autorisé à concourir" as Autorise
+    state "Liste d'attente" as Liste
+    state "Accepté" as Accepte
+    state "Refusé" as Refuse
+    state "Désisté" as Desiste
+
+    [*] --> Attente: Dépôt
+    Attente --> Examen
+    Examen --> Autorise: Filière à concours
+    Examen --> Accepte: Admission sur dossier
+    Examen --> Liste: Plus de place
+    Examen --> Refuse
+    Autorise --> Accepte: Admis
+    Autorise --> Liste: Liste d'attente
+    Autorise --> Refuse: Non admis
+    Liste --> Accepte: Place libérée
     Accepte --> Inscrit: Inscription finalisée
-    Refuse --> [*]
+    Accepte --> Desiste: Renoncement ou délai dépassé
+    Liste --> Desiste: Renoncement
     Inscrit --> [*]
+    Refuse --> [*]
+    Desiste --> [*]
 ```

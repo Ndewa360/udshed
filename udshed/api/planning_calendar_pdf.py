@@ -7,8 +7,7 @@ import udshed.api.planning_permission as planning_permission
 import udshed.api.planning_period as planning_period
 import udshed.api.school_setting as school_setting
 import udshed.utils.file_utils as file_utils
-from udshed.utils import types_seance
-from frappe.utils import add_days
+from udshed.utils import jours_planning, types_seance
 from frappe.utils.pdf import get_pdf
 
 
@@ -137,7 +136,7 @@ def generate_planning_pdf(filters, controle=True):
 	# différents. Un créneau absent du calendrier par défaut faisait disparaître
 	# la séance du PDF : on ajoute les créneaux réellement utilisés.
 	period = _completer_creneaux(period, items)
-	days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+	days = jours_planning.noms()
 	grid = {day: {entry.get("name"): [] for entry in period} for day in days}
 	for item in items:
 		day = item.get("date")
@@ -172,7 +171,7 @@ def generate_planning_pdf(filters, controle=True):
 		})
 
 	start = _date_debut(week_start)
-	end = add_days(start, 6)
+	end = jours_planning.fin_semaine(start)
 	max_items_per_cell = max(
 		(len(cell_items) for day in grid.values() for cell_items in day.values()),
 		default=0,
@@ -185,6 +184,7 @@ def generate_planning_pdf(filters, controle=True):
 	school_name, school_logo = school_setting.get_school_data()
 	data_to_print = {
 		"grid": grid,
+		"jours": jours_planning.semaine(),
 		"density": density,
 		"filters": {**filters, **resolved},
 		"week_start": date_fr(start),

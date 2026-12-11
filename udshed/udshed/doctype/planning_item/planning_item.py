@@ -5,6 +5,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from udshed.utils.jours_planning import exiger_jour_planifiable
 from udshed.utils.planning_conflits import verifier_conflits
 from udshed.utils.types_seance import STAGE, normaliser_planning, sans_enseignant
 
@@ -38,6 +39,9 @@ class PlanningItem(Document):
 
 	def validate(self):
 		self._controler_type_et_salle()
+		# Une séance déjà enregistrée un dimanche reste modifiable (statut, annulation…).
+		if self.date and (self.is_new() or self.has_value_changed("date")):
+			exiger_jour_planifiable(self.date)
 		# Garde-fou central : quel que soit le chemin d'écriture (page planning,
 		# formulaire Desk, duplication de semaine…), une classe, un enseignant
 		# ou une salle ne peut pas être sur deux séances au même créneau.

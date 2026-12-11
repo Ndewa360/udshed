@@ -10,7 +10,7 @@ from datetime import timedelta
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, getdate
+from frappe.utils import getdate
 
 ROLE = "Student"
 
@@ -136,7 +136,9 @@ def mon_planning(week_start=None):
 	s = _mon_etudiant()
 	debut = getdate(week_start) if week_start else getdate()
 	debut = debut - timedelta(days=debut.weekday())
-	fin = add_days(debut, 6)
+	from udshed.utils import jours_planning
+
+	fin = jours_planning.fin_semaine(debut)
 	cours = _cours_suivis(s, _annee_courante())
 	if not cours:
 		return {"debut": str(debut), "fin": str(fin), "seances": []}
