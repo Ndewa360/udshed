@@ -154,7 +154,10 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
                         // UE liée : même code, intitulé propre à chaque classe ; matières liées une à une.
                         const autres = (info.ue_liee.ues || []).map((u) => `• ${u.code} — ${u.intitule} (${(u.classes || []).join(', ')})`).join('\n');
                         const bulle = __('UE liée (même UE, intitulé propre à chaque classe) :') + '\n' + autres;
-                        html += `<a class="indicator-pill purple tg-ue-liee" data-ue="${esc(info.ue_code)}" title="${esc(bulle)}" style="cursor:pointer">🔗 ${__('UE liée')}</a> `;
+                        // Cliquable pour qui gère la grille ; simple information en consultation.
+                        html += me.canEdit
+                            ? `<a class="indicator-pill purple tg-ue-liee" data-ue="${esc(info.ue_code)}" title="${esc(bulle)}" style="cursor:pointer">🔗 ${__('UE liée')}</a> `
+                            : `<span class="indicator-pill purple" title="${esc(bulle)}" style="cursor:help">🔗 ${__('UE liée')}</span> `;
                         if (!info.ue_liee.complete) html += `<span class="indicator-pill orange" title="${esc(__('Correspondance des matières incomplète : cliquez « UE liée » pour la compléter.'))}">⚠ ${__('Matières à lier')}</span>`;
                         return html;
                     }
@@ -170,7 +173,9 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
                             `• ${c.code}${c.intitule ? ' — ' + c.intitule : ''}\n    ${__('Classes')} : ${(c.classes || []).join(', ') || '—'}`
                         ).join('\n');
                         const bulle = __('Lié à (planifié comme un cours commun) :') + '\n' + details;
-                        html += `<span class="indicator-pill purple" title="${esc(bulle)}" style="cursor:help">🔗 ${__('Lié')} +${info.lies}</span> `;
+                        html += me.canEdit
+                            ? `<a class="indicator-pill purple tg-matiere-liee" data-tu="${esc(info.teaching_unit)}" title="${esc(bulle + '\n' + __('Cliquez pour voir ou délier.'))}" style="cursor:pointer">🔗 ${__('Lié')} +${info.lies}</a> `
+                            : `<span class="indicator-pill purple" title="${esc(bulle)}" style="cursor:help">🔗 ${__('Lié')} +${info.lies}</span> `;
                     }
                     if (info.avertissement) {
                         html += `<span class="indicator-pill orange" title="${esc(info.avertissement)}">⚠ ${__('Crédits/heures')}</span>`;
@@ -217,6 +222,7 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
                     JSON.stringify(course.teacher),
                     (course.classes_partagees || course.avertissement || course.cours_lies)
                         ? JSON.stringify({
+                            teaching_unit: course.teaching_unit,
                             partage: course.classes_partagees || 0,
                             partage_classes: course.classes_partagees_libelles || [],
                             lies: course.cours_lies || 0,
@@ -837,6 +843,11 @@ window.Udshed.TeachingGrid.DataGrid = class TeachingGrid {
             e.preventDefault();
             e.stopPropagation();
             Udshed.TeachingGrid.Dialog.open_liaisons_ue(me.filters, $(e.currentTarget).attr('data-ue'), () => me.refresh());
+        });
+        this.$root.on('click', '.tg-matiere-liee', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            Udshed.TeachingGrid.Dialog.open_liaisons_matiere(me.filters, $(e.currentTarget).attr('data-tu'), () => me.refresh());
         });
         this.$root.on('click', '.tg-edit-ue', (e) => {
             e.preventDefault();

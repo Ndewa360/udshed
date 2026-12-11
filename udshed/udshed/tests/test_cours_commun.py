@@ -169,6 +169,54 @@ class TestCoursCommun(IntegrationTestCase):
 		self.assertEqual(detail["classes"], [f"{nom_b} — {self.niv_b.level}"])
 		self.assertEqual(cours["classes_partagees_libelles"], [])
 
+	# ------------------------------------------------------------------ popup « Matières liées »
+	def trois_matieres(self):
+		fil_c = make_field_of_study(make_faculty(), self.calendrier, make_teacher())
+		maths_c = make_teaching_unit(make_course(intitule="Outils"), self.annee, fil_c, make_level(fil_c))
+		cours_commun.lier_cours([self.algebre_a.name, self.maths_b.name, maths_c.name])
+		return maths_c
+
+	def groupe(self, cours):
+		return frappe.db.get_value("Teaching Unit", cours.name, "groupe_cours_commun")
+
+	def test_popup_liste_les_matieres_liees(self):
+		maths_c = self.trois_matieres()
+		self.planifier(self.maths_b)
+		r = cours_commun.liaisons_matiere(self.algebre_a.name)
+		self.assertEqual(r["matiere"]["teaching_unit"], self.algebre_a.name)
+		self.assertEqual({m["teaching_unit"] for m in r["liees"]}, {self.maths_b.name, maths_c.name})
+		b = next(m for m in r["liees"] if m["teaching_unit"] == self.maths_b.name)
+		nom_b = frappe.db.get_value("Field of study", self.fil_b.name, "name_of_field")
+		self.assertEqual((b["intitule"], b["classes"], b["seances"]), ("Mathématiques I", [f"{nom_b} — {self.niv_b.level}"], 1))
+		self.assertFalse(b["par_ue"])
+		self.assertEqual(cours_commun.liaisons_matiere(self.autre_b.name)["liees"], [])
+
+	def test_delier_une_matiere_garde_les_autres_liees(self):
+		maths_c = self.trois_matieres()
+		cours_commun.delier_cours(self.maths_b.name, avec=self.algebre_a.name)
+		self.assertFalse(self.groupe(self.maths_b))
+		self.assertTrue(self.groupe(self.algebre_a) and self.groupe(self.algebre_a) == self.groupe(maths_c))
+		# Retirer ensuite la matière elle-même : plus aucun groupe d'une seule matière.
+		cours_commun.delier_cours(self.algebre_a.name, avec=maths_c.name)
+		self.assertFalse(self.groupe(self.algebre_a) or self.groupe(maths_c))
+
+	def test_delier_depuis_un_ecran_perime_ne_casse_rien(self):
+		maths_c = self.trois_matieres()
+		cours_commun.delier_cours(self.algebre_a.name)
+		with self.assertRaises(frappe.ValidationError):  # B n'est plus liée à A, mais l'est toujours à C
+			cours_commun.delier_cours(self.maths_b.name, avec=self.algebre_a.name)
+		self.assertEqual(self.groupe(self.maths_b), self.groupe(maths_c))
+
+	def test_popup_droits(self):
+		self.trois_matieres()
+		self.coordinateur_a()
+		self.assertEqual(len(cours_commun.liaisons_matiere(self.algebre_a.name)["liees"]), 2)
+		with self.assertRaises(frappe.PermissionError):  # matière non liée d'une autre classe
+			cours_commun.liaisons_matiere(self.autre_b.name)
+		frappe.set_user(make_user_with_role("Teacher").name)
+		with self.assertRaises(frappe.PermissionError):
+			cours_commun.liaisons_matiere(self.algebre_a.name)
+
 	def test_comparer_meme_classe_refuse(self):
 		with self.assertRaises(frappe.ValidationError):
 			cours_commun.comparer_grilles(self.annee.name, self.fil_a.name, self.niv_a.name, self.fil_a.name, self.niv_a.name)

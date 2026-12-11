@@ -172,7 +172,7 @@ window.Udshed.TeachingGrid.CoursCommuns = {
                         <div class="cc-titre"><strong>${esc(c.code)}</strong> ${esc(c.intitule)}</div>
                         <div class="cc-meta">${fmt(c.credits)} cr · ${fmt(c.heures)} h ${c.semestre ? "· " + esc(c.semestre) : ""}
                             ${c.classes > 1 ? `<span class="cc-badge tronc">${__("tronc commun")}</span>` : ""}
-                            ${c.groupe ? `<span class="cc-badge lie">${__("lié")}</span>` : ""}
+                            ${c.groupe ? `<a class="cc-badge lie cc-voir-liaisons" title="${esc(__("Voir les matières liées ou délier"))}">${__("lié")}</a>` : ""}
                         </div>
                     </div>`).join("")}`).join("");
             return `<div class="cc-col" data-cote="${s}">
@@ -197,7 +197,14 @@ window.Udshed.TeachingGrid.CoursCommuns = {
                     <svg class="cc-svg"></svg>
                 </div>`);
             const $z = $zone.find(".cc-zone");
-            $z.on("click", ".cc-cours", function () { clicCours($(this)); });
+            $z.on("click", ".cc-cours", function (e) {
+                // « lié » : popup des matières liées ; ailleurs sur la ligne : choisir le cours à lier.
+                if ($(e.target).closest(".cc-voir-liaisons").length && !etat.depart) {
+                    Udshed.TeachingGrid.Dialog.open_liaisons_matiere(filters, String($(this).data("tu")), () => { etat.modifie = true; charger(); });
+                    return;
+                }
+                clicCours($(this));
+            });
             $z.on("mousemove", (e) => suivreSouris(e));
             $z.on("click", (e) => {
                 if (etat.depart && !$(e.target).closest(".cc-cours, .cc-trait").length) annulerDepart();
@@ -330,7 +337,7 @@ window.Udshed.TeachingGrid.CoursCommuns = {
                 __("Supprimer la liaison entre « {0} » et « {1} » ?", [esc(intitule(g)), esc(intitule(dr))]),
                 () => frappe.call({
                     method: API + "delier_cours",
-                    args: { teaching_unit: dr },
+                    args: { teaching_unit: dr, avec: g },
                     freeze: true,
                     callback: () => { etat.modifie = true; Udshed.Messages.success(__("Liaison supprimée.")); charger(); },
                     error: (err) => Udshed.Messages.error(err, __("Opération impossible")),
@@ -357,7 +364,7 @@ window.Udshed.TeachingGrid.CoursCommuns = {
                 .cc-en-liaison .cc-col[data-cote] .cc-cours:not(.cc-depart){cursor:crosshair}
                 .cc-titre{font-size:13px}.cc-meta{font-size:11px;color:var(--text-muted)}
                 .cc-badge{border-radius:8px;padding:0 6px;margin-left:4px;font-size:10px;font-weight:600}
-                .cc-badge.tronc{background:#dbeafe;color:#1d4ed8}.cc-badge.lie{background:#f3e8ff;color:#7e22ce}
+                .cc-badge.tronc{background:#dbeafe;color:#1d4ed8}.cc-badge.lie{background:#f3e8ff;color:#7e22ce}.cc-voir-liaisons{cursor:pointer;text-decoration:underline}
                 .cc-svg{position:absolute;left:0;top:0;z-index:1;overflow:visible;pointer-events:none}
                 .cc-trait .vu{fill:none;stroke-width:2.5}.cc-trait .clic{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke}
                 .cc-trait.tronc .vu{stroke:#2563eb}.cc-trait.lie .vu{stroke:#9333ea}.cc-trait.sugg .vu{stroke:#9ca3af;stroke-dasharray:6 5}

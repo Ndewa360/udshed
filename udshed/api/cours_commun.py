@@ -35,17 +35,26 @@ def _exiger_migration():
 def _verifier_droit(teaching_units):
 	"""Un coordinateur relie un cours de SA grille à un cours de n'importe quelle autre grille :
 	il suffit qu'un des cours concernés appartienne à une classe de son périmètre."""
-	scope = planning_permission.get_scope()
-	if scope["is_admin"]:
-		return
-	if not scope["can_plan"]:
-		frappe.throw(_("Accès refusé : réservé aux coordinateurs et gestionnaires de planning."), frappe.PermissionError)
-	niveaux = {str(n) for n in scope["niveaux"]}
-	if not any(str(n) in niveaux for tu in teaching_units for _f, n in grille.classes_du_cours(tu)):
+	scope = _exiger_planificateur()
+	if not _gere_un_des_cours(scope, teaching_units):
 		frappe.throw(
 			_("Accès refusé : au moins un des cours doit appartenir à une classe de votre périmètre."),
 			frappe.PermissionError,
 		)
+
+
+def _exiger_planificateur():
+	scope = planning_permission.get_scope()
+	if not (scope["is_admin"] or scope["can_plan"]):
+		frappe.throw(_("Accès refusé : réservé aux coordinateurs et gestionnaires de planning."), frappe.PermissionError)
+	return scope
+
+
+def _gere_un_des_cours(scope, teaching_units):
+	if scope["is_admin"]:
+		return True
+	niveaux = {str(n) for n in scope["niveaux"]}
+	return any(str(n) in niveaux for tu in teaching_units for _f, n in grille.classes_du_cours(tu))
 
 
 def _verifier_classes_distinctes(membres):
@@ -116,10 +125,15 @@ def lier_cours(teaching_units):
 
 
 @frappe.whitelist()
-def delier_cours(teaching_unit):
-	"""Retire un cours de son groupe (le groupe disparaît s'il ne reste qu'un cours)."""
+def delier_cours(teaching_unit, avec=None):
+	"""Retire un cours de son groupe (le groupe disparaît s'il ne reste qu'un cours).
+
+	`avec` : cours depuis lequel la liaison est affichée ; si les deux ne sont plus liés (écran périmé), rien
+	n'est modifié : le cours a pu être lié entre-temps à un autre."""
 	_exiger_migration()
 	tu = _cours(teaching_unit)
+	if avec and (not tu.groupe_cours_commun or _cours(avec).groupe_cours_commun != tu.groupe_cours_commun):
+		frappe.throw(_("Ces deux matières ne sont plus liées : la grille a changé, rechargez-la."))
 	if not tu.groupe_cours_commun:
 		return {"groupe": None, "cours": []}
 	membres = frappe.get_all("Teaching Unit", filters={"groupe_cours_commun": tu.groupe_cours_commun}, pluck="name")
@@ -140,6 +154,42 @@ def groupe_de(teaching_unit):
 		return {"groupe": None, "cours": [_description(tu)]}
 	membres = frappe.get_all("Teaching Unit", filters={"groupe_cours_commun": tu.groupe_cours_commun}, pluck="name")
 	return {"groupe": tu.groupe_cours_commun, "cours": [_description(_cours(m)) for m in sorted(membres)]}
+
+
+def _fiche_liaison(tu):
+	"""Matière affichée dans le popup des liaisons : classes, UE, enseignants et séances programmées sur elle."""
+	from udshed.utils import liaisons
+
+	d = frappe.db.get_value("Teaching Unit", tu, ["course", "intitule_cours", "unite_de_valeur"], as_dict=True)
+	ue = frappe.db.get_value("Teaching Unit Value", d.unite_de_valeur, "*", as_dict=True) if d.unite_de_valeur else None
+	profs = list(dict.fromkeys(frappe.get_all(
+		"Course Teacher Item", filters={"parent": tu, "parenttype": "Teaching Unit"}, pluck="enseignant", order_by="idx asc")))
+	return {
+		"teaching_unit": tu, "code": d.course, "intitule": d.intitule_cours or frappe.db.get_value("Course", d.course, "intitule") or d.course,
+		"ue": f"{ue.code} — {ue.intitule or ''}".strip(" —") if ue and ue.code != liaisons.SANS_UE else "",
+		"ue_code": ue.code if ue else "", "groupe_ue": (ue.get(liaisons.CHAMP_UE) or "") if ue else "",
+		"classes": [liaisons._libelle(f, n) for f, n in sorted(grille.classes_du_cours(tu))],
+		"enseignants": [frappe.db.get_value("Teacher", t, "full_name") or t for t in profs if t],
+		"seances": frappe.db.count("Planning Item", {"cours": tu, "status": ["!=", "Annulée"]}),
+	}
+
+
+@frappe.whitelist()
+def liaisons_matiere(teaching_unit):
+	"""Popup « Matières liées » de la grille : la matière, celles qui lui sont liées, et le droit de les délier."""
+	_exiger_migration()
+	scope = _exiger_planificateur()
+	tu = _cours(teaching_unit)
+	membres = frappe.get_all("Teaching Unit", filters={"groupe_cours_commun": tu.groupe_cours_commun}, pluck="name") \
+		if tu.groupe_cours_commun else [tu.name]
+	if not _gere_un_des_cours(scope, membres):
+		frappe.throw(_("Accès refusé : cette matière est hors de votre périmètre."), frappe.PermissionError)
+	moi = _fiche_liaison(tu.name)
+	liees = [_fiche_liaison(m) for m in sorted(membres) if m != tu.name]
+	for m in liees:
+		# Les UE aussi sont liées : cette liaison fait partie de leur correspondance une à une.
+		m["par_ue"] = bool(m["groupe_ue"] and m["groupe_ue"] == moi["groupe_ue"])
+	return {"matiere": moi, "liees": sorted(liees, key=lambda m: (_cle(m["intitule"]), m["code"]))}
 
 
 def _cle(texte):

@@ -243,6 +243,9 @@ open_course_editor(filters, cours, onDone = () => {}) {
                     envoyer(false, false);
                 }
             },
+            // Même accès que la fiche de l'UE : voir, délier ou lier la matière.
+            secondary_action_label: __("Matières liées"),
+            secondary_action() { d.hide(); Udshed.TeachingGrid.Dialog.open_liaisons_matiere(filters, info.teaching_unit, onDone); },
         });
         d.show();
     });
@@ -333,6 +336,109 @@ open_liaisons_ue(filters, ueCode, onDone = () => {}) {
                         .then(() => { d.hide(); onDone(); }));
             },
         });
+        d.show();
+    });
+},
+
+// Matière liée : toutes les matières du même groupe (autres classes), à délier une par une, ou retirer celle-ci.
+// La grille n'est rechargée qu'à la fermeture, si quelque chose a changé.
+open_liaisons_matiere(filters, teachingUnit, onDone = () => {}) {
+    const esc = (v) => frappe.utils.escape_html(v === null || v === undefined ? "" : String(v));
+    const API = "udshed.api.cours_commun.";
+    const nom = (m) => `<b>${esc(m.code)}</b> — ${esc(m.intitule)}`;
+    const classes = (ms) => esc([...new Set(ms.flatMap((m) => m.classes || []))].join(", ")) || "—";
+    let etat = null, modifie = false, d = null;
+
+    const charger = () => frappe.xcall(API + "liaisons_matiere", { teaching_unit: teachingUnit }).then((r) => { etat = r; });
+
+    const ligne = (m, action) => `<tr>
+        <td>${nom(m)}${m.ue ? `<div class="text-muted small">${__("UE")} ${esc(m.ue)}</div>` : ""}
+            ${m.par_ue ? `<span class="indicator-pill purple" title="${esc(__("Les deux UE sont liées : cette matière fait partie de leur correspondance."))}">${__("via l'UE liée")}</span>` : ""}</td>
+        <td>${(m.classes || []).map(esc).join("<br>") || "—"}</td>
+        <td>${(m.enseignants || []).map(esc).join("<br>") || "—"}</td>
+        <td class="text-right">${m.seances || 0}</td>
+        <td class="text-right" style="white-space:nowrap">${action}</td></tr>`;
+
+    const rendre = () => {
+        const { matiere, liees } = etat;
+        const entete = `<thead><tr><th>${__("Matière")}</th><th>${__("Classes")}</th><th>${__("Enseignants")}</th>
+            <th class="text-right">${__("Séances")}</th><th></th></tr></thead>`;
+        d.set_title(__("Matières liées — {0}", [matiere.code]));
+        d.fields_dict.zone.$wrapper.html(liees.length ? `
+            <p class="text-muted small">${__("Ces matières sont un seul enseignement : une séance programmée pour l'une occupe toutes les classes, les heures faites et les notes sont suivies ensemble. Chaque classe garde son code, son intitulé et ses crédits.")}</p>
+            <div style="overflow-x:auto"><table class="table table-bordered table-sm">${entete}<tbody>
+                ${ligne(matiere, `<span class="text-muted small">${__("cette grille")}</span>`)}
+                ${liees.map((m) => ligne(m, `<button class="btn btn-default btn-xs tg-delier" data-tu="${esc(m.teaching_unit)}">${__("Délier")}</button>`)).join("")}
+            </tbody></table></div>
+            ${liees.some((m) => m.par_ue) ? `<p class="small">${__("L'UE de cette matière est elle-même liée.")}
+                <a class="tg-voir-ue" href="#">${__("Voir la correspondance des UE")}</a></p>` : ""}`
+            : `<p>${nom(matiere)}</p><p class="text-muted">${__("Cette matière n'est liée à aucune autre matière.")}</p>`);
+        // Retirer cette matière d'un groupe de trois ou plus : les autres restent liées entre elles.
+        d.get_secondary_btn().toggle(liees.length > 1);
+    };
+
+    // Ce qui change concrètement, avant de confirmer.
+    const consequences = (retiree, restantes) => {
+        const lignes = [];
+        if (restantes.length > 1) {
+            lignes.push(__("Elle ne sera plus liée à aucune de ces matières : {0}. Celles-ci restent liées entre elles.",
+                [restantes.map(nom).join(", ")]));
+        }
+        if (retiree.seances) {
+            lignes.push(__("{0} séance(s) programmée(s) sur {1} restent au planning de {2} et disparaissent de celui de {3}.",
+                [retiree.seances, nom(retiree), classes([retiree]), classes(restantes)]));
+        }
+        const autres = restantes.reduce((s, m) => s + (m.seances || 0), 0);
+        if (autres) {
+            lignes.push(__("{0} séance(s) programmée(s) sur {1} restent au planning de {2} et disparaissent de celui de {3}.",
+                [autres, restantes.map(nom).join(", "), classes(restantes), classes([retiree])]));
+        }
+        lignes.push(__("Les heures faites, les conflits de planning et les notes seront suivis séparément."));
+        if (restantes.some((m) => m.groupe_ue && m.groupe_ue === retiree.groupe_ue)) {
+            lignes.push(__("Les UE restent liées : leur correspondance sera signalée incomplète, et un nouvel import de la grille peut relier ces matières. Pour une séparation définitive, déliez aussi les UE."));
+        }
+        return `<ul style="margin-top:8px">${lignes.map((l) => `<li>${l}</li>`).join("")}</ul>`;
+    };
+
+    const delier = (retiree, avec, restantes) => frappe.confirm(
+        `${__("Délier {0} ?", [nom(retiree)])}${consequences(retiree, restantes)}`,
+        () => frappe.call({
+            method: API + "delier_cours",
+            args: { teaching_unit: retiree.teaching_unit, avec: avec.teaching_unit },
+            freeze: true,
+        }).then(() => {
+            modifie = true;
+            Udshed.Messages.success(__("Liaison supprimée."));
+            return charger().then(() => (etat.liees.length ? rendre() : d.hide()));
+        })
+    );
+
+    charger().then(() => {
+        d = new frappe.ui.Dialog({
+            title: __("Matières liées"),
+            size: "extra-large",
+            fields: [{ fieldtype: "HTML", fieldname: "zone" }],
+            primary_action_label: __("Lier une autre matière"),
+            primary_action() {
+                d.hide();
+                Udshed.TeachingGrid.CoursCommuns.open({ ...filters }, onDone);
+            },
+            secondary_action_label: __("Retirer cette matière du groupe"),
+            secondary_action() { delier(etat.matiere, etat.liees[0], etat.liees); },
+        });
+        d.on_hide = () => { if (modifie) { modifie = false; onDone(); } };
+        d.$wrapper.on("click", ".tg-delier", function () {
+            const tu = $(this).attr("data-tu");
+            const m = etat.liees.find((x) => x.teaching_unit === tu);
+            if (m) delier(m, etat.matiere, [etat.matiere, ...etat.liees.filter((x) => x !== m)]);
+        });
+        d.$wrapper.on("click", ".tg-voir-ue", (e) => {
+            e.preventDefault();
+            const code = etat.matiere.ue_code;
+            d.hide();
+            Udshed.TeachingGrid.Dialog.open_liaisons_ue(filters, code, onDone);
+        });
+        rendre();
         d.show();
     });
 },

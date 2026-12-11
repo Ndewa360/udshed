@@ -10,7 +10,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from udshed.api import annee_academique, teaching_grid as tg
+from udshed.api import annee_academique, cours_commun, teaching_grid as tg
 from udshed.udshed._fixture_factory import make_academic_year, make_faculty, make_field_of_study, make_level
 from udshed.utils import grille, liaisons
 
@@ -128,6 +128,20 @@ class TestLiaisonsGrille(IntegrationTestCase):
 		# Réimport de A : la correspondance choisie est conservée.
 		self.importer(self.a, self.na, "Mathématiques I", [("INF111a", "Analyse"), ("INF111b", "Algèbre")])
 		self.assertEqual(self.groupe(a1), self.groupe(by))
+
+	def test_delier_une_matiere_d_une_ue_liee(self):
+		"""Popup « Lié » : la matière sort de la correspondance, les UE restent liées et le signalent."""
+		self.importer(self.a, self.na, "Mathématiques I", [("INF111a", "Analyse"), ("INF111b", "Algèbre")])
+		self.importer(self.b, self.nb, "Outils mathématiques", [("INF111a", "Analyse réelle"), ("INF111b", "Algèbre")])
+		ta, tb = self.cours(self.a, self.na, "INF111a"), self.cours(self.b, self.nb, "INF111a")
+		[liee] = cours_commun.liaisons_matiere(ta)["liees"]
+		self.assertEqual((liee["teaching_unit"], liee["par_ue"], liee["ue_code"]), (tb, True, "INF111"))
+		cours_commun.delier_cours(tb, avec=ta)
+		self.assertFalse(self.groupe(ta) or self.groupe(tb))
+		self.assertTrue(self.groupe(self.cours(self.a, self.na, "INF111b")), "l'autre matière reste liée")
+		g = tg.grille_classe(self.annee.name, self.faculte.name, self.a.name, self.na.name, S1)["grid"][0]
+		self.assertFalse(g["ue_liee"]["complete"])
+		self.assertEqual({c["code"]: c["cours_lies"] for c in g["courses"]}, {"INF111a": 0, "INF111b": 1})
 
 	# ------------------------------------------------------------------ édition manuelle
 	def test_ajout_et_modification_pour_cette_classe(self):
