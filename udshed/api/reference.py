@@ -70,3 +70,27 @@ def niveaux_filiere(filiere):
 	_exiger_personnel()
 	return frappe.get_all("Field of study Level", filters={"parent": filiere, "parenttype": "Field of study"},
 						  fields=["name", "level"], order_by="idx asc")
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def salles_query(doctype, txt, searchfield, start, page_len, filters, **kwargs):
+	"""Recherche standard des salles (hook standard_queries) : « Room » est une table enfant du bâtiment,
+	dont Frappe refuse la recherche directe aux utilisateurs non administrateurs. Filtrable par bâtiment."""
+	_exiger_personnel()
+	salle, batiment = frappe.qb.DocType("Room"), frappe.qb.DocType("Building")
+	requete = (
+		frappe.qb.from_(salle)
+		.join(batiment).on(batiment.name == salle.parent)
+		.select(salle.name, batiment.batiment, salle.type_de_salle)
+		.where(salle.parenttype == "Building")
+	)
+	parent = _valeur_filtre((filters or {}).get("parent")) if isinstance(filters, dict) else None
+	if isinstance(parent, list):
+		requete = requete.where(salle.parent.isin(parent or [""]))
+	elif parent:
+		requete = requete.where(salle.parent == parent)
+	if txt:
+		motif = f"%{txt}%"
+		requete = requete.where(salle.name.like(motif) | salle.type_de_salle.like(motif) | batiment.batiment.like(motif))
+	return requete.orderby(batiment.batiment).orderby(salle.code).limit(page_len).offset(start).run()

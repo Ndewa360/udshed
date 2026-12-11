@@ -20,8 +20,9 @@ Séance TPE (travail personnel de l'étudiant) : ni enseignant ni salle à
 réserver ; elle n'occupe que la classe (aucun conflit d'enseignant ou de salle).
 Période de stage (Periode Stage) : la classe est en stage ; une séance n'y est
 acceptée que si elle est explicitement autorisée (`pendant_stage`).
-Jour férié (Evenement, type « Jour férié ») : aucune séance n'est acceptée ce jour-là,
-pour aucune classe concernée — sans dérogation possible, contrairement au stage.
+Événement (Evenement, jour férié compris) : aucune séance n'est acceptée sur la plage occupée, ni pour
+les classes concernées, ni dans les salles réservées — sans dérogation possible, contrairement au stage
+(règles d'occupation : udshed/utils/evenements.py).
 """
 
 from datetime import time, timedelta
@@ -32,6 +33,7 @@ from frappe.utils import add_days, getdate
 
 # Source unique des types de séance (udshed/utils/types_seance.py). Réexportés
 # ici pour ne pas casser les appelants historiques.
+from udshed.utils import evenements
 from udshed.utils.types_seance import TPE as TYPE_TPE  # noqa: F401
 from udshed.utils.types_seance import est_stage, est_tpe, sans_enseignant  # noqa: F401
 
@@ -46,27 +48,6 @@ def stages_de_la_classe(classes, jour):
 		res += frappe.get_all("Periode Stage", filters={"filiere": filiere, "niveau": niveau,
 													  "date_debut": ["<=", jour], "date_fin": [">=", jour]},
 							  fields=["name", "libelle", "filiere", "niveau", "date_debut", "date_fin"])
-	return res
-
-
-def jours_feries(classes, jour):
-	"""Jours fériés (Evenement, type « Jour férié », statut « Planifié ») couvrant ce jour
-	pour l'une des classes — un événement sans filière/niveau concerne tout l'établissement."""
-	if not classes or not frappe.db.table_exists("Evenement"):
-		return []
-	jour = getdate(jour)
-	feries = frappe.get_all(
-		"Evenement",
-		filters={"type_evenement": "Jour férié", "statut": "Planifié", "date_debut": ["<=", jour]},
-		fields=["name", "titre", "filiere", "niveau", "date_debut", "date_fin"],
-	)
-	res = []
-	for ev in feries:
-		if getdate(ev.date_fin or ev.date_debut) < jour:
-			continue
-		for filiere, niveau in sorted(classes):
-			if (not ev.filiere or ev.filiere == filiere) and (not ev.niveau or str(ev.niveau) == str(niveau)):
-				res.append({**ev, "filiere": filiere, "niveau": niveau})
 	return res
 
 
@@ -208,7 +189,7 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 			 pendant_stage=False, enseignant=None):
 	"""Liste des conflits d'une séance projetée (vide = créneau libre).
 
-	Chaque conflit : {type: classe|enseignant|salle|stage, item, cours, message, classes}.
+	Chaque conflit : {type: classe|enseignant|salle|stage|ferie|evenement, item, cours, message, classes}.
 	`classes` permet de restreindre la vérification de classe à un sous-ensemble
 	(par défaut : toutes les classes du cours, cours liés compris).
 	"""
@@ -217,12 +198,22 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 	mes_enseignants = set() if sans_prof else ({enseignant} if enseignant else enseignants_du_cours(cours))
 	mon_groupe = cours_lies(cours) | {cours}
 	resultat = []
-	for fer in jours_feries(mes_classes, jour):
-		resultat.append({
-			"type": "ferie", "item": fer["name"], "cours": None, "classes": [(fer["filiere"], fer["niveau"])],
-			"message": _("Jour férié : « {0} ». Aucune séance ne peut être programmée ce jour-là.").format(
-				fer["titre"] or fer["name"]),
-		})
+	du_creneau = evenements.bloquants(jour, period)
+	for ev in du_creneau:
+		touchees = sorted(c for c in mes_classes if evenements.concerne(ev, *c)) if evenements.bloque_classes(ev) else []
+		if not touchees:
+			continue
+		if ev.type_evenement == evenements.FERIE:
+			resultat.append({
+				"type": "ferie", "item": ev.name, "cours": None, "classes": touchees,
+				"message": _("Jour férié : « {0} ». Aucune séance ne peut être programmée ce jour-là.").format(ev.titre),
+			})
+		else:
+			resultat.append({
+				"type": "evenement", "item": ev.name, "cours": None, "classes": touchees,
+				"message": _("Créneau occupé par l'événement « {0} » ({1}) pour la classe {2}.").format(
+					ev.titre, evenements.libelle_horaire(ev), ", ".join(_libelle_classe(f, n) for f, n in touchees)),
+			})
 	# Une séance de stage se déroule précisément pendant la période de stage de la
 	# classe : elle n'entre pas en conflit avec elle.
 	if not pendant_stage and not est_stage(type_seance):
@@ -236,6 +227,13 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 			})
 	if sans_prof:
 		salle = None
+	for ev in du_creneau if salle else []:
+		if salle in evenements.salles_occupees(ev):
+			resultat.append({
+				"type": "salle", "item": ev.name, "cours": None, "classes": [],
+				"message": _("La salle {0} est réservée par l'événement « {1} » ({2}).").format(
+					salle, ev.titre, evenements.libelle_horaire(ev)),
+			})
 	for seance in seances_du_creneau(jour, period, exclure):
 		autre_sans_prof = sans_enseignant(seance.get("type"))
 		# Une séance en ligne ne réserve aucune salle : une valeur résiduelle en

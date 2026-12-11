@@ -69,6 +69,7 @@ class TestDuplicationPlanning(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
+		frappe.db.rollback()
 
 	def seance(self, cours, jour, type_="Cours Magistral (CM)"):
 		return frappe.get_doc({
@@ -138,11 +139,10 @@ class TestDuplicationPlanning(IntegrationTestCase):
 			planning_duplication.previsualiser_duplication(**self.args())
 
 	def test_jour_ferie_dans_la_semaine_cible_est_un_conflit(self):
-		ferie = frappe.get_doc({
+		frappe.get_doc({
 			"doctype": "Evenement", "academic_year": self.annee.name, "type_evenement": "Jour férié",
 			"titre": "Férié cible", "date_debut": "2026-11-10", "statut": "Planifié",
 		}).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "Evenement", ferie.name, ignore_permissions=True, force=True)
 		data = planning_duplication.previsualiser_duplication(**self.args())
 		seance = next(e for e in data["seances"] if e["cours"] == self.a2.name)
 		self.assertEqual(seance["action"], "conflit")

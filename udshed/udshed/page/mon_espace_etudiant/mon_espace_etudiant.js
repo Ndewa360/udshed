@@ -146,7 +146,7 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 						${p.type === "Examen" ? ` <span class="indicator-pill orange">${__("Session d'examen")}</span>` : ""}`);
 					const zone = $cal.find(".planning-grid");
 					Udshed.UI.show_calendar(zone, Udshed.UI.get_grid_calendar_item(p.items || [], { niveau: classe.niveau }, p.periodes || []),
-						p.periodes || [], false, null, null);
+						p.periodes || [], false, null, null, p.evenements || []);
 				});
 			};
 			const aller = (date) => { semaine = mois_annee.length ? DU.clampWeekStart(date, mois_annee) : date; charger(); };
@@ -336,7 +336,7 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 				}
 				return `<tr><td><span class="indicator-pill ${pastille[e.type_evenement] || "gray"}">${esc(__(e.type_evenement))}</span></td>
 					<td><b>${esc(e.titre)}</b>${e.description ? `<div class="small text-muted">${esc(e.description)}</div>` : ""}</td>
-					<td>${esc(periode)}</td><td>${esc(e.lieu || "")}</td><td>${action}</td></tr>`;
+					<td>${esc(periode)}<div class="small text-muted">${esc(e.horaire || "")}</div></td><td>${esc(e.lieu || "")}</td><td>${action}</td></tr>`;
 			}).join("");
 			$zone.html(`<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr>
 				<th>${__("Type")}</th><th>${__("Événement")}</th><th>${__("Date")}</th><th>${__("Lieu")}</th><th></th></tr></thead>

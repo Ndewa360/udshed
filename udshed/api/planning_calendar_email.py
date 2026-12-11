@@ -255,8 +255,17 @@ def _heure(valeur):
 	return planning_calendar_pdf._hhmm(valeur)
 
 
-def _seances(items):
-	"""Séances triées par jour puis heure, regroupées par jour."""
+def _lignes_evenements(evenements):
+	"""Événements de la semaine, un par jour, au format des séances de l'e-mail."""
+	return [{
+		"jour": planning_calendar_pdf._date_debut(jour), "horaire": e["horaire"], "debut": e["heure_debut"] or "00:00",
+		"cours": e["titre"], "type": _("Événement"), "classes": "", "lieu": e["lieu"], "mode": "", "minutes": 0,
+		"evenement": True,
+	} for e in evenements for jour in e["jours"]]
+
+
+def _seances(items, evenements=()):
+	"""Séances (et événements) triées par jour puis heure, regroupées par jour."""
 	creneaux = {}
 	noms = {i.get("period") for i in items if i.get("period")}
 	if noms:
@@ -295,6 +304,7 @@ def _seances(items):
 			"mode": item.get("mode") if item.get("mode") and item.get("mode") != "En présentiel" else "",
 			"minutes": _minutes(p.get("heure_de_debut"), p.get("heure_de_fin")),
 		})
+	lignes += _lignes_evenements(evenements)
 	lignes.sort(key=lambda l: (l["jour"], l["debut"]))
 
 	jours = []
@@ -321,7 +331,10 @@ def _duree(minutes):
 
 
 def contexte_email(entry, etablissement, items, start, end):
-	lignes, jours = _seances(items)
+	f = entry.get("filters") or {}
+	evenements = planning_calendar.evenements_de_la_semaine(
+		f.get("academic_year"), start, f.get("filiere"), f.get("niveau"), f.get("teacher")) if f else []
+	lignes, jours = _seances(items, evenements)
 	periode = "du {0} au {1}".format(date_fr(start, annee=start.year != end.year), date_fr(end))
 	est_enseignant = bool(entry.get("teacher"))
 	classes = sorted({c.strip() for l in lignes for c in l["classes"].split(",") if c.strip()})
@@ -336,7 +349,7 @@ def contexte_email(entry, etablissement, items, start, end):
 		"est_enseignant": est_enseignant,
 		"periode": periode,
 		"jours": jours,
-		"nb_seances": len(lignes),
+		"nb_seances": sum(1 for l in lignes if not l.get("evenement")),
 		"volume": _duree(sum(l["minutes"] for l in lignes)),
 		"classes": classes,
 		"etablissement": etablissement,

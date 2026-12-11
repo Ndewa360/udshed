@@ -92,6 +92,12 @@ def get_available_rooms(date, period, building=None):
         for item in planning_items:
             label = frappe.get_cached_value("Teaching Unit", item.cours, "intitule_cours") if item.cours else None
             occupied[item.salle] = label or item.cours or _("Occupée")
+        # Salles réservées par un événement sur ce créneau.
+        from udshed.utils import evenements
+
+        for ev in evenements.bloquants(day_date, period):
+            for salle in evenements.salles_occupees(ev):
+                occupied[salle] = ev.titre
 
     for building_row in buildings:
         building_rooms = []

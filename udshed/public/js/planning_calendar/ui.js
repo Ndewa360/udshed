@@ -74,7 +74,41 @@ window.Udshed.UI = {
         `;
     },
 
-    show_calendar(calendar_zone, grid_data, coursePeriod, forTeacher = false, filter = null, userContext = null) {
+    _minutes(valeur) {
+        const [h, m] = String(valeur || "").split(":").map(Number);
+        return Number.isInteger(h) && Number.isInteger(m) ? h * 60 + m : null;
+    },
+
+    // L'événement recoupe-t-il ce créneau ? (même règle que udshed/utils/evenements.py : chevauche)
+    _evenement_dans_creneau(ev, period) {
+        if (ev.journee_entiere) return true;
+        const [a, b, c, d] = [ev.heure_debut, ev.heure_fin, period.heure_de_debut, period.heure_de_fin].map(this._minutes);
+        if ([a, b, c, d].includes(null) || d <= c) return true;
+        return a < d && c < b;
+    },
+
+    _evenement_html(ev, forTeacher) {
+        const details = [ev.horaire, ev.lieu, forTeacher ? ev.public : ""].filter(Boolean);
+        return `
+            <div class="planning-item evenement" data-evenement="${this._escape(ev.name)}" title="${this._escape(ev.titre)}">
+                <div class="planning-item-head"><span class="planning-item-kind">${this._escape(__(ev.type_evenement))}</span></div>
+                <div class="planning-item-title">${this._escape(ev.titre)}</div>
+                <div class="planning-item-details">${details.map((x) => `<span>${this._escape(x)}</span>`).join("")}</div>
+            </div>`;
+    },
+
+    // Événements dont l'horaire ne tombe dans aucun créneau (soirée…) : bande au-dessus de la grille.
+    _bande_evenements(evenements, coursePeriod) {
+        const hors = evenements.filter((ev) => !coursePeriod.some((p) => this._evenement_dans_creneau(ev, p)));
+        if (!hors.length) return "";
+        const lignes = hors.map((ev) => {
+            const jours = ev.jours.map((j) => j.split("-").reverse().slice(0, 2).join("/")).join(", ");
+            return `<div><b>${this._escape(ev.titre)}</b> — ${this._escape([jours, ev.horaire, ev.lieu].filter(Boolean).join(" · "))}</div>`;
+        }).join("");
+        return `<div class="planning-evenement-bande">${lignes}</div>`;
+    },
+
+    show_calendar(calendar_zone, grid_data, coursePeriod, forTeacher = false, filter = null, userContext = null, evenements = []) {
         if (!calendar_zone) return;
         calendar_zone.empty();
         const plan = new Map();
@@ -108,6 +142,13 @@ window.Udshed.UI = {
         for (const [day] of jours) {
             for (const period of coursePeriod) {
                 const periodItem = grid_data && grid_data[day] ? grid_data[day].get(period.name) : null;
+                const evs = evenements.filter((ev) =>
+                    ev.jours.some((j) => Udshed.DateUtils.dayNameFromServerDate(j) === day) && this._evenement_dans_creneau(ev, period));
+                const evHtml = evs.map((ev) => this._evenement_html(ev, forTeacher)).join("");
+                const bloquant = evs.find((ev) => ev.bloque);
+                // Case occupée : aucune séance ne peut y être ajoutée (le serveur refuse aussi).
+                const occupe = bloquant ? " occupe-evenement" : "";
+                const occupeData = bloquant ? ` data-occupe="${this._escape(bloquant.titre)}"` : "";
                 let periodCell = "";
                 if (periodItem && periodItem.items && periodItem.items.length) {
                     const cards = periodItem.items.map((item) => {
@@ -151,8 +192,13 @@ window.Udshed.UI = {
                     }).join("");
                     const cellData = this._escape(JSON.stringify({ item: periodItem.items[0] }));
                     periodCell = `
-                        <div class="planning-cell ${canEdit ? "" : "readonly"}" data-day="${day}" data-half-libelle="${this._escape(period.libelle)}" data-half="${this._escape(period.name)}" data-course="${cellData}">
-                            ${cards}
+                        <div class="planning-cell ${canEdit ? "" : "readonly"}${occupe}"${occupeData} data-day="${day}" data-half-libelle="${this._escape(period.libelle)}" data-half="${this._escape(period.name)}" data-course="${cellData}">
+                            ${evHtml}${cards}
+                        </div>`;
+                } else if (evHtml) {
+                    periodCell = `
+                        <div class="planning-cell ${canEdit ? "" : "readonly"}${occupe}"${occupeData} data-day="${day}" data-half-libelle="${this._escape(period.libelle)}" data-half="${this._escape(period.name)}">
+                            ${evHtml}
                         </div>`;
                 } else {
                     periodCell = `
@@ -164,7 +210,7 @@ window.Udshed.UI = {
             }
         }
 
-        let calendarHTML = `
+        let calendarHTML = `${this._bande_evenements(evenements, coursePeriod)}
             <div></div>
             ${jours.map(([, libelle]) => `<div class="planning-header">${__(libelle)}</div>`).join("")}`;
         for (const period of plan.keys()) {

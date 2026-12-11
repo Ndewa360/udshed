@@ -88,9 +88,12 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             if (request !== filterRequest) return;
             currentWeekStart = Udshed.DateUtils.syncSelectors(weekSelect, monthPicker, currentWeekStart, academicYearMonths);
             Udshed.DateUtils.updateWeekLabel(currentWeekStart);
-            const items = await Udshed.PlanningQueries.fetchPlanningItems(filters, currentWeekStart);
+            const [items, evenements] = await Promise.all([
+                Udshed.PlanningQueries.fetchPlanningItems(filters, currentWeekStart),
+                Udshed.PlanningQueries.fetchEvenements(filters, currentWeekStart),
+            ]);
             if (request !== filterRequest) return;
-            Udshed.UI.show_calendar(calendar_zone, Udshed.UI.get_grid_calendar_item(items, filters, periods), periods, Boolean(filters.teacher), filters, userContext);
+            Udshed.UI.show_calendar(calendar_zone, Udshed.UI.get_grid_calendar_item(items, filters, periods), periods, Boolean(filters.teacher), filters, userContext, evenements);
             afficherStages(request);
         }
 
@@ -353,6 +356,17 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             await refreshAll();
         });
         grid_wrapper.on("click", ".planning-cell", function (event) {
+            const evenement = $(event.target).closest("[data-evenement]").data("evenement");
+            if (evenement) {
+                if (frappe.model.can_read("Evenement")) frappe.set_route("Form", "Evenement", evenement);
+                return;
+            }
+            // Case occupée par un événement : seules les séances déjà effectuées y restent modifiables.
+            const occupe = $(this).data("occupe");
+            if (occupe && !$(event.target).closest(".planning-item").length) {
+                Udshed.Messages.warning(__("Créneau occupé par l'événement « {0} » : aucun cours ne peut y être programmé.", [String(occupe)]));
+                return;
+            }
             if (!Udshed.Perms.user_can_edit_planning_cell(filters, userContext)) {
                 Udshed.Messages.warning(__("Vous n'avez pas le droit de modifier ce créneau."));
                 return;

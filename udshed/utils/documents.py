@@ -872,14 +872,15 @@ def pv_ue_tableau(matieres, etudiants):
 
 LEGENDE_PLANNING = [{"classe": "cm", "libelle": "CM"}, {"classe": "tp", "libelle": "TP"}, {"classe": "td", "libelle": "TD"},
 					{"classe": "cc", "libelle": "CC"}, {"classe": "exam", "libelle": "Examen"},
-					{"classe": "tpe", "libelle": "TPE"}, {"classe": "stage", "libelle": "Stage"}]
+					{"classe": "tpe", "libelle": "TPE"}, {"classe": "stage", "libelle": "Stage"},
+					{"classe": "evenement", "libelle": "Événement"}]
 
 
 def carte_seance(item, vue_enseignant=False):
 	"""Carte d'une séance du planning (même contenu que le planning d'origine). Bâtiment et salle chacun sur
 	sa ligne, et seulement s'ils sont renseignés."""
 	mode = item.get("mode")
-	details = []
+	details = [x for x in (item.get("horaire"), item.get("lieu")) if x]  # événement
 	if mode == "En ligne":
 		details.append("En ligne")
 	else:

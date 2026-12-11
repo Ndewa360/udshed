@@ -41,3 +41,4 @@ udshed.patches.source_cours_inscrits
 udshed.patches.normaliser_types_seance
 udshed.patches.planning_couleur_stage
 udshed.patches.unicite_participation_evenement
+udshed.patches.evenements_planning

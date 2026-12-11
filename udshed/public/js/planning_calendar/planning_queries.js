@@ -37,6 +37,18 @@ window.Udshed.PlanningQueries = {
         });
     },
 
+    // Événements de la semaine (classe ou enseignant affiché) ; le calendrier reste utilisable sans eux.
+    fetchEvenements(filter, currentWeekStart) {
+        if (!Udshed.Utils.isValidFecthDataFilter(filter)) return Promise.resolve([]);
+        return frappe.xcall("udshed.api.planning_calendar.evenements_semaine", {
+            academic_year: filter.academic_year,
+            week_start: frappe.datetime.obj_to_str(currentWeekStart),
+            filiere: filter.filiere || null,
+            niveau: filter.niveau || null,
+            teacher: filter.teacher || null
+        }).then((r) => r || []).catch(() => []);
+    },
+
     getPlanningType(level, startDate, academic_year, callback_function) {
         return new Promise((resolve) => {
             Udshed.Loading.call({

@@ -701,3 +701,38 @@ Controle de l'état d'avancement des cours
     min-height: 90px;
   }
 }
+
+/* Événements : espace occupé (udshed/utils/evenements.py) */
+.planning-item.evenement {
+  background: linear-gradient(180deg, #fef3c7 0%, #fefce8 100%);
+  border-color: #fcd34d;
+  border-left: 5px solid #a16207;
+}
+
+.planning-item.evenement .planning-item-kind {
+  background: #a16207;
+  color: #fff;
+}
+
+.planning-item.evenement .planning-item-title,
+.planning-item.evenement .planning-item-details {
+  color: #422006;
+}
+
+.planning-cell.occupe-evenement {
+  background: repeating-linear-gradient(45deg, #fffbeb, #fffbeb 8px, #fef3c7 8px, #fef3c7 16px);
+}
+
+.planning-cell.occupe-evenement:hover {
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.planning-evenement-bande {
+  grid-column: 1 / -1;
+  padding: 8px 12px;
+  background: #fefce8;
+  border-bottom: 1px solid #fcd34d;
+  color: #422006;
+  font-size: 12px;
+}

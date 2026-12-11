@@ -472,6 +472,7 @@ window.Udshed.Dialogs = {
             occupe: ["#eceff1", __("Déjà occupé")],
             a_creer: ["#c8e6c9", __("Sera dupliqué")],
             sans_salle: ["#fff3e0", __("Dupliqué sans salle")],
+            evenement: ["#fef3c7", __("Événement")],
         };
         const ACTIONS = {
             a_creer: ["green", __("À créer")],

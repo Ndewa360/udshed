@@ -20,7 +20,7 @@ from frappe import _
 
 from udshed.api import planning_calendar
 from udshed.api.planning_period import _get_period_impl
-from udshed.utils import jours_planning, planning_conflits
+from udshed.utils import evenements, jours_planning, planning_conflits
 from udshed.utils.types_seance import TYPES_COURS
 
 
@@ -92,9 +92,9 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 		if any(c["type"] == "stage" for c in liste):
 			element["action"] = "conflit"
 			element["motif"] = next(c["message"] for c in liste if c["type"] == "stage")
-		elif any(c["type"] == "ferie" for c in liste):
+		elif any(c["type"] in ("ferie", "evenement") for c in liste):
 			element["action"] = "conflit"
-			element["motif"] = next(c["message"] for c in liste if c["type"] == "ferie")
+			element["motif"] = next(c["message"] for c in liste if c["type"] in ("ferie", "evenement"))
 		elif any(c["cours"] in groupe for c in liste):
 			element["action"] = "deja_planifiee"
 			element["motif"] = _("Déjà programmée sur ce créneau (cours commun planifié par une autre classe).")
@@ -119,6 +119,7 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 		cle = (str(planning_calendar.parse_date(s["date"])), s["period"])
 		occupants.setdefault(cle, []).append(s)
 	a_creer = {(e["date"], e["period"]): e for e in seances if e["action"] in ("a_creer", "sans_salle")}
+	evts = planning_calendar.evenements_de_la_semaine(academic_year, cible, filiere, niveau)
 	recap = []
 	for periode in periodes:
 		ligne = {"period": periode["name"], "libelle": periode.get("libelle") or "",
@@ -135,6 +136,9 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 				})
 			elif cle in a_creer:
 				ligne["jours"].append({"etat": a_creer[cle]["action"], "texte": a_creer[cle]["intitule"]})
+			elif bloquants := [e for e in evenements.de_la_case(evts, jour, periode.get("heure_de_debut"), periode.get("heure_de_fin"))
+							   if e["bloque"]]:
+				ligne["jours"].append({"etat": "evenement", "texte": bloquants[0]["titre"]})
 			else:
 				ligne["jours"].append({"etat": "libre", "texte": ""})
 		recap.append(ligne)

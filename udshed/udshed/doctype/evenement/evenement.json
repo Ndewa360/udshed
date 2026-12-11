@@ -6,25 +6,31 @@
  "module": "Udshed",
  "name": "Evenement",
  "owner": "Administrator",
- "modified": "2026-12-10 09:00:00.000000",
+ "modified": "2026-12-11 16:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "academic_year",
   "type_evenement",
   "titre",
+  "statut",
   "cb_dates",
   "date_debut",
   "date_fin",
+  "journee_entiere",
+  "heure_debut",
+  "heure_fin",
   "sb_public",
-  "filiere",
-  "niveau",
+  "portee",
+  "publics",
+  "occupe_planning",
   "cb_inscription",
   "inscription_requise",
   "capacite",
   "sb_lieu",
+  "salles",
   "lieu",
-  "statut",
-  "description"
+  "description",
+  "seances_confirmees"
  ],
  "fields": [
   {
@@ -53,21 +59,52 @@
    "in_list_view": 1
   },
   {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Planifié\nAnnulé",
+   "default": "Planifié",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
    "fieldname": "cb_dates",
    "fieldtype": "Column Break"
   },
   {
    "fieldname": "date_debut",
    "fieldtype": "Date",
-   "label": "Début",
+   "label": "Du",
    "reqd": 1,
    "in_list_view": 1
   },
   {
    "fieldname": "date_fin",
    "fieldtype": "Date",
-   "label": "Fin",
+   "label": "Au",
    "description": "Vide : événement d'un seul jour."
+  },
+  {
+   "fieldname": "journee_entiere",
+   "fieldtype": "Check",
+   "label": "Journée entière",
+   "default": "1",
+   "depends_on": "eval:doc.type_evenement != 'Jour férié'",
+   "description": "Décoché : indiquez une plage horaire, la même pour chaque jour de l'événement."
+  },
+  {
+   "fieldname": "heure_debut",
+   "fieldtype": "Time",
+   "label": "De",
+   "depends_on": "eval:!doc.journee_entiere",
+   "mandatory_depends_on": "eval:!doc.journee_entiere"
+  },
+  {
+   "fieldname": "heure_fin",
+   "fieldtype": "Time",
+   "label": "À",
+   "depends_on": "eval:!doc.journee_entiere",
+   "mandatory_depends_on": "eval:!doc.journee_entiere"
   },
   {
    "fieldname": "sb_public",
@@ -75,20 +112,31 @@
    "label": "Public concerné"
   },
   {
-   "fieldname": "filiere",
-   "fieldtype": "Link",
-   "label": "Filière",
-   "options": "Field of study",
-   "description": "Vide : tout l'établissement.",
-   "in_standard_filter": 1
+   "fieldname": "portee",
+   "fieldtype": "Select",
+   "label": "Concerne",
+   "reqd": 1,
+   "options": "Tout l'établissement\nClasses choisies\nSalles seulement",
+   "default": "Tout l'établissement",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "« Salles seulement » : réserve des salles sans concerner de classe (réunion, réception…)."
   },
   {
-   "fieldname": "niveau",
-   "fieldtype": "Link",
-   "label": "Niveau",
-   "options": "Field of study Level",
-   "depends_on": "eval:doc.filiere",
-   "description": "Vide : tous les niveaux de la filière."
+   "fieldname": "publics",
+   "fieldtype": "Table",
+   "label": "Facultés, filières ou classes",
+   "options": "Evenement Public",
+   "depends_on": "eval:doc.portee == 'Classes choisies'",
+   "mandatory_depends_on": "eval:doc.portee == 'Classes choisies'"
+  },
+  {
+   "fieldname": "occupe_planning",
+   "fieldtype": "Check",
+   "label": "Bloque le planning des classes",
+   "default": "1",
+   "depends_on": "eval:doc.type_evenement != 'Jour férié' && doc.portee != 'Salles seulement'",
+   "description": "Coché : aucun cours ne peut être programmé pour ces classes pendant l'événement. Décoché : l'événement est affiché, mais les cours restent possibles (participation libre)."
   },
   {
    "fieldname": "cb_inscription",
@@ -98,7 +146,7 @@
    "fieldname": "inscription_requise",
    "fieldtype": "Check",
    "label": "Inscription des étudiants requise",
-   "depends_on": "eval:doc.type_evenement != 'Jour férié'",
+   "depends_on": "eval:doc.type_evenement != 'Jour férié' && doc.portee != 'Salles seulement'",
    "description": "Les étudiants concernés pourront s'inscrire depuis leur espace."
   },
   {
@@ -110,25 +158,35 @@
   },
   {
    "fieldname": "sb_lieu",
-   "fieldtype": "Section Break"
+   "fieldtype": "Section Break",
+   "label": "Lieu et salles réservées"
+  },
+  {
+   "fieldname": "salles",
+   "fieldtype": "Table",
+   "label": "Salles réservées",
+   "options": "Evenement Salle",
+   "mandatory_depends_on": "eval:doc.portee == 'Salles seulement'"
   },
   {
    "fieldname": "lieu",
    "fieldtype": "Data",
-   "label": "Lieu"
-  },
-  {
-   "fieldname": "statut",
-   "fieldtype": "Select",
-   "label": "Statut",
-   "options": "Planifié\nAnnulé",
-   "default": "Planifié",
-   "in_list_view": 1
+   "label": "Lieu (texte libre)",
+   "description": "Pour un lieu hors campus ou une précision. Les salles se réservent dans le tableau."
   },
   {
    "fieldname": "description",
    "fieldtype": "Small Text",
    "label": "Description"
+  },
+  {
+   "fieldname": "seances_confirmees",
+   "fieldtype": "Long Text",
+   "label": "Séances dont la suppression est confirmée",
+   "hidden": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "report_hide": 1
   }
  ],
  "permissions": [

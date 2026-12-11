@@ -8,6 +8,7 @@ from frappe import _
 from frappe.utils import getdate, now_datetime, nowdate
 
 from udshed.api.evenements import STATUTS_PARTICIPATION_ACTIFS, _places_prises
+from udshed.utils import evenements as occupation
 from udshed.utils.stages import libelle_niveau
 
 STATUTS = ("Inscrit", "Présent", "Absent", "Désisté")
@@ -44,12 +45,36 @@ def _compteurs(noms):
 	return compteurs
 
 
+@frappe.whitelist(methods=["POST"])
+def impact(doc):
+	"""Séances déjà programmées sur l'espace d'un événement, AVANT de l'enregistrer (formulaire, réactivation).
+
+	`doc` : nom d'un événement existant, ou contenu du formulaire en JSON."""
+	if not (frappe.has_permission("Evenement", "write") or frappe.has_permission("Evenement", "create")):
+		frappe.throw(_("Vous n'avez pas le droit de modifier les événements."), frappe.PermissionError)
+	contenu = frappe.parse_json(doc) if isinstance(doc, str) and doc.lstrip().startswith("{") else doc
+	if isinstance(contenu, dict):
+		ev = frappe.get_doc({**contenu, "doctype": "Evenement"})
+	else:
+		ev = frappe.get_doc("Evenement", contenu)
+		ev.statut = "Planifié"  # réactivation
+	ev.normaliser()
+	a_supprimer, conservees = occupation.seances_touchees(ev)
+	occupation.exiger_seances_gerables(a_supprimer)
+	classes = {c for s in a_supprimer for c in s["classes"]}
+	for s in a_supprimer + conservees:
+		s.pop("_classes")
+	return {"a_supprimer": a_supprimer, "conservees": conservees, "nb_classes": len(classes)}
+
+
 def _enrichi(ev, compteur):
 	capacite = ev.get("capacite") or 0
 	return {
 		**ev,
-		"filiere_label": frappe.db.get_value("Field of study", ev.get("filiere"), "name_of_field") if ev.get("filiere") else "",
-		"niveau_label": libelle_niveau(ev.get("niveau")) if ev.get("niveau") else "",
+		"public": occupation.libelle_public(ev),
+		"horaire": occupation.libelle_horaire(ev),
+		"lieu_complet": occupation.libelle_lieu(ev),
+		"bloque": occupation.bloque_classes(ev),
 		**compteur,
 		"places_restantes": max(capacite - compteur["inscrits"], 0) if capacite else None,
 		"complet": bool(capacite and compteur["inscrits"] >= capacite),
@@ -75,9 +100,11 @@ def liste(annee=None, type_evenement=None, statut=None, periode=None):
 		"Evenement",
 		filters=filtres,
 		fields=["name", "academic_year", "type_evenement", "titre", "date_debut", "date_fin", "lieu",
-				"filiere", "niveau", "inscription_requise", "capacite", "statut", "description"],
+				"portee", "journee_entiere", "heure_debut", "heure_fin", "occupe_planning",
+				"inscription_requise", "capacite", "statut", "description"],
 		order_by="date_debut asc, name asc",
 	)
+	occupation.completer(evenements)
 	aujourdhui = getdate(nowdate())
 	if periode == "avenir":
 		evenements = [e for e in evenements if getdate(e.date_fin or e.date_debut) >= aujourdhui]
@@ -156,10 +183,8 @@ def inscrire_classe(evenement, filiere, niveau):
 	if not ev.inscription_requise:
 		frappe.throw(_("Cet événement ne demande pas d'inscription."))
 	filiere, niveau = str(filiere or ""), str(niveau or "")
-	if ev.filiere and str(ev.filiere) != filiere:
-		frappe.throw(_("Cet événement ne concerne pas cette filière."))
-	if ev.niveau and str(ev.niveau) != niveau:
-		frappe.throw(_("Cet événement ne concerne pas ce niveau."))
+	if not occupation.concerne(ev, filiere, niveau):
+		frappe.throw(_("Cet événement ne concerne pas cette classe."))
 	etudiants = _etudiants_de_classe(ev, filiere, niveau)
 	if not etudiants:
 		frappe.throw(_("Aucun étudiant dans cette classe pour l'année {0}.").format(ev.academic_year))
@@ -224,10 +249,13 @@ def marquer_presences(evenement, statuts):
 
 
 @frappe.whitelist(methods=["POST"])
-def basculer_annulation(evenement):
+def basculer_annulation(evenement, seances_confirmees=None):
+	"""Annule (l'espace est libéré) ou réactive un événement ; la réactivation suit la même confirmation
+	qu'un enregistrement si des cours ont été programmés entre-temps."""
 	_verifier_gestion()
 	doc = frappe.get_doc("Evenement", evenement)
 	doc.statut = "Planifié" if doc.statut == "Annulé" else "Annulé"
+	doc.seances_confirmees = seances_confirmees
 	doc.save()
 	return {"statut": doc.statut}
 

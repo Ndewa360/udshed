@@ -283,7 +283,10 @@ def mon_planning(week_start, academic_year=None):
 
 	# Semaine d'examen de la classe (même règle que la page Planning : session d'examen en cours).
 	type_planning = type_de_semaine(classe.niveau, str(lundi), classe.annee)
-	return {"classe": classe, "items": items or [], "periodes": _periodes(classe, str(lundi)),
+	from udshed.api.planning_calendar import evenements_de_la_semaine
+
+	evenements = evenements_de_la_semaine(classe.annee, str(lundi), classe.filiere, classe.niveau)
+	return {"classe": classe, "items": items or [], "evenements": evenements, "periodes": _periodes(classe, str(lundi)),
 			"mois": get_academic_year_months(classe.annee), "type": type_planning}
 
 

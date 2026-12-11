@@ -54,7 +54,12 @@ class TestEvenements(IntegrationTestCase):
 
 	def _evenement(self, **kw):
 		defaut = {"doctype": "Evenement", "academic_year": self.annee.name, "type_evenement": "Conférence",
-				  "titre": "Test", "date_debut": today(), "statut": "Planifié"}
+				  "titre": "Test", "date_debut": today(), "statut": "Planifié",
+				  # L'occupation du planning est testée dans test_evenements_planning.py.
+				  "occupe_planning": 0}
+		filiere, niveau = kw.pop("filiere", None), kw.pop("niveau", None)
+		if filiere:
+			kw.update(portee="Classes choisies", publics=[{"filiere": filiere, "niveau": niveau}])
 		return frappe.get_doc({**defaut, **kw}).insert(ignore_permissions=True)
 
 	def _etudiant(self, filiere, niveau):

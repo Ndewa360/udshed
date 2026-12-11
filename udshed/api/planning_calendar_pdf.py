@@ -7,7 +7,8 @@ import udshed.api.planning_permission as planning_permission
 import udshed.api.planning_period as planning_period
 import udshed.api.school_setting as school_setting
 import udshed.utils.file_utils as file_utils
-from udshed.utils import jours_planning, types_seance
+from udshed.utils import evenements, jours_planning, types_seance
+from frappe.utils import add_days
 from frappe.utils.pdf import get_pdf
 
 
@@ -70,6 +71,14 @@ def _pdf(html):
 	except Exception:
 		frappe.log_error(title="planning_calendar_pdf: repli WeasyPrint", message=frappe.get_traceback())
 		return _pdf_weasyprint(html)
+
+
+def _carte_evenement(ev, vue_enseignant):
+	"""Événement au format des séances du PDF (modèle de document et gabarit de secours)."""
+	return {
+		"subject": ev["titre"], "type": evenements.TYPE_AFFICHE, "css": "evenement", "teachers": [],
+		"lieu": ev["lieu"], "horaire": ev["horaire"], "classes": [ev["public"]] if vue_enseignant and ev["public"] else [],
+	}
 
 
 @frappe.whitelist(allow_guest=False)
@@ -138,6 +147,14 @@ def generate_planning_pdf(filters, controle=True):
 	period = _completer_creneaux(period, items)
 	days = jours_planning.noms()
 	grid = {day: {entry.get("name"): [] for entry in period} for day in days}
+	# Événements de la semaine : une carte dans chaque créneau occupé, avant les séances éventuelles.
+	de_la_semaine = planning_calendar.evenements_de_la_semaine(
+		academic_year, week_start, filiere_filter, niveau_filter, teacher_filter)
+	for i, day_name in enumerate(days):
+		jour = add_days(_date_debut(week_start), i)
+		for entry in period:
+			for ev in evenements.de_la_case(de_la_semaine, jour, entry.get("heure_de_debut"), entry.get("heure_de_fin")):
+				grid[day_name][entry.get("name")].append(_carte_evenement(ev, bool(teacher_filter)))
 	for item in items:
 		day = item.get("date")
 		if isinstance(day, str):
@@ -184,6 +201,7 @@ def generate_planning_pdf(filters, controle=True):
 	school_name, school_logo = school_setting.get_school_data()
 	data_to_print = {
 		"grid": grid,
+		"evenements_hors_creneaux": [evenements.resume(e) for e in evenements.hors_creneaux(de_la_semaine, period)],
 		"jours": jours_planning.semaine(),
 		"density": density,
 		"filters": {**filters, **resolved},
@@ -222,10 +240,13 @@ def generate_planning_pdf(filters, controle=True):
 	grille = {i: grid[day] for i, day in enumerate(days)}
 	tableau = documents.planning_tableau(creneaux, grille, data_to_print.get("fuseau_horaire") or "",
 										 vue_enseignant=bool(teacher))
+	hors_creneaux = evenements.hors_creneaux(de_la_semaine, period)
 	infos = " · ".join(x for x in [
 		"Filière : {0}".format(data_to_print["filiere"]) if data_to_print.get("filiere") else "",
 		"Niveau : {0}".format(data_to_print["niveau"]) if data_to_print.get("niveau") else "",
 		"Enseignant : {0}".format(data_to_print["teacher"]) if data_to_print.get("teacher") else "",
+		# Hors des créneaux affichés (soirée…) : mentionnés sous le titre.
+		"Événement : {0}".format(" ; ".join(evenements.resume(e) for e in hors_creneaux)) if hors_creneaux else "",
 	] if x)
 	titre = " — ".join(x for x in [data_to_print.get("filiere"), data_to_print.get("niveau"), data_to_print.get("teacher")] if x)
 	coordonnateur = ""

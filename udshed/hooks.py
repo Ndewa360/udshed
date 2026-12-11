@@ -282,7 +282,8 @@ has_permission = {
 
 # Recherche des niveaux (table enfant de la filière) pour tous les champs Link qui y pointent :
 # sans elle, Frappe refuse la recherche aux utilisateurs non administrateurs.
-standard_queries = {"Field of study Level": "udshed.api.reference.niveaux_query"}
+standard_queries = {"Field of study Level": "udshed.api.reference.niveaux_query",
+					"Room": "udshed.api.reference.salles_query"}
 
 # Année académique de travail, fixée pour la session (udshed.utils.session_academique).
 # extend_bootinfo (recalculé à chaque chargement) et non boot_session : Frappe met le boot en

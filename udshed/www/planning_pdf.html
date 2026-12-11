@@ -297,6 +297,9 @@ th {
 .box.exam { border-left-color: #b91c1c; }
 .box.tpe { border-left-color: #0f766e; }
 .box.stage { border-left-color: #be185d; }
+.box.evenement { border-left-color: #a16207; }
+.event.evenement { border-left-color: #a16207; background: #fefce8; }
+.event.evenement .event-kind { background: #a16207; }
 
 .dense th, .dense td { padding: 2px; }
 .dense th { font-size: 12.5px; }
@@ -395,6 +398,7 @@ body.dense.compact { font-size: 12px; }
   <div class="box exam">Examen</div>
   <div class="box tpe">TPE</div>
   <div class="box stage">Stage</div>
+  <div class="box evenement">Événement</div>
   <!-- <div class="box done">Fin atteinte</div> -->
   <!-- <div class="box over">Dépassement</div> -->
 </div>
@@ -406,6 +410,7 @@ body.dense.compact { font-size: 12px; }
   {% endif %}
 </div>
 
+{% if evenements_hors_creneaux %}<div class="event evenement"><b>Événement :</b> {{ evenements_hors_creneaux | join(" ; ") }}</div>{% endif %}
 <table>
 <thead>
 <tr>
@@ -440,6 +445,8 @@ body.dense.compact { font-size: 12px; }
         {% if item.course_label and item.course_label != item.subject %}
           <div class="event-meta type_cours">{{ item.course_label }}</div>
         {% endif %}
+        {% if item.horaire %}<div class="event-meta">{{ item.horaire }}</div>{% endif %}
+        {% if item.lieu %}<div class="event-meta">{{ item.lieu }}</div>{% endif %}
         {% if item.mode == "En ligne" %}<div class="event-meta">En ligne</div>{% else %}
           {% if item.batiment %}<div class="event-meta">Bâtiment : {{ item.batiment }}</div>{% endif %}
           {% if item.salle %}<div class="event-meta">Salle : {{ item.salle }}</div>{% endif %}

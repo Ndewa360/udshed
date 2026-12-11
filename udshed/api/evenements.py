@@ -3,8 +3,8 @@
 """Événements académiques : conférences, sorties scolaires, jours fériés, etc.
 
 Un événement peut concerner toute l'école ou une filière/niveau donné, et peut demander
-une inscription des étudiants (avec une capacité limitée ou non). Un jour férié bloque en
-plus la programmation du planning ce jour-là (voir udshed.utils.planning_conflits).
+une inscription des étudiants (avec une capacité limitée ou non). L'occupation du planning
+(classes, salles, horaires) est définie dans udshed.utils.evenements.
 """
 
 from collections import Counter
@@ -13,6 +13,8 @@ import frappe
 from frappe import _
 from frappe.utils import getdate, now_datetime, nowdate
 
+from udshed.utils import evenements as occupation
+
 STATUTS_PARTICIPATION_ACTIFS = ("Inscrit", "Présent")
 
 
@@ -20,12 +22,6 @@ def _mon_etudiant():
 	from udshed.api.etudiant import _mon_etudiant as moi
 
 	return moi()
-
-
-def _concerne(evenement, filiere, niveau):
-	return (not evenement.filiere or evenement.filiere == filiere) and (
-		not evenement.niveau or evenement.niveau == niveau
-	)
 
 
 def _places_prises(evenement):
@@ -93,9 +89,10 @@ def a_venir():
 		"Evenement",
 		filters={"statut": "Planifié"},
 		fields=["name", "titre", "type_evenement", "date_debut", "date_fin", "lieu", "description",
-				"academic_year", "inscription_requise", "capacite", "filiere", "niveau"],
+				"academic_year", "inscription_requise", "capacite", "portee", "journee_entiere", "heure_debut", "heure_fin"],
 		order_by="date_debut asc",
 	)
+	occupation.completer(tous)
 	mes_participations = {
 		p.evenement: p.statut
 		for p in frappe.get_all("Participation Evenement", filters={"student": s.name}, fields=["evenement", "statut"])
@@ -120,12 +117,13 @@ def a_venir():
 		if ev.academic_year not in classes:
 			classes[ev.academic_year] = _classe_pour_annee(s, ev.academic_year)
 		filiere, niveau = classes[ev.academic_year]
-		if not _concerne(ev, filiere, niveau):
+		if not occupation.concerne(ev, filiere, niveau):
 			continue
 		occupations = prises.get(ev.name, 0) if ev.inscription_requise else 0
 		resultat.append({
 			"name": ev.name, "titre": ev.titre, "type_evenement": ev.type_evenement,
-			"date_debut": ev.date_debut, "date_fin": ev.date_fin, "lieu": ev.lieu, "description": ev.description,
+			"date_debut": ev.date_debut, "date_fin": ev.date_fin, "horaire": occupation.libelle_horaire(ev),
+			"lieu": occupation.libelle_lieu(ev), "description": ev.description,
 			"inscription_requise": ev.inscription_requise,
 			"mon_statut": mes_participations.get(ev.name),
 			"places_restantes": (ev.capacite - occupations) if (ev.inscription_requise and ev.capacite) else None,
@@ -147,7 +145,7 @@ def s_inscrire(evenement):
 	if fin < getdate(nowdate()):
 		frappe.throw(_("Cet événement est déjà passé."))
 	filiere, niveau = _classe_pour_annee(s, ev.academic_year)
-	if not _concerne(ev, filiere, niveau):
+	if not occupation.concerne(ev, filiere, niveau):
 		frappe.throw(_("Cet événement ne concerne pas votre classe."))
 
 	# Sérialise les inscriptions concurrentes : la capacité ne peut pas être dépassée.

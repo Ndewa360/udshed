@@ -504,6 +504,21 @@ def periodes_stage(academic_year, week_start, filiere=None, niveau=None):
 						  order_by="date_debut asc")
 
 
+@frappe.whitelist()
+def evenements_semaine(academic_year, week_start, filiere=None, niveau=None, teacher=None):
+	"""Événements affichés sur le planning de la semaine (cases occupées)."""
+	planning_permission.assert_can_view_planning(academic_year, None, filiere, niveau, teacher)
+	return evenements_de_la_semaine(academic_year, week_start, filiere, niveau, teacher)
+
+
+def evenements_de_la_semaine(academic_year, week_start, filiere=None, niveau=None, teacher=None):
+	"""Même contenu, SANS contrôle d'accès : l'appelant l'a fait (PDF, e-mail, espace étudiant)."""
+	from udshed.utils import evenements
+
+	debut = parse_date(week_start)
+	return evenements.semaine(debut, jours_planning.fin_semaine(debut), filiere, niveau, teacher, academic_year)
+
+
 def _materiels(valeur):
 	"""Liste des matériels choisis au planning (JSON ou liste de noms, éventuellement {materiel, quantite})."""
 	if valeur in (None, ""):

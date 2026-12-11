@@ -84,25 +84,33 @@ frappe.pages["evenements"].on_page_load = function (wrapper) {
 		}
 		etat.evenements.forEach((ev) => {
 			const couleur = COULEURS[ev.type_evenement] || "gray";
-			const cible = ev.filiere_label
-				? `${ev.filiere_label}${ev.niveau_label ? " · " + ev.niveau_label : ""}`
-				: __("Tout l'établissement");
-			const quand = [frappe.datetime.str_to_user(ev.date_debut), ev.date_fin ? frappe.datetime.str_to_user(ev.date_fin) : ""]
-				.filter(Boolean).join(" → ");
-			const stats = ev.inscription_requise
-				? `${__("{0} inscrit(s)", [ev.inscrits])}${ev.capacite ? " / " + ev.capacite : ""}`
-				: (ev.type_evenement === "Jour férié" ? __("Bloque le planning") : __("Sans inscription"));
+			const stats = [
+				ev.inscription_requise ? `${__("{0} inscrit(s)", [ev.inscrits])}${ev.capacite ? " / " + ev.capacite : ""}` : "",
+				occupation(ev),
+			].filter(Boolean).join(" · ");
 			const $carte = $(`<div class="ev-carte${ev.statut === "Annulé" ? " ev-annule" : ""}">
 				<div class="ev-entete">
 					<div>
 						<div><span class="indicator-pill ${couleur}">${esc(__(ev.type_evenement))}</span>
 							<span class="ev-titre">${esc(ev.titre)}</span></div>
-						<div class="ev-quand">${esc(quand)} · ${esc(cible)}${ev.lieu ? " · " + esc(ev.lieu) : ""}</div>
+						<div class="ev-quand">${esc(resume(ev))}</div>
 					</div>
 					<div class="ev-stats">${esc(stats)}${ev.statut === "Annulé" ? " · " + __("Annulé") : ""}</div>
 				</div></div>`).appendTo($liste);
 			$carte.on("click", () => ouvrir(ev.name));
 		});
+	}
+
+	// « 14/12/2026 → 15/12/2026 · 08:00 – 10:00 · Génie logiciel Licence 1 · Salle A1 »
+	function resume(ev) {
+		const dates = [ev.date_debut, ev.date_fin && ev.date_fin !== ev.date_debut ? ev.date_fin : ""].filter(Boolean)
+			.map((d) => frappe.datetime.str_to_user(d)).join(" → ");
+		return [dates, ev.horaire, ev.public, ev.lieu_complet].filter(Boolean).join(" · ");
+	}
+
+	function occupation(ev) {
+		if (ev.statut === "Annulé") return "";
+		return ev.bloque ? __("Bloque le planning") : ((ev.salles || []).length ? __("Réserve des salles") : __("Cours maintenus"));
 	}
 
 	function ouvrir(nom) {
@@ -116,11 +124,6 @@ frappe.pages["evenements"].on_page_load = function (wrapper) {
 		const ev = d.evenement;
 		page.set_title(ev.titre);
 		page.clear_primary_action();
-		const quand = [frappe.datetime.str_to_user(ev.date_debut), ev.date_fin ? frappe.datetime.str_to_user(ev.date_fin) : ""]
-			.filter(Boolean).join(" → ");
-		const cible = ev.filiere_label
-			? `${ev.filiere_label}${ev.niveau_label ? " · " + ev.niveau_label : ""}`
-			: __("Tout l'établissement");
 		const couleur = COULEURS[ev.type_evenement] || "gray";
 		const gerer = d.peut_gerer;
 		const boutons = [
@@ -151,14 +154,15 @@ frappe.pages["evenements"].on_page_load = function (wrapper) {
 				<div>
 					<div><span class="indicator-pill ${couleur}">${esc(__(ev.type_evenement))}</span>
 						<span class="ev-titre">${esc(ev.titre)}</span></div>
-					<div class="text-muted">${esc(quand)} · ${esc(cible)}${ev.lieu ? " · " + esc(ev.lieu) : ""}</div>
+					<div class="text-muted">${esc(resume(ev))}</div>
 					${ev.description ? `<div class="text-muted" style="margin-top:6px">${esc(ev.description)}</div>` : ""}
 				</div>
 				<div class="ev-stats">
 					${ev.inscription_requise
 						? `<div>${__("{0} inscrit(s)", [ev.inscrits])}${ev.capacite ? " / " + ev.capacite : ""}</div>
 						   <div>${__("{0} présent(s)", [ev.presents])} · ${__("{0} absent(s)", [ev.absents])}</div>`
-						: `<div>${ev.type_evenement === "Jour férié" ? __("Bloque le planning") : __("Sans inscription")}</div>`}
+						: ""}
+					${occupation(ev) ? `<div>${esc(occupation(ev))}</div>` : ""}
 					${ev.statut === "Annulé" ? `<div class="indicator-pill red">${__("Annulé")}</div>` : ""}
 				</div>
 			</div>
@@ -192,11 +196,15 @@ frappe.pages["evenements"].on_page_load = function (wrapper) {
 	}
 
 	function inscrire_classe(ev) {
+		// Événement réservé à certaines filières ou classes : proposer celles-là.
+		const publics = (ev.portee === "Classes choisies" && ev.publics) || [];
+		const filieres = publics.every((p) => p.filiere) ? [...new Set(publics.map((p) => p.filiere))] : [];
+		const seul = publics.length === 1 ? publics[0] : {};
 		frappe.prompt([
 			{ fieldname: "filiere", fieldtype: "Link", options: "Field of study", label: __("Filière"), reqd: 1,
-			  default: ev.filiere || "", get_query: () => (ev.filiere ? { filters: { name: ev.filiere } } : {}) },
+			  default: seul.filiere || "", get_query: () => (filieres.length ? { filters: { name: ["in", filieres] } } : {}) },
 			{ fieldname: "niveau", fieldtype: "Link", options: "Field of study Level", label: __("Niveau"), reqd: 1,
-			  default: ev.niveau || "",
+			  default: seul.niveau || "",
 			  get_query: () => ({ filters: { parent: cur_dialog.get_value("filiere") } }) },
 		], (v) => {
 			appeler("inscrire_classe", { evenement: ev.name, filiere: v.filiere, niveau: v.niveau }, "POST").then((r) => {
@@ -207,13 +215,20 @@ frappe.pages["evenements"].on_page_load = function (wrapper) {
 	}
 
 	function annuler(ev) {
-		const question = ev.statut === "Annulé" ? __("Réactiver cet événement ?") : __("Annuler cet événement ? Les inscriptions en cours seront libérées.");
-		frappe.confirm(question, () => {
-			appeler("basculer_annulation", { evenement: ev.name }, "POST").then((r) => {
-				frappe.show_alert({ message: __("Statut : {0}", [__(r.statut)]), indicator: "green" });
-				ouvrir(ev.name);
-			});
+		const basculer = (noms) => appeler("basculer_annulation",
+			{ evenement: ev.name, seances_confirmees: JSON.stringify(noms || []) }, "POST").then((r) => {
+			frappe.show_alert({ message: __("Statut : {0}", [__(r.statut)]), indicator: "green" });
+			ouvrir(ev.name);
 		});
+		if (ev.statut !== "Annulé") {
+			frappe.confirm(__("Annuler cet événement ? Les inscriptions en cours et l'espace occupé seront libérés."), () => basculer());
+			return;
+		}
+		// Réactivation : des cours ont pu être programmés entre-temps sur cette plage.
+		frappe.confirm(__("Réactiver cet événement ?"), () =>
+			Udshed.Evenements.confirmer({ ...ev, doctype: "Evenement", statut: "Planifié" }).then((noms) => {
+				if (noms !== null) basculer(noms);
+			}));
 	}
 
 	function enregistrer(ev) {
@@ -223,5 +238,13 @@ frappe.pages["evenements"].on_page_load = function (wrapper) {
 		});
 	}
 
-	charger();
+	// Arrivée depuis la fiche d'un événement : ses participants directement.
+	frappe.pages["evenements"].on_page_show = () => {
+		const cible = (frappe.route_options || {}).evenement;
+		if (!cible) return;
+		frappe.route_options = null;
+		ouvrir(cible);
+	};
+
+	if (!(frappe.route_options || {}).evenement) charger();
 };

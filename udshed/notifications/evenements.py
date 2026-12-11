@@ -116,6 +116,21 @@ def seance_modifiee(doc, method=None):
 
 
 @protege
+def seance_remplacee(doc, evenement):
+	"""Séance supprimée au profit d'un événement moins de 72 h avant : mêmes destinataires qu'une annulation."""
+	maintenant, date = now_datetime(), get_datetime(doc.date)
+	if not get_datetime(maintenant.date()) <= date <= add_to_date(maintenant, hours=72):
+		return
+	intitule = frappe.db.get_value("Teaching Unit", doc.cours, "intitule_cours") or doc.cours
+	jour = format_datetime(date, "dd/MM/yyyy")
+	emettre("seance_modifiee", enseignants_du_cours(doc.cours) + users_etudiants(etudiants_du_cours(doc.cours)),
+			_("Séance annulée : {0} du {1}").format(intitule, jour),
+			_("La séance de {0} prévue le {1} est annulée : le créneau est occupé par l'événement « {2} ».").format(
+				intitule, jour, evenement.titre),
+			reference=("Evenement", evenement.name), lien="/desk/planning-academique", cle=f"{evenement.name}:{doc.name}")
+
+
+@protege
 def convention_creee(doc, method=None):
 	user = _user_enseignant(doc.teacher)
 	email = frappe.db.get_value("Teacher", doc.teacher, "email")

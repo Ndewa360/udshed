@@ -41,6 +41,40 @@
   },
   {
    "type": "Link",
+   "label": "Événements",
+   "link_type": "Page",
+   "icon": "calendar-days",
+   "child": 1,
+   "indent": 0,
+   "collapsible": 1,
+   "keep_closed": 0,
+   "show_arrow": 0,
+   "hidden": 0,
+   "added": 0,
+   "is_default_module": 0,
+   "open_in_new_tab": 0,
+   "link_to": "evenements",
+   "idx": 3
+  },
+  {
+   "type": "Link",
+   "label": "Inscriptions aux événements",
+   "link_type": "DocType",
+   "icon": "users",
+   "child": 1,
+   "indent": 0,
+   "collapsible": 1,
+   "keep_closed": 0,
+   "show_arrow": 0,
+   "hidden": 0,
+   "added": 0,
+   "is_default_module": 0,
+   "open_in_new_tab": 0,
+   "link_to": "Participation Evenement",
+   "idx": 4
+  },
+  {
+   "type": "Link",
    "label": "Créneaux horaires",
    "link_type": "DocType",
    "icon": "clock",
@@ -54,7 +88,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Calendar Planing",
-   "idx": 3
+   "idx": 5
   },
   {
    "type": "Link",
@@ -71,7 +105,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Building",
-   "idx": 4
+   "idx": 6
   },
   {
    "type": "Link",
@@ -88,7 +122,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Materiel Pedagogique",
-   "idx": 5
+   "idx": 7
   },
   {
    "type": "Section Break",
@@ -104,7 +138,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 6
+   "idx": 8
   },
   {
    "type": "Link",
@@ -121,7 +155,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "grille-denseignement",
-   "idx": 7
+   "idx": 9
   },
   {
    "type": "Link",
@@ -138,7 +172,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "course-management",
-   "idx": 8
+   "idx": 10
   },
   {
    "type": "Link",
@@ -155,7 +189,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Teacher",
-   "idx": 9
+   "idx": 11
   },
   {
    "type": "Section Break",
@@ -171,7 +205,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 10
+   "idx": 12
   },
   {
    "type": "Link",
@@ -188,7 +222,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Course",
-   "idx": 11
+   "idx": 13
   },
   {
    "type": "Link",
@@ -205,10 +239,10 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Teaching Unit",
-   "idx": 12
+   "idx": 14
   }
  ],
- "modified": "2026-11-30 23:00:00.000000",
+ "modified": "2026-12-11 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Planning académique",
