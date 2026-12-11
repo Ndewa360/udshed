@@ -259,7 +259,8 @@ def _lignes_evenements(evenements):
 	"""Événements de la semaine, un par jour, au format des séances de l'e-mail."""
 	return [{
 		"jour": planning_calendar_pdf._date_debut(jour), "horaire": e["horaire"], "debut": e["heure_debut"] or "00:00",
-		"cours": e["titre"], "type": _("Événement"), "classes": "", "lieu": e["lieu"], "mode": "", "minutes": 0,
+		"cours": e["titre"], "type": _(e["type_evenement"]), "classes": "",
+		"lieu": " · ".join(x for x in (e["lieu"], *e["intervenants"]) if x), "mode": "", "minutes": 0,
 		"evenement": True,
 	} for e in evenements for jour in e["jours"]]
 

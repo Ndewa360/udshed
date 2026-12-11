@@ -1,0 +1,49 @@
+{
+ "actions": [],
+ "creation": "2026-12-12 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "enseignant",
+  "nom",
+  "fonction"
+ ],
+ "fields": [
+  {
+   "fieldname": "enseignant",
+   "fieldtype": "Link",
+   "label": "Enseignant de l'établissement",
+   "options": "Teacher",
+   "in_list_view": 1,
+   "columns": 4,
+   "description": "Vide pour une personne extérieure."
+  },
+  {
+   "fieldname": "nom",
+   "fieldtype": "Data",
+   "label": "Nom (personne extérieure)",
+   "in_list_view": 1,
+   "columns": 3,
+   "read_only_depends_on": "eval:doc.enseignant"
+  },
+  {
+   "fieldname": "fonction",
+   "fieldtype": "Data",
+   "label": "Fonction ou organisme",
+   "in_list_view": 1,
+   "columns": 3
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-12 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Udshed",
+ "name": "Evenement Intervenant",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -68,7 +68,7 @@
 /*End barre*/
 .planning-grid {
   display: grid;
-  grid-template-columns: 140px repeat(var(--planning-jours, 6), 1fr);
+  grid-template-columns: 140px repeat(var(--planning-jours, 6), minmax(0, 1fr));
   border: 1px solid var(--border-color);
   border-radius: 8px;
   overflow: hidden;
@@ -717,6 +717,12 @@ Controle de l'état d'avancement des cours
 .planning-item.evenement .planning-item-title,
 .planning-item.evenement .planning-item-details {
   color: #422006;
+}
+
+/* Tous les intervenants restent lisibles, sans élargir la colonne du jour. */
+.planning-item.evenement .planning-item-details span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .planning-cell.occupe-evenement {

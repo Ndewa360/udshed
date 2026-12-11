@@ -11,7 +11,7 @@
 			<td>${esc(s.jour)}<div class="text-muted small">${esc(s.horaire)}</div></td>
 			<td>${esc((s.classes || []).join(", "))}</td>
 			<td><b>${esc(s.cours)}</b> <span class="text-muted">${esc(s.type)}</span>
-				${s.enseignant ? `<div class="text-muted small">${esc(s.enseignant)}</div>` : ""}</td>
+				${s.enseignant ? `<div class="text-muted small">${esc(s.enseignant)}${s.motif === "enseignant" ? ` — ${__("intervient dans l'événement")}` : ""}</div>` : ""}</td>
 			<td>${esc(s.salle)}${s.motif === "salle" ? `<div class="small text-muted">${__("salle demandée")}</div>` : ""}</td>
 		</tr>`).join("");
 		return `<div style="max-height:320px;overflow:auto"><table class="table table-bordered table-sm" style="margin:0">

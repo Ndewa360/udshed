@@ -275,7 +275,7 @@ class TestEvenementsPlanning(IntegrationTestCase):
 		ctx, html = self._pdf()
 		matin, soir = ctx["tableaux"]["planning"]["lignes"][:2]
 		carte = matin["Lundi"]["cartes"][0]
-		self.assertEqual((carte["classe"], carte["titre"]), ("evenement", "Conf IA"))
+		self.assertEqual((carte["classe"], carte["etiquette"], carte["titre"]), ("evenement", "Conférence", "Conf IA"))
 		self.assertEqual(carte["details"][:2], ["08:00 – 10:00", "Amphi 500"])
 		self.assertNotIn("Lundi", soir)
 		self.assertEqual(html.count('class="event evenement'), 1)
@@ -314,6 +314,79 @@ class TestEvenementsPlanning(IntegrationTestCase):
 		self.assertEqual(d["seances"][0]["action"], "conflit")
 		self.assertIn("Forum", d["seances"][0]["motif"])
 		self.assertEqual(d["recapitulatif"][0]["jours"][0], {"etat": "evenement", "texte": "Forum"})
+
+	def test_type_choisi_conserve_sur_le_pdf_et_l_email(self):
+		for type_ev in ("Conférence", "Sortie scolaire", "Jour férié", "Autre"):
+			ev = self.evenement((None, self.fil_a, self.a1), type_evenement=type_ev)
+			ctx, html = self._pdf()
+			tableau = ctx["tableaux"]["planning"]
+			self.assertEqual(tableau["lignes"][0]["Lundi"]["cartes"][0]["etiquette"], type_ev)
+			self.assertEqual(next(l["libelle"] for l in tableau["legende"] if l["classe"] == "evenement"), type_ev)
+			self.assertIn(f'<span class="event-kind">{type_ev}</span>', html)
+			self.assertNotIn("Événement", html)
+			[e] = self.semaine(self.fil_a, self.a1)
+			self.assertEqual(planning_calendar_email._lignes_evenements([e])[0]["type"], type_ev)
+			ev.delete()
+
+	# ------------------------------------------------------------------ intervenants
+	def intervenants(self):
+		return [{"enseignant": self.prof.name}, {"nom": "Mme Ewane", "fonction": "Orange"}]
+
+	def test_intervenants_affiches_comme_les_enseignants(self):
+		self.evenement((None, self.fil_a, self.a1), lieu="Amphi 500", intervenants=self.intervenants())
+		noms = [planning_calendar._format_teacher(self.prof.name, {}), "Mme Ewane (Orange)"]
+		[e] = self.semaine(self.fil_a, self.a1)
+		self.assertEqual((e["intervenants"], e["titre_intervenants"]), (noms, "Conférenciers"))
+		ctx, html = self._pdf()
+		carte = ctx["tableaux"]["planning"]["lignes"][0]["Lundi"]["cartes"][0]
+		self.assertEqual(carte["details"], ["Journée entière", "Amphi 500", " · ".join(noms)])
+		self.assertIn(" · ".join(noms), html)
+		self.assertIn(noms[1], planning_calendar_email._lignes_evenements([e])[0]["lieu"])
+
+	def test_enseignant_intervenant_est_occupe(self):
+		cours_b = self.cours(self.fil_b, self.b1, self.prof)  # autre classe, non concernée par l'événement
+		self.evenement((None, self.fil_a, self.a1), intervenants=self.intervenants())
+		self.assertEqual(self.types(cours_b), {"enseignant"})
+		self.assertFalse(self.types(self.cours_b1))
+		self.assertFalse(self.types(cours_b, enseignant=make_teacher().name))  # un remplaçant est possible
+		[e] = planning_calendar.evenements_semaine(self.annee.name, LUNDI, teacher=self.prof.name)
+		self.assertTrue(e["bloque"])
+
+	def test_evenement_sur_le_planning_de_l_intervenant_sans_classe_concernee(self):
+		self.evenement(portee="Salles seulement", salles=[{"batiment": self.bat.name, "salle": self.s1}],
+					   intervenants=[{"enseignant": self.prof.name}])
+		self.assertEqual(len(planning_calendar.evenements_semaine(self.annee.name, LUNDI, teacher=self.prof.name)), 1)
+
+	def test_cours_de_l_intervenant_demande_confirmation(self):
+		s = self.seance(self.cours(self.fil_b, self.b1, self.prof))
+		doc = self.evenement((None, self.fil_a, self.a1), inserer=False, intervenants=self.intervenants())
+		r = evenements_gestion.impact(json.dumps(doc.as_dict(), default=str))
+		self.assertEqual([(x["name"], x["motif"]) for x in r["a_supprimer"]], [(str(s.name), "enseignant")])
+		with self.assertRaises(SeancesAConfirmer):
+			doc.insert()
+
+	def test_intervenant_pris_par_un_autre_evenement(self):
+		qui = [{"enseignant": self.prof.name}]
+		self.evenement((None, self.fil_a, self.a1), intervenants=qui)
+		with self.assertRaisesRegex(frappe.ValidationError, "Déjà intervenant"):
+			self.evenement((None, self.fil_b, self.b1), intervenants=qui)
+		self.evenement((None, self.fil_b, self.b1), intervenants=qui, date_debut=MARDI)
+
+	def test_intervenants_invalides_et_jour_ferie(self):
+		for lignes in ([{"fonction": "Orange"}], [{"nom": "Mme Ewane"}, {"nom": "mme  ewane"}],
+					   [{"enseignant": self.prof.name}, {"enseignant": self.prof.name}]):
+			with self.assertRaises(frappe.ValidationError, msg=str(lignes)):
+				self.evenement((None, self.fil_a, self.a1), intervenants=lignes)
+		ferie = self.evenement((None, self.fil_a, self.a1), type_evenement="Jour férié", intervenants=self.intervenants())
+		self.assertFalse(ferie.intervenants)
+
+	def test_recherche_d_un_enseignant_par_les_planificateurs(self):
+		from frappe.desk.search import search_link
+
+		for role in ("Doyen", "Vice-Doyen", "Planning Manager", "Registration Manager", "Agent de scolarité"):
+			frappe.set_user(make_user_with_role(role).name)
+			self.assertTrue(search_link("Teacher", self.prof.name, reference_doctype="Evenement Intervenant"), role)
+			frappe.set_user("Administrator")
 
 	# ------------------------------------------------------------------ validations et droits
 	def test_saisies_incompletes_refusees(self):

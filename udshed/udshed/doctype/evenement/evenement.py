@@ -18,7 +18,9 @@ class Evenement(Document):
 		self.normaliser()
 		self._controler_dates()
 		self._controler_public()
+		self._controler_intervenants()
 		self._controler_salles()
+		self._controler_disponibilite()
 		self._controler_capacite()
 		if not self.is_new() and self.get_doc_before_save():
 			evenements.exiger_perimetre(self.get_doc_before_save())
@@ -32,6 +34,7 @@ class Evenement(Document):
 			self.journee_entiere = 1
 			self.occupe_planning = 1
 			self.inscription_requise = 0
+			self.set("intervenants", [])
 		if cint(self.journee_entiere):
 			self.heure_debut = self.heure_fin = None
 		if self.portee != evenements.CHOIX:
@@ -78,8 +81,24 @@ class Evenement(Document):
 				frappe.throw(_("Salles, ligne {0} : choisissez une salle, ou un bâtiment entier.").format(r.idx))
 		if self.portee == evenements.SALLES and not self.salles:
 			frappe.throw(_("Choisissez au moins une salle ou un bâtiment à réserver."))
-		mes_salles = evenements.salles_occupees(self)
-		if self.statut == "Annulé" or not mes_salles:
+
+	def _controler_intervenants(self):
+		vus = set()
+		for r in self.intervenants:
+			r.nom = " ".join((r.nom or "").split())
+			if r.enseignant:
+				r.nom = None  # son nom vient de sa fiche
+			elif not r.nom:
+				frappe.throw(_("Intervenants, ligne {0} : choisissez un enseignant ou saisissez un nom.").format(r.idx))
+			cle = r.enseignant or r.nom.lower()
+			if cle in vus:
+				frappe.throw(_("Intervenants, ligne {0} : cette personne est déjà dans la liste.").format(r.idx))
+			vus.add(cle)
+
+	def _controler_disponibilite(self):
+		"""Deux événements simultanés ne partagent ni une salle, ni un enseignant intervenant."""
+		mes_salles, mes_profs = evenements.salles_occupees(self), evenements.enseignants_occupes(self)
+		if self.statut == "Annulé" or not (mes_salles or mes_profs):
 			return
 		for autre in evenements.charger(self.date_debut, self.date_fin):
 			if autre.name == self.name or not (
@@ -90,6 +109,11 @@ class Evenement(Document):
 				frappe.throw(_("Salle déjà réservée par l'événement « {0} » ({1}, {2}) : {3}.").format(
 					autre.titre, evenements.jjmmaaaa(autre.date_debut), evenements.libelle_horaire(autre),
 					", ".join(sorted(communes))), title=_("Salle indisponible"))
+			pris = mes_profs & evenements.enseignants_occupes(autre)
+			if pris:
+				frappe.throw(_("Déjà intervenant de l'événement « {0} » ({1}, {2}) : {3}.").format(
+					autre.titre, evenements.jjmmaaaa(autre.date_debut), evenements.libelle_horaire(autre),
+					", ".join(sorted(pris))), title=_("Enseignant indisponible"))
 
 	def _controler_capacite(self):
 		if (self.capacite or 0) < 0:

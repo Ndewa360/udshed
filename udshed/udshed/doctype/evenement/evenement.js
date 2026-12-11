@@ -13,7 +13,9 @@ frappe.ui.form.on("Evenement", {
 			return r.batiment ? { filters: { parent: r.batiment } } : {};
 		});
 	},
+	type_evenement: (frm) => titre_intervenants(frm),
 	refresh(frm) {
+		titre_intervenants(frm);
 		if (frm.is_new() || !frappe.model.can_read("Evenement")) return;
 		frm.add_custom_button(__("Participants et présences"), () => {
 			frappe.route_options = { evenement: frm.doc.name };
@@ -29,6 +31,21 @@ frappe.ui.form.on("Evenement", {
 			}
 			frm.doc.seances_confirmees = JSON.stringify(noms);
 		});
+	},
+});
+
+// Conférenciers, accompagnateurs ou intervenants selon le type (udshed/utils/evenements.py : INTERVENANTS).
+function titre_intervenants(frm) {
+	const titres = { "Conférence": __("Conférenciers"), "Sortie scolaire": __("Accompagnateurs") };
+	const titre = titres[frm.doc.type_evenement] || __("Intervenants");
+	const grille = (frm.fields_dict.intervenants || {}).grid;
+	// Frappe ne redessine pas le titre d'un tableau quand sa propriété change.
+	if (grille) $(grille.wrapper).find("label.control-label").first().text(titre);
+}
+
+frappe.ui.form.on("Evenement Intervenant", {
+	enseignant(frm, cdt, cdn) {
+		if (locals[cdt][cdn].enseignant) frappe.model.set_value(cdt, cdn, "nom", "");
 	},
 });
 

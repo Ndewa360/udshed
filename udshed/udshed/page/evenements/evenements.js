@@ -94,6 +94,7 @@ frappe.pages["evenements"].on_page_load = function (wrapper) {
 						<div><span class="indicator-pill ${couleur}">${esc(__(ev.type_evenement))}</span>
 							<span class="ev-titre">${esc(ev.titre)}</span></div>
 						<div class="ev-quand">${esc(resume(ev))}</div>
+						${intervenants(ev)}
 					</div>
 					<div class="ev-stats">${esc(stats)}${ev.statut === "Annulé" ? " · " + __("Annulé") : ""}</div>
 				</div></div>`).appendTo($liste);
@@ -106,6 +107,11 @@ frappe.pages["evenements"].on_page_load = function (wrapper) {
 		const dates = [ev.date_debut, ev.date_fin && ev.date_fin !== ev.date_debut ? ev.date_fin : ""].filter(Boolean)
 			.map((d) => frappe.datetime.str_to_user(d)).join(" → ");
 		return [dates, ev.horaire, ev.public, ev.lieu_complet].filter(Boolean).join(" · ");
+	}
+
+	function intervenants(ev) {
+		const noms = ev.noms_intervenants || [];
+		return noms.length ? `<div class="small">${esc(__(ev.titre_intervenants))} : ${esc(noms.join(", "))}</div>` : "";
 	}
 
 	function occupation(ev) {
@@ -155,6 +161,7 @@ frappe.pages["evenements"].on_page_load = function (wrapper) {
 					<div><span class="indicator-pill ${couleur}">${esc(__(ev.type_evenement))}</span>
 						<span class="ev-titre">${esc(ev.titre)}</span></div>
 					<div class="text-muted">${esc(resume(ev))}</div>
+					${intervenants(ev)}
 					${ev.description ? `<div class="text-muted" style="margin-top:6px">${esc(ev.description)}</div>` : ""}
 				</div>
 				<div class="ev-stats">

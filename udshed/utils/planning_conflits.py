@@ -21,7 +21,7 @@ réserver ; elle n'occupe que la classe (aucun conflit d'enseignant ou de salle)
 Période de stage (Periode Stage) : la classe est en stage ; une séance n'y est
 acceptée que si elle est explicitement autorisée (`pendant_stage`).
 Événement (Evenement, jour férié compris) : aucune séance n'est acceptée sur la plage occupée, ni pour
-les classes concernées, ni dans les salles réservées — sans dérogation possible, contrairement au stage
+les classes concernées, ni dans les salles réservées, ni pour les enseignants qui y interviennent — sans dérogation possible, contrairement au stage
 (règles d'occupation : udshed/utils/evenements.py).
 """
 
@@ -227,6 +227,14 @@ def conflits(cours, jour, period, salle=None, exclure=None, classes=None, type_s
 			})
 	if sans_prof:
 		salle = None
+	for ev in du_creneau if mes_enseignants else []:
+		pris = mes_enseignants & evenements.enseignants_occupes(ev)
+		if pris:
+			resultat.append({
+				"type": "enseignant", "item": ev.name, "cours": None, "classes": [],
+				"message": _("L'enseignant {0} intervient dans l'événement « {1} » ({2}) sur ce créneau.").format(
+					", ".join(sorted(pris)), ev.titre, evenements.libelle_horaire(ev)),
+			})
 	for ev in du_creneau if salle else []:
 		if salle in evenements.salles_occupees(ev):
 			resultat.append({

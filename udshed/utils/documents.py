@@ -880,7 +880,7 @@ def carte_seance(item, vue_enseignant=False):
 	"""Carte d'une séance du planning (même contenu que le planning d'origine). Bâtiment et salle chacun sur
 	sa ligne, et seulement s'ils sont renseignés."""
 	mode = item.get("mode")
-	details = [x for x in (item.get("horaire"), item.get("lieu")) if x]  # événement
+	details = [x for x in (item.get("horaire"), item.get("lieu"), item.get("intervenants")) if x]  # événement
 	if mode == "En ligne":
 		details.append("En ligne")
 	else:
@@ -912,7 +912,12 @@ def carte_seance(item, vue_enseignant=False):
 	return carte
 
 
-def planning_tableau(creneaux, grille, fuseau="", vue_enseignant=False):
+def legende_evenement(types):
+	"""Légende de la couleur des événements : le type affiché s'il est seul (« Conférence »), sinon « Événement »."""
+	return _(types[0]) if len(types or []) == 1 else _("Événement")
+
+
+def planning_tableau(creneaux, grille, fuseau="", vue_enseignant=False, types_evenement=None):
 	"""Tableau du planning : une ligne par créneau ({name, libelle, debut, fin}), une colonne par jour ;
 	`grille` : {jour (0 = lundi): {nom du créneau: [séances]}}. Cases vides : « Pas de cours » (modifiable),
 	hachurées comme le calendrier ; une case qui ne contient que du TPE est hachurée de sa couleur (classe tpe-cell)."""
@@ -933,7 +938,9 @@ def planning_tableau(creneaux, grille, fuseau="", vue_enseignant=False):
 		lignes.append(ligne)
 	colonnes = [{"cle": "creneau", "titre": "", "classe": "time", "sans_vide": 1}] + [
 		{"cle": j, "titre": j, "classe": "cell"} for j in jours]
-	return {"colonnes": colonnes, "lignes": lignes, "legende": LEGENDE_PLANNING, "cellule_vide": "Pas de cours",
+	legende = [{**l, "libelle": legende_evenement(types_evenement)} if l["classe"] == "evenement" else l
+			   for l in LEGENDE_PLANNING]
+	return {"colonnes": colonnes, "lignes": lignes, "legende": legende, "cellule_vide": "Pas de cours",
 			"vide": "Aucun créneau."}
 
 

@@ -74,6 +74,8 @@ def _enrichi(ev, compteur):
 		"public": occupation.libelle_public(ev),
 		"horaire": occupation.libelle_horaire(ev),
 		"lieu_complet": occupation.libelle_lieu(ev),
+		"noms_intervenants": occupation.noms_intervenants(ev),
+		"titre_intervenants": occupation.INTERVENANTS.get(ev.get("type_evenement"), ""),
 		"bloque": occupation.bloque_classes(ev),
 		**compteur,
 		"places_restantes": max(capacite - compteur["inscrits"], 0) if capacite else None,

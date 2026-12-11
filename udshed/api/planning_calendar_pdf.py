@@ -76,7 +76,8 @@ def _pdf(html):
 def _carte_evenement(ev, vue_enseignant):
 	"""Événement au format des séances du PDF (modèle de document et gabarit de secours)."""
 	return {
-		"subject": ev["titre"], "type": evenements.TYPE_AFFICHE, "css": "evenement", "teachers": [],
+		"subject": ev["titre"], "type": _(ev["type_evenement"]), "css": "evenement", "teachers": [],
+		"intervenants": " · ".join(ev["intervenants"]),
 		"lieu": ev["lieu"], "horaire": ev["horaire"], "classes": [ev["public"]] if vue_enseignant and ev["public"] else [],
 	}
 
@@ -198,9 +199,13 @@ def generate_planning_pdf(filters, controle=True):
 		density = "dense"
 	if len(period) > 8 or max_items_per_cell > 2:
 		density = "dense compact"
+	from udshed.utils import documents
+
+	types_evenement = list(dict.fromkeys(e["type_evenement"] for e in de_la_semaine))
 	school_name, school_logo = school_setting.get_school_data()
 	data_to_print = {
 		"grid": grid,
+		"legende_evenement": documents.legende_evenement(types_evenement),
 		"evenements_hors_creneaux": [evenements.resume(e) for e in evenements.hors_creneaux(de_la_semaine, period)],
 		"jours": jours_planning.semaine(),
 		"density": density,
@@ -232,21 +237,19 @@ def generate_planning_pdf(filters, controle=True):
 
 	# Modèle de document « Planning hebdomadaire » (éditeur de modèles) : une ligne par créneau,
 	# une colonne par jour. Sans modèle actif, gabarit d'origine (www/planning_pdf.html).
-	from udshed.utils import documents
-
 	# Design d'origine : cartes colorées par type de cours (style du modèle), légende, « Pas de cours ».
 	creneaux = [{"name": e.get("name"), "libelle": e.get("libelle"), "debut": e.get("heure_de_debut"),
 				 "fin": e.get("heure_de_fin")} for e in data_to_print["period"]]
 	grille = {i: grid[day] for i, day in enumerate(days)}
 	tableau = documents.planning_tableau(creneaux, grille, data_to_print.get("fuseau_horaire") or "",
-										 vue_enseignant=bool(teacher))
+										 vue_enseignant=bool(teacher), types_evenement=types_evenement)
 	hors_creneaux = evenements.hors_creneaux(de_la_semaine, period)
 	infos = " · ".join(x for x in [
 		"Filière : {0}".format(data_to_print["filiere"]) if data_to_print.get("filiere") else "",
 		"Niveau : {0}".format(data_to_print["niveau"]) if data_to_print.get("niveau") else "",
 		"Enseignant : {0}".format(data_to_print["teacher"]) if data_to_print.get("teacher") else "",
 		# Hors des créneaux affichés (soirée…) : mentionnés sous le titre.
-		"Événement : {0}".format(" ; ".join(evenements.resume(e) for e in hors_creneaux)) if hors_creneaux else "",
+		" ; ".join(evenements.resume(e) for e in hors_creneaux),
 	] if x)
 	titre = " — ".join(x for x in [data_to_print.get("filiere"), data_to_print.get("niveau"), data_to_print.get("teacher")] if x)
 	coordonnateur = ""

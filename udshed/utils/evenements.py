@@ -7,7 +7,8 @@ Un événement « Planifié » couvre une plage : un ou plusieurs jours, en jour
 plage horaire (la même chaque jour). Sur cette plage il occupe :
   - les CLASSES visées (tout l'établissement, ou des facultés, filières, niveaux), si la case
     « Bloque le planning des classes » est cochée ;
-  - les SALLES réservées (une salle, plusieurs, ou un bâtiment entier), toujours.
+  - les SALLES réservées (une salle, plusieurs, ou un bâtiment entier), toujours ;
+  - les ENSEIGNANTS de l'établissement qui y interviennent (conférenciers, accompagnateurs…), toujours.
 
 Ce module sert :
   - au contrôle des séances (udshed.utils.planning_conflits) : aucune séance ne peut être programmée
@@ -26,7 +27,8 @@ TOUS = "Tout l'établissement"
 CHOIX = "Classes choisies"
 SALLES = "Salles seulement"
 FERIE = "Jour férié"
-TYPE_AFFICHE = "Événement"
+# Nom donné aux intervenants selon le type d'événement (un jour férié n'en a pas).
+INTERVENANTS = {"Conférence": "Conférenciers", "Sortie scolaire": "Accompagnateurs", "Autre": "Intervenants"}
 
 CHAMPS = ["name", "academic_year", "type_evenement", "titre", "date_debut", "date_fin", "journee_entiere",
 		  "heure_debut", "heure_fin", "portee", "occupe_planning", "lieu", "statut"]
@@ -80,9 +82,9 @@ def _heures_periode(period, cache=None):
 #  Lecture
 # ---------------------------------------------------------------------- #
 def completer(evenements):
-	"""Ajoute à des lignes d'événements leurs publics et leurs salles (`publics`, `salles`)."""
+	"""Ajoute à des lignes d'événements leurs publics, leurs salles et leurs intervenants."""
 	noms = [e.name for e in evenements]
-	publics, salles = {}, {}
+	publics, salles, intervenants = {}, {}, {}
 	if noms:
 		for r in frappe.get_all("Evenement Public", filters={"parent": ["in", noms], "parenttype": "Evenement"},
 								fields=["parent", "faculte", "filiere", "niveau"], order_by="idx asc"):
@@ -90,8 +92,12 @@ def completer(evenements):
 		for r in frappe.get_all("Evenement Salle", filters={"parent": ["in", noms], "parenttype": "Evenement"},
 								fields=["parent", "batiment", "salle"], order_by="idx asc"):
 			salles.setdefault(r.parent, []).append(r)
+		for r in frappe.get_all("Evenement Intervenant", filters={"parent": ["in", noms], "parenttype": "Evenement"},
+								fields=["parent", "enseignant", "nom", "fonction"], order_by="idx asc"):
+			intervenants.setdefault(r.parent, []).append(r)
 	for e in evenements:
 		e.publics, e.salles = publics.get(e.name, []), salles.get(e.name, [])
+		e.intervenants = intervenants.get(e.name, [])
 	return evenements
 
 
@@ -146,6 +152,11 @@ def salles_occupees(ev):
 	return res
 
 
+def enseignants_occupes(ev):
+	"""Enseignants de l'établissement qui interviennent dans l'événement."""
+	return {r.get("enseignant") for r in ev.get("intervenants") or [] if r.get("enseignant")}
+
+
 def bloquants(jour, period):
 	"""Événements planifiés ce jour-là et qui recoupent le créneau."""
 	debut, fin = _heures_periode(period)
@@ -182,6 +193,18 @@ def libelle_lieu(ev):
 	return ", ".join(dict.fromkeys(lieux))
 
 
+def noms_intervenants(ev):
+	"""« Dr Paul Mbarga », « Mme Ewane (Orange) » : enseignants comme sur les séances, extérieurs avec leur organisme."""
+	from udshed.api.planning_calendar import _format_teacher
+
+	noms = []
+	for r in ev.get("intervenants") or []:
+		nom = _format_teacher(r.get("enseignant"), {}) if r.get("enseignant") else (r.get("nom") or "").strip()
+		if nom:
+			noms.append(f"{nom} ({r.get('fonction')})" if r.get("fonction") else nom)
+	return noms
+
+
 def libelle_horaire(ev):
 	if cint(ev.get("journee_entiere")):
 		return _("Journée entière")
@@ -204,8 +227,8 @@ def _classes_enseignant(teacher, academic_year):
 def semaine(debut, fin, filiere=None, niveau=None, teacher=None, academic_year=None):
 	"""Événements à afficher sur le planning d'une classe ou d'un enseignant (SANS contrôle d'accès).
 
-	Enseignant : ceux d'au moins une de ses classes ; ils ne bloquent sa case que s'ils concernent
-	tout l'établissement (ses autres classes restent disponibles)."""
+	Enseignant : ceux où il intervient et ceux d'au moins une de ses classes ; ils ne bloquent sa case que s'il
+	y intervient ou s'ils concernent tout l'établissement (ses autres classes restent disponibles)."""
 	debut, fin = getdate(debut), getdate(fin)
 	classes = None
 	if teacher and not (filiere and niveau):
@@ -215,10 +238,11 @@ def semaine(debut, fin, filiere=None, niveau=None, teacher=None, academic_year=N
 	res = []
 	for ev in charger(debut, fin):
 		tous = (ev.portee or TOUS) == TOUS
+		intervient = classes is not None and teacher in enseignants_occupes(ev)
 		if classes is None:
 			if not concerne(ev, filiere, niveau):
 				continue
-		elif not tous and not any(concerne(ev, f, n) for f, n in classes):
+		elif not intervient and not tous and not any(concerne(ev, f, n) for f, n in classes):
 			continue
 		d, f = max(getdate(ev.date_debut), debut), min(getdate(ev.date_fin or ev.date_debut), fin)
 		res.append({
@@ -228,7 +252,8 @@ def semaine(debut, fin, filiere=None, niveau=None, teacher=None, academic_year=N
 			"journee_entiere": cint(ev.journee_entiere), "heure_debut": hhmm(ev.heure_debut),
 			"heure_fin": hhmm(ev.heure_fin), "horaire": libelle_horaire(ev),
 			"lieu": libelle_lieu(ev), "public": libelle_public(ev),
-			"bloque": bloque_classes(ev) and (classes is None or tous),
+			"intervenants": noms_intervenants(ev), "titre_intervenants": INTERVENANTS.get(ev.type_evenement, ""),
+			"bloque": intervient or (bloque_classes(ev) and (classes is None or tous)),
 		})
 	return res
 
@@ -244,11 +269,12 @@ def hors_creneaux(evenements, creneaux):
 
 
 def resume(e):
-	"""« Conférence IA (14/12/2026, 18:00 – 20:00, Amphi) » pour un événement de `semaine()`."""
+	"""« Conférence : L'IA (14/12/2026, 18:00 – 20:00, Amphi, Dr Mbarga) » pour un événement de `semaine()`."""
 	dates = jjmmaaaa(e["jours"][0])
 	if len(e["jours"]) > 1:
 		dates += " → " + jjmmaaaa(e["jours"][-1])
-	return f"{e['titre']} ({', '.join(x for x in (dates, e['horaire'], e['lieu']) if x)})"
+	details = [dates, e["horaire"], e["lieu"], *e["intervenants"]]
+	return f"{_(e['type_evenement'])} : {e['titre']} ({', '.join(x for x in details if x)})"
 
 
 # ---------------------------------------------------------------------- #
@@ -268,16 +294,16 @@ def _effectuees(noms):
 
 
 def seances_touchees(ev):
-	"""(à supprimer, conservées) : séances programmées sur les classes ou les salles de l'événement."""
-	from udshed.utils.planning_conflits import classes_du_cours
+	"""(à supprimer, conservées) : séances programmées sur les classes, les salles ou les enseignants de l'événement."""
+	from udshed.utils.planning_conflits import classes_du_cours, enseignants_de_la_seance
 	from udshed.utils.types_seance import code_court, sans_enseignant
 
 	if ev.get("statut") == "Annulé" or not ev.get("date_debut"):
 		return [], []
 	if not cint(ev.get("journee_entiere")) and None in (minutes(ev.get("heure_debut")), minutes(ev.get("heure_fin"))):
 		return [], []
-	bloque, salles = bloque_classes(ev), salles_occupees(ev)
-	if not bloque and not salles:
+	bloque, salles, profs = bloque_classes(ev), salles_occupees(ev), enseignants_occupes(ev)
+	if not bloque and not salles and not profs:
 		return [], []
 	debut, fin = getdate(ev.get("date_debut")), getdate(ev.get("date_fin") or ev.get("date_debut"))
 	periodes, classes, retenues = {}, {}, []
@@ -292,18 +318,19 @@ def seances_touchees(ev):
 			classes[s.cours] = classes_du_cours(s.cours)
 		par_classe = bloque and ((ev.get("portee") or TOUS) == TOUS or any(concerne(ev, f, n) for f, n in classes[s.cours]))
 		par_salle = s.salle in salles and s.mode != "En ligne" and not sans_enseignant(s.type)
-		if par_classe or par_salle:
-			retenues.append((s, h1, h2, par_classe))
+		par_prof = bool(profs) and not sans_enseignant(s.type) and bool(profs & enseignants_de_la_seance(s))
+		if par_classe or par_salle or par_prof:
+			retenues.append((s, h1, h2, "classe" if par_classe else ("salle" if par_salle else "enseignant")))
 	faites = _effectuees([s.name for s, *_r in retenues])
 	a_supprimer, conservees = [], []
-	for s, h1, h2, par_classe in sorted(retenues, key=lambda r: (getdate(r[0].date), minutes(r[1]) or 0)):
+	for s, h1, h2, motif in sorted(retenues, key=lambda r: (getdate(r[0].date), minutes(r[1]) or 0)):
 		ligne = {
 			"name": str(s.name), "date": str(getdate(s.date)), "jour": _jour(s.date),
 			"horaire": f"{hhmm(h1)} – {hhmm(h2)}" if h1 is not None else "",
 			"cours": frappe.db.get_value("Teaching Unit", s.cours, "intitule_cours") or s.cours,
 			"type": code_court(s.type), "classes": sorted(_libelle_classe(f, n) for f, n in classes[s.cours]),
 			"salle": frappe.db.get_value("Room", s.salle, "code") if s.salle else "",
-			"enseignant": _enseignants(s), "motif": "classe" if par_classe else "salle",
+			"enseignant": _enseignants(s), "motif": motif,
 			"_classes": classes[s.cours],
 		}
 		(conservees if str(s.name) in faites else a_supprimer).append(ligne)

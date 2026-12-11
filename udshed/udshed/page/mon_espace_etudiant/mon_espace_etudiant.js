@@ -335,7 +335,7 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 					}
 				}
 				return `<tr><td><span class="indicator-pill ${pastille[e.type_evenement] || "gray"}">${esc(__(e.type_evenement))}</span></td>
-					<td><b>${esc(e.titre)}</b>${e.description ? `<div class="small text-muted">${esc(e.description)}</div>` : ""}</td>
+					<td><b>${esc(e.titre)}</b>${(e.intervenants || []).length ? `<div class="small">${esc(__(e.titre_intervenants))} : ${esc(e.intervenants.join(", "))}</div>` : ""}${e.description ? `<div class="small text-muted">${esc(e.description)}</div>` : ""}</td>
 					<td>${esc(periode)}<div class="small text-muted">${esc(e.horaire || "")}</div></td><td>${esc(e.lieu || "")}</td><td>${action}</td></tr>`;
 			}).join("");
 			$zone.html(`<div class="table-responsive"><table class="table table-bordered table-sm"><thead><tr>

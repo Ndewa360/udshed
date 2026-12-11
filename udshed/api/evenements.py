@@ -124,6 +124,8 @@ def a_venir():
 			"name": ev.name, "titre": ev.titre, "type_evenement": ev.type_evenement,
 			"date_debut": ev.date_debut, "date_fin": ev.date_fin, "horaire": occupation.libelle_horaire(ev),
 			"lieu": occupation.libelle_lieu(ev), "description": ev.description,
+			"intervenants": occupation.noms_intervenants(ev),
+			"titre_intervenants": occupation.INTERVENANTS.get(ev.type_evenement, ""),
 			"inscription_requise": ev.inscription_requise,
 			"mon_statut": mes_participations.get(ev.name),
 			"places_restantes": (ev.capacite - occupations) if (ev.inscription_requise and ev.capacite) else None,

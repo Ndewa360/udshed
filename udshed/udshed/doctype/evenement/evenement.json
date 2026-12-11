@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Evenement",
  "owner": "Administrator",
- "modified": "2026-12-11 16:00:00.000000",
+ "modified": "2026-12-12 10:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "academic_year",
@@ -26,6 +26,8 @@
   "cb_inscription",
   "inscription_requise",
   "capacite",
+  "sb_intervenants",
+  "intervenants",
   "sb_lieu",
   "salles",
   "lieu",
@@ -155,6 +157,19 @@
    "label": "Places (0 = illimité)",
    "default": "0",
    "depends_on": "eval:doc.inscription_requise"
+  },
+  {
+   "fieldname": "sb_intervenants",
+   "fieldtype": "Section Break",
+   "depends_on": "eval:doc.type_evenement != 'Jour férié'"
+  },
+  {
+   "fieldname": "intervenants",
+   "fieldtype": "Table",
+   "label": "Intervenants",
+   "options": "Evenement Intervenant",
+   "depends_on": "eval:doc.type_evenement != 'Jour férié'",
+   "description": "Affichés sur le planning. Un enseignant de l'établissement est occupé pendant l'événement : aucun cours ne peut lui être programmé."
   },
   {
    "fieldname": "sb_lieu",

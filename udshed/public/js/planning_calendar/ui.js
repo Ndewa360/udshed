@@ -88,9 +88,9 @@ window.Udshed.UI = {
     },
 
     _evenement_html(ev, forTeacher) {
-        const details = [ev.horaire, ev.lieu, forTeacher ? ev.public : ""].filter(Boolean);
+        const details = [ev.horaire, ev.lieu, (ev.intervenants || []).join(" • "), forTeacher ? ev.public : ""].filter(Boolean);
         return `
-            <div class="planning-item evenement" data-evenement="${this._escape(ev.name)}" title="${this._escape(ev.titre)}">
+            <div class="planning-item evenement" data-evenement="${this._escape(ev.name)}" title="${this._escape([ev.titre, ...details].join("\n"))}">
                 <div class="planning-item-head"><span class="planning-item-kind">${this._escape(__(ev.type_evenement))}</span></div>
                 <div class="planning-item-title">${this._escape(ev.titre)}</div>
                 <div class="planning-item-details">${details.map((x) => `<span>${this._escape(x)}</span>`).join("")}</div>
@@ -103,7 +103,7 @@ window.Udshed.UI = {
         if (!hors.length) return "";
         const lignes = hors.map((ev) => {
             const jours = ev.jours.map((j) => j.split("-").reverse().slice(0, 2).join("/")).join(", ");
-            return `<div><b>${this._escape(ev.titre)}</b> — ${this._escape([jours, ev.horaire, ev.lieu].filter(Boolean).join(" · "))}</div>`;
+            return `<div><b>${this._escape(`${__(ev.type_evenement)} : ${ev.titre}`)}</b> — ${this._escape([jours, ev.horaire, ev.lieu, ...(ev.intervenants || [])].filter(Boolean).join(" · "))}</div>`;
         }).join("");
         return `<div class="planning-evenement-bande">${lignes}</div>`;
     },
