@@ -48,7 +48,7 @@ class TestParcoursComplet(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		autoriser_dimanche()
+		autoriser_dimanche(cls)
 		cls._commit = frappe.db.commit
 		frappe.db.commit = lambda *a, **k: None
 		cls._sans_limite = patch("frappe.core.doctype.user.user.throttle_user_creation")

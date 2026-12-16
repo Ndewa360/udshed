@@ -31,7 +31,7 @@ class TestPartenariats(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		autoriser_dimanche()
+		autoriser_dimanche(cls)
 		cls._sans_limite = patch("frappe.core.doctype.user.user.throttle_user_creation")
 		cls._sans_limite.start()
 

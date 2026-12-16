@@ -37,7 +37,7 @@ class TestInsight(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		autoriser_dimanche()
+		autoriser_dimanche(cls)
 		# Scénario construit une fois : chaque enseignant crée un compte User et
 		# Frappe limite les créations d'utilisateurs (60 / heure).
 		cls.annee = make_academic_year("2026", "2027")

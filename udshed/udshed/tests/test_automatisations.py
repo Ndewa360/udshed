@@ -39,7 +39,7 @@ class TestAutomatisations(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		autoriser_dimanche()
+		autoriser_dimanche(cls)
 		synchroniser_catalogue()
 		cls.annee = make_academic_year("2026", "2027")
 		cls.cal = make_calendar_planing()

@@ -129,7 +129,72 @@ window.Udshed.Dialogs = {
         };
     },
 
-    openCreatePlanningDialog(filter, day, half_day, halfLibelle, userContext, callback) {
+    // Champs communs aux fenêtres de séance ; la salle se charge avec sa disponibilité (Udshed.PlanningSaisie).
+    _champs_seance(filter, day, half_day, v, item) {
+        const sansChangement = (f) => ({ ...f, change: null });
+        const champs = [
+            {
+                fieldtype: "Link",
+                label: __("Cours"),
+                fieldname: "cours",
+                options: "Teaching Unit",
+                get_query() {
+                    return { query: "udshed.api.planning_saisie.cours_query", filters: { ...filter } };
+                },
+                // Un cours marqué « Est un stage » impose le type « Stage ».
+                change() { if (cur_dialog) Udshed.Dialogs._apply_stage_type(cur_dialog); },
+                reqd: 1,
+                default: v.cours || null
+            },
+            { fieldtype: "HTML", fieldname: "aide" },
+            {
+                fieldtype: "Select",
+                label: __("Type"),
+                fieldname: "course_type",
+                options: this._type_options(),
+                default: v.course_type || null,
+                reqd: 1,
+                change() { if (cur_dialog) cur_dialog.refresh(); }
+            },
+            {
+                fieldtype: "Select",
+                label: __("Mode"),
+                fieldname: "mode",
+                options: this._mode_options(),
+                default: v.mode || "En présentiel",
+                reqd: 1,
+                change() { if (cur_dialog) cur_dialog.refresh(); }
+            },
+            this._teacher_field(v.enseignant),
+            sansChangement(this._building_field(v.batiment, "salle")),
+            this._room_field(v.salle),
+        ];
+        if (day) champs.push(this._materiel_field(day, half_day, item ? item.name : null, v.materiels || []));
+        champs.push(this._stage_field(v.pendant_stage));
+        if (day) champs.push({ fieldtype: "HTML", fieldname: "verif" });
+        return champs;
+    },
+
+    _valeurs_seance(values) {
+        return {
+            cours: values.cours,
+            course_type: values.course_type,
+            mode: values.mode,
+            enseignant: values.enseignant || null,
+            batiment: values.batiment || null,
+            salle: values.salle || null,
+            pendant_stage: values.pendant_stage ? 1 : 0,
+        };
+    },
+
+    /**
+     * Nouvelle séance sur une case.
+     * options.valeurs : valeurs de départ (« Créer et continuer », coller) ;
+     * options.suivante(valeurs) : après « Créer et continuer », ouvre la case libre suivante ;
+     * options.pinceau(valeurs) : fenêtre du mode pinceau (sans case : on choisit seulement la séance à poser).
+     * callback({type: "creation", name, valeurs}) après chaque création.
+     */
+    openCreatePlanningDialog(filter, day, half_day, halfLibelle, userContext, callback, options = {}) {
         if (!this._check_edit(filter, userContext)) {
             Udshed.Messages.warning(__("Vous n'avez pas le droit de modifier ce créneau."));
             return;
@@ -147,84 +212,62 @@ window.Udshed.Dialogs = {
             );
             return;
         }
-
+        const pinceau = typeof options.pinceau === "function";
+        const valeurs = options.valeurs || {};
         const periodLabel = halfLibelle ? `(${halfLibelle})` : "";
+        const titre = pinceau
+            ? __("Mode pinceau : séance à poser")
+            : __("Nouvelle planification du {0} {1}", [day.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long" }), periodLabel]);
+        const fields = this._champs_seance(filter, pinceau ? null : day, half_day, valeurs, null);
+        if (pinceau) {
+            fields.unshift({ fieldtype: "HTML", options: `<p class="text-muted small">${__("Choisissez la séance, puis cliquez les cases vides où la poser : chaque clic crée la séance, sans fenêtre. Échap ou P pour arrêter.")}</p>` });
+        }
+        const creer = (values, continuer) => frappe.call({
+            method: "udshed.api.planning_calendar.create_planning",
+            freeze: true,
+            freeze_message: __("Nouvelle planification en cours..."),
+            args: {
+                academic_year: filter.academic_year,
+                ...this._valeurs_seance(values),
+                day_of_week: frappe.datetime.obj_to_str(day),
+                half_day: half_day,
+                filiere: filter.filiere,
+                niveau: filter.niveau,
+                materiels: JSON.stringify(values.materiels || [])
+            },
+            callback: (r) => {
+                dialog.hide();
+                const name = r.message && r.message.data && r.message.data.name;
+                const v = this._valeurs_seance(values);
+                if (typeof callback === "function") callback({ type: "creation", name, valeurs: v });
+                if (continuer && typeof options.suivante === "function") options.suivante(v);
+            },
+            error: (err) => window.Udshed.Dialogs._error(err, __("Échec de planification"))
+        });
         const dialog = new frappe.ui.Dialog({
-            title: __(`Nouvelle planification du ${day.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "long" })} ${periodLabel}`),
-            fields: [
-                {
-                    fieldtype: "Link",
-                    label: __("Cours"),
-                    fieldname: "cours",
-                    options: "Teaching Unit",
-                    get_query() {
-                        return {
-                            query: "udshed.api.course.get_teaching_unit_by_level",
-                            freeze: true,
-                            freeze_message: __("Chargement des cours..."),
-                            filters: { ...filter }
-                        };
-                    },
-                    change() {
-                        Udshed.Dialogs._apply_stage_type(dialog);
-                    },
-                    reqd: 1
-                },
-                {
-                    fieldtype: "Select",
-                    label: __("Type"),
-                    fieldname: "course_type",
-                    options: this._type_options(),
-                    reqd: 1,
-                    change() { dialog.refresh(); }
-                },
-                {
-                    fieldtype: "Select",
-                    label: __("Mode"),
-                    fieldname: "mode",
-                    options: this._mode_options(),
-                    default: "En présentiel",
-                    reqd: 1,
-                    change() { dialog.refresh(); }
-                },
-                this._teacher_field(null),
-                this._building_field(null, "salle"),
-                this._room_field(null),
-                this._materiel_field(day, half_day, null, []),
-                this._stage_field(0)
-            ],
-            primary_action_label: __("Créer"),
+            title: titre,
+            fields: fields,
+            primary_action_label: pinceau ? __("Activer le pinceau") : __("Créer"),
             primary_action(values) {
-                frappe.call({
-                    method: "udshed.api.planning_calendar.create_planning",
-                    freeze: true,
-                    freeze_message: __("Nouvelle planification en cours..."),
-                    args: {
-                        academic_year: filter.academic_year,
-                        cours: values.cours,
-                        course_type: values.course_type,
-                        mode: values.mode,
-                        enseignant: values.enseignant || null,
-                        batiment: values.batiment || null,
-                        salle: values.salle || null,
-                        day_of_week: frappe.datetime.obj_to_str(day),
-                        half_day: half_day,
-                        filiere: filter.filiere,
-                        niveau: filter.niveau,
-                        pendant_stage: values.pendant_stage ? 1 : 0,
-                        materiels: JSON.stringify(values.materiels || [])
-                    },
-                    callback: () => {
-                        dialog.hide();
-                        Udshed.Messages.success(__("Planning créé."));
-                        frappe.utils.play_sound("submit");
-                        if (typeof callback === "function") callback();
-                    },
-                    error: (err) => window.Udshed.Dialogs._error(err, __("Échec de planification"))
-                });
+                if (pinceau) {
+                    dialog.hide();
+                    options.pinceau(Udshed.Dialogs._valeurs_seance(values));
+                    return;
+                }
+                creer(values, false);
             }
         });
+        if (!pinceau && typeof options.suivante === "function") {
+            dialog.set_secondary_action_label(__("Créer et continuer"));
+            dialog.set_secondary_action(() => {
+                const values = dialog.get_values();
+                if (values) creer(values, true);
+            });
+        }
         dialog.show();
+        if (window.Udshed.PlanningSaisie) {
+            Udshed.PlanningSaisie.assister(dialog, { filter, day: pinceau ? null : day, half: half_day, proposer: !options.valeurs });
+        }
         this._apply_stage_type(dialog);
     },
 
@@ -234,51 +277,17 @@ window.Udshed.Dialogs = {
             return;
         }
         const item = course.item || {};
+        const valeurs = {
+            cours: item.cours, course_type: item.type, mode: item.mode || "En présentiel", enseignant: item.enseignant_id,
+            batiment: item.batiment_name || item.batiment, salle: item.salle_name || item.salle,
+            pendant_stage: item.pendant_stage, materiels: item.materiels_ids || [],
+        };
+        const champsSeance = this._champs_seance(filter, day, half_day, valeurs, item);
+        const verif = champsSeance.pop();  // contrôle en direct : affiché en bas de la fenêtre
         const dialog = new frappe.ui.Dialog({
             title: __("Modifier la planification"),
             fields: [
-                {
-                    fieldtype: "Link",
-                    label: __("Cours"),
-                    fieldname: "cours",
-                    options: "Teaching Unit",
-                    get_query() {
-                        return {
-                            query: "udshed.api.course.get_teaching_unit_by_level",
-                            freeze: true,
-                            freeze_message: __("Chargement des cours..."),
-                            filters: { ...filter }
-                        };
-                    },
-                    change() {
-                        Udshed.Dialogs._apply_stage_type(dialog);
-                    },
-                    reqd: 1,
-                    default: item.cours
-                },
-                {
-                    fieldtype: "Select",
-                    label: __("Type"),
-                    fieldname: "course_type",
-                    options: this._type_options(),
-                    default: item.type,
-                    reqd: 1,
-                    change() { dialog.refresh(); }
-                },
-                {
-                    fieldtype: "Select",
-                    label: __("Mode"),
-                    fieldname: "mode",
-                    options: this._mode_options(),
-                    default: item.mode || "En présentiel",
-                    reqd: 1,
-                    change() { dialog.refresh(); }
-                },
-                this._teacher_field(item.enseignant_id),
-                this._building_field(item.batiment_name || item.batiment, "salle"),
-                this._room_field(item.salle_name || item.salle),
-                this._materiel_field(day, half_day, item.name, item.materiels_ids || []),
-                this._stage_field(item.pendant_stage),
+                ...champsSeance,
                 {
                     // Pointage : par défaut la séance est pointée « Fait » automatiquement
                     // le dimanche à 23 h. Un choix explicite fige le statut.
@@ -293,7 +302,8 @@ window.Udshed.Dialogs = {
                     ],
                     default: item.pointage_manuel ? (item.status || "Non fait")
                         : (item.status === "Annulée" ? "Annulée" : "auto")
-                }
+                },
+                verif
             ],
             primary_action_label: __("Mettre à jour"),
             primary_action(values) {
@@ -321,8 +331,7 @@ window.Udshed.Dialogs = {
                     callback: () => {
                         dialog.hide();
                         Udshed.Messages.success(__("Planning mis à jour."));
-                        frappe.utils.play_sound("submit");
-                        if (typeof callback === "function") callback();
+                        if (typeof callback === "function") callback({ type: "modification", name: item.name });
                     },
                     error: (err) => window.Udshed.Dialogs._error(err, __("Échec de modification"))
                 });
@@ -335,12 +344,20 @@ window.Udshed.Dialogs = {
         `);
         dialog.$wrapper.find(".btn-delete-planning").on("click", () => {
             Udshed.Messages.confirm(__("Voulez-vous vraiment supprimer ce planning ?"), () => {
-                Udshed.PlanningQueries.deletePlanning(item.name, () => {
+                Udshed.PlanningQueries.deletePlanning(item.name, (r) => {
                     dialog.hide();
-                    if (typeof callback === "function") callback();
+                    if (typeof callback === "function") callback({ type: "suppression", name: item.name, instantane: r && r.instantane });
                 }, filter);
             });
         });
+        // Même séance chaque semaine jusqu'à une date (udshed/api/planning_saisie.py : repeter).
+        if (window.Udshed.PlanningSaisie) {
+            dialog.$wrapper.find(".modal-footer").prepend(`<button class="btn btn-default btn-repeter"><i class="fa fa-repeat"></i> ${__("Répéter chaque semaine")}</button>`);
+            dialog.$wrapper.find(".btn-repeter").on("click", () => {
+                dialog.hide();
+                Udshed.PlanningSaisie.openRepeter(item, filter, callback);
+            });
+        }
         // Feuille de présence de la séance (modèle éditable) et cahier de texte (udshed/utils/cahier_texte.py).
         dialog.$wrapper.find(".modal-footer").prepend(`
             <button class="btn btn-default btn-feuille-presence"><i class="fa fa-print"></i> ${__("Feuille de présence")}</button>
@@ -362,6 +379,9 @@ window.Udshed.Dialogs = {
             });
         }
         dialog.show();
+        if (window.Udshed.PlanningSaisie) {
+            Udshed.PlanningSaisie.assister(dialog, { filter, day, half: half_day, planning_item: item.name, proposer: false });
+        }
         this._apply_stage_type(dialog);
     },
 

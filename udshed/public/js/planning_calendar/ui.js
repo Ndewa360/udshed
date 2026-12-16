@@ -177,7 +177,7 @@ window.Udshed.UI = {
                                     ? `<span class="planning-item-mode" title="${this._escape(__("Déclarée non faite : pas de pointage automatique"))}">✗ ${__("non faite")}</span>`
                                     : "";
                         return `
-                            <div class="planning-item ${css}${etat}" data-course="${courseData}" ${etat ? 'style="opacity:.55;text-decoration:line-through"' : ""}>
+                            <div class="planning-item ${css}${etat}" data-course="${courseData}"${canEdit && item.name ? ' draggable="true"' : ""} ${etat ? 'style="opacity:.55;text-decoration:line-through"' : ""}>
                                 <div class="planning-item-head">
                                     <span class="planning-item-kind">${this._escape(item.type || "")}</span>
                                     ${modeBadge}${pointage}
@@ -202,7 +202,7 @@ window.Udshed.UI = {
                         </div>`;
                 } else {
                     periodCell = `
-                        <div class="planning-cell ${canEdit ? "" : "readonly"} empty" data-day="${day}" data-half="${this._escape(period.name)}">
+                        <div class="planning-cell ${canEdit ? "" : "readonly"} empty" data-day="${day}" data-half="${this._escape(period.name)}" data-half-libelle="${this._escape(period.libelle)}"${canEdit ? ` title="${this._escape(__("Cliquer (ou Entrée) pour programmer une séance"))}"` : ""}>
                             <div class="no-course">Pas cours</div>
                         </div>`;
                 }

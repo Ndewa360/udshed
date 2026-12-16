@@ -650,9 +650,13 @@ def delete_planning(planning_name, filiere=None, niveau=None):
 	try:
 		planning = frappe.get_doc("Planning Item", planning_name)
 		scope = _verifier_droit_planifier(planning.academic_year, planning.cours, filiere, niveau)
+		# Contenu de la séance, pour pouvoir annuler la suppression (udshed.api.planning_saisie.retablir).
+		from udshed.api.planning_saisie import instantane
+
+		copie = instantane(planning)
 		with planning_permission.as_coordinator(scope):
 			planning.delete(ignore_permissions=True)
-		return True
+		return {"supprimee": planning_name, "instantane": copie}
 	except (frappe.ValidationError, frappe.PermissionError):
 		raise
 	except Exception as exc:

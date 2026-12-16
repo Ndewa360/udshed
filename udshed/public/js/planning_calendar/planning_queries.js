@@ -83,8 +83,6 @@ window.Udshed.PlanningQueries = {
                 // (un cours de tronc commun appartient à plusieurs classes).
                 args: { planning_name: planning_name, filiere: filter.filiere || null, niveau: filter.niveau || null },
                 callback: (response) => {
-                    Udshed.Messages.success(__("Planning supprimé avec succès."));
-                    frappe.utils.play_sound("delete");
                     if (typeof callback_function === "function") callback_function(response.message);
                     resolve(response.message);
                 },

@@ -7,7 +7,9 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
         "/assets/udshed/js/planning_calendar/planning_queries.js",
         "/assets/udshed/js/utils/utils_queries.js",
         "/assets/udshed/js/planning_calendar/ui.js",
-        "/assets/udshed/js/utils/permission.js"
+        "/assets/udshed/js/utils/permission.js",
+        "/assets/udshed/js/planning_calendar/saisie_rapide.js",
+        "/assets/udshed/js/planning_calendar/grille_rapide.js"
     ]).then(async () => {
         const rawUserContext = await Udshed.UtilsQueries.get_data_of_user();
         const userContext = Udshed.Perms.normalizeUserContext(rawUserContext);
@@ -30,6 +32,45 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
         };
         if (!canPlan && !filters.teacher && userContext.teacher) filters.teacher = userContext.teacher;
 
+        // Classe et semaine : celles de l'adresse (favori, lien, rafraîchissement), sinon la dernière consultée.
+        const MEMOIRE = `udshed.planning.${frappe.session.user}`;
+        const memoire = (() => {
+            const url = new URLSearchParams(window.location.search);
+            if (["faculte", "filiere", "niveau", "enseignant", "semaine"].some((k) => url.get(k))) {
+                return { faculty: url.get("faculte"), filiere: url.get("filiere"), niveau: url.get("niveau"),
+                         teacher: url.get("enseignant"), semaine: url.get("semaine") };
+            }
+            try { return JSON.parse(localStorage.getItem(MEMOIRE) || "null") || {}; } catch (e) { return {}; }
+        })();
+        const autorise = (cle, valeur) => {
+            if (!valeur) return false;
+            if (Udshed.Perms.is_admin(userContext)) return true;
+            if (cle === "teacher") return canPlan || (userContext.roles || []).includes("Lecture");
+            const liste = { faculty: userContext.faculty, filiere: userContext.filiere, niveau: userContext.niveau }[cle] || [];
+            return !liste.length || liste.includes(String(valeur));
+        };
+        if (autorise("filiere", memoire.filiere)) {
+            Object.assign(filters, { faculty: autorise("faculty", memoire.faculty) ? memoire.faculty : filters.faculty,
+                                     filiere: memoire.filiere, niveau: autorise("niveau", memoire.niveau) ? memoire.niveau : null,
+                                     teacher: null });
+        } else if (autorise("teacher", memoire.teacher)) {
+            filters.teacher = memoire.teacher;
+        }
+        if (memoire.semaine && !isNaN(new Date(memoire.semaine))) currentWeekStart = Udshed.DateUtils.getMonday(new Date(memoire.semaine));
+
+        function retenirPosition() {
+            const etat = { faculte: filters.faculty, filiere: filters.filiere, niveau: filters.niveau, enseignant: filters.teacher,
+                           semaine: frappe.datetime.obj_to_str(currentWeekStart) };
+            const params = new URLSearchParams();
+            Object.entries(etat).forEach(([k, v]) => { if (v) params.set(k, v); });
+            try {
+                window.history.replaceState(window.history.state, "", `${window.location.pathname}?${params.toString()}`);
+                localStorage.setItem(MEMOIRE, JSON.stringify({ faculty: filters.faculty, filiere: filters.filiere, niveau: filters.niveau,
+                                                               teacher: filters.teacher, semaine: etat.semaine }));
+            } catch (e) { /* stockage indisponible : sans effet sur la page */ }
+        }
+
+        let rapide = null;
         let levelMap = {};
         let academicYearMonths = [];
         let initializing = true;
@@ -94,6 +135,33 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             ]);
             if (request !== filterRequest) return;
             Udshed.UI.show_calendar(calendar_zone, Udshed.UI.get_grid_calendar_item(items, filters, periods), periods, Boolean(filters.teacher), filters, userContext, evenements);
+            if (rapide) rapide.apresRendu();
+            retenirPosition();
+            afficherStages(request);
+        }
+
+        // Après une saisie : la semaine est mise à jour sans écran de chargement ni rechargement des créneaux.
+        async function recharger() {
+            if (!Udshed.Utils.isValidFecthDataFilter(filters)) return;
+            const request = ++filterRequest;
+            const args = {
+                academic_year: filters.academic_year, week_start: frappe.datetime.obj_to_str(currentWeekStart),
+                filiere: filters.filiere || null, niveau: filters.niveau || null, teacher: filters.teacher || null,
+            };
+            let items = [], evenements = [];
+            try {
+                [items, evenements] = await Promise.all([
+                    frappe.xcall("udshed.api.planning_calendar.get_week_planning", { ...args, faculty: filters.faculty || null }),
+                    frappe.xcall("udshed.api.planning_calendar.evenements_semaine", args).catch(() => []),
+                ]);
+            } catch (err) {
+                return refreshAll();
+            }
+            if (request !== filterRequest) return;
+            const defilement = window.scrollY;
+            Udshed.UI.show_calendar(calendar_zone, Udshed.UI.get_grid_calendar_item(items || [], filters, periods), periods, Boolean(filters.teacher), filters, userContext, evenements || []);
+            window.scrollTo(0, defilement);
+            rapide.apresRendu();
             afficherStages(request);
         }
 
@@ -211,7 +279,12 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             Udshed.Dialogs.openRoomsAvailabilityDialog(new Date(currentWeekStart), periods);
         });
 
+        $(`<button class="btn btn-default btn-sm" title="${__("Raccourcis clavier et gestes de la souris")}">${__("Raccourcis")} <kbd>?</kbd></button>`)
+            .prependTo(page.page_actions).on("click", () => rapide && rapide.aide());
+
         if (canPlan) {
+            $(`<button class="btn btn-default btn-sm" title="${__("Choisir une séance puis la poser d'un clic dans plusieurs cases")}">🖌 ${__("Pinceau")} <kbd>P</kbd></button>`)
+                .prependTo(page.page_actions).on("click", () => rapide && rapide.basculerPinceau());
             const btnDupliquer = $(`
                 <button class="btn btn-default btn-sm" id="duplicate-week" title="${__("Copier le planning d'une semaine vers la semaine affichée")}">
                     ${__("Dupliquer une semaine")}
@@ -355,34 +428,19 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             if (Number.isFinite(value)) currentWeekStart = new Date(value);
             await refreshAll();
         });
-        grid_wrapper.on("click", ".planning-cell", function (event) {
-            const evenement = $(event.target).closest("[data-evenement]").data("evenement");
-            if (evenement) {
-                if (frappe.model.can_read("Evenement")) frappe.set_route("Form", "Evenement", evenement);
-                return;
-            }
-            // Case occupée par un événement : seules les séances déjà effectuées y restent modifiables.
-            const occupe = $(this).data("occupe");
-            if (occupe && !$(event.target).closest(".planning-item").length) {
-                Udshed.Messages.warning(__("Créneau occupé par l'événement « {0} » : aucun cours ne peut y être programmé.", [String(occupe)]));
-                return;
-            }
-            if (!Udshed.Perms.user_can_edit_planning_cell(filters, userContext)) {
-                Udshed.Messages.warning(__("Vous n'avez pas le droit de modifier ce créneau."));
-                return;
-            }
-            const day = { Monday: 0, Tuesday: 1, Wednesday: 2, Thursday: 3, Friday: 4, Saturday: 5, Sunday: 6 }[$(this).data("day")];
-            const cellDate = new Date(currentWeekStart);
-            cellDate.setDate(cellDate.getDate() + day);
-            const half = $(this).data("half");
-            const halfLibelle = $(this).data("half-libelle");
-            const selectedItem = $(event.target).closest(".planning-item");
-            const courseData = selectedItem.length ? selectedItem.data("course") : $(this).data("course");
-            if (courseData && courseData.item && courseData.item.name) {
-                Udshed.Dialogs.openEditPlanningDialog(filters, cellDate, half, halfLibelle, courseData, userContext, refreshAll);
-            } else {
-                Udshed.Dialogs.openCreatePlanningDialog(filters, cellDate, half, halfLibelle, userContext, refreshAll);
-            }
+        // Clic sur une case, clavier, glisser-déposer, pinceau, copier-coller, annulation (grille_rapide.js).
+        rapide = Udshed.GrilleRapide.installer({
+            wrapper: grid_wrapper,
+            zone: calendar_zone,
+            userContext,
+            filters: () => filters,
+            semaine: () => currentWeekStart,
+            periodes: () => periods,
+            recharger,
+            semainePrecedente: () => grid_wrapper.find("#prev-week").trigger("click"),
+            semaineSuivante: () => grid_wrapper.find("#next-week").trigger("click"),
+            aujourdhui: () => grid_wrapper.find("#today-week").trigger("click"),
         });
+        rapide.apresRendu();
     });
 };

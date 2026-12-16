@@ -277,9 +277,16 @@ def make_session_examen_note(
     return doc
 
 
-def autoriser_dimanche():
-    """Rend le dimanche planifiable : pour les tests dont les dates dépendent du jour d'exécution."""
-    frappe.db.set_single_value("Udshed Setting", "inclure_dimanche_planning", 1)
+def autoriser_dimanche(classe):
+    """Rend le dimanche planifiable pour toute une classe de tests dont les dates dépendent du jour d'exécution.
+
+    Simulé (et non enregistré dans les réglages) : le retour arrière de la base après chaque test ne l'annule
+    pas, et il cesse à la fin de la classe."""
+    from unittest.mock import patch
+
+    simulation = patch("udshed.utils.jours_planning.inclure_dimanche", return_value=True)
+    simulation.start()
+    classe.addClassCleanup(simulation.stop)
 
 
 def make_planning_item(
