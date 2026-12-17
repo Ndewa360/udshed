@@ -2,13 +2,14 @@
 
 *Ordre de réalisation proposé. Rien ici ne change le comportement d'un site où tous les modules sont actifs.*
 
-## Étape 1 — Ranger les briques communes dans le socle
+## Étape 1 — Rattacher les briques communes au socle ✅
 
-Déplacer les éléments du point a du document 1 : périmètres, classes et cours liés, types de séance,
-jours, créneaux et salles, moteur des modèles de documents, calcul des acquis. Les anciens chemins Python
-restent valables (simple renvoi) pour ne rien casser.
+Les éléments du point a du document 1 (périmètres du planning, types de séance, jours, créneaux,
+bâtiments et salles, calendriers, moteur des modèles de documents, calcul des acquis) restent **où ils
+sont** : aucun fichier n'est déplacé. Le registre des modules (étape 2) les rattache simplement au socle,
+ce qui évite de casser des chemins Python, des imports et des tâches planifiées.
 
-## Étape 2 — Un registre des modules
+## Étape 2 — Un registre des modules ✅
 
 Un fichier unique, `udshed/modules.py`, décrit chaque module : son code (`admission`, `planning`…),
 son nom, ses prérequis, et ce qui lui appartient (DocTypes, pages, rapports, modules Python, entrées de
@@ -16,7 +17,7 @@ menu, tâches planifiées, règles de notification, pages web).
 
 Une fonction `module_actif("finances")` répond à la question partout dans le code.
 
-## Étape 3 — La licence
+## Étape 3 — La licence ✅
 
 ### Contenu d'une clé
 
@@ -48,11 +49,17 @@ Un texte signé contient :
 - `--modules admission,planning` reproduit un client qui n'a que ces modules.
 - Les tests créent leur propre paire de clés temporaire.
 
-### À l'expiration : blocage
+### À l'échéance : grâce de 30 jours, puis lecture seule
 
-Le desk affiche une page « Licence expirée », avec le moyen de saisir une nouvelle clé. Les comptes
-« System Manager » gardent l'accès à cette page. Les pages publiques (candidatures, babillard,
-vérification d'un acte) affichent un message d'indisponibilité.
+| Période | Ce qui se passe |
+|---|---|
+| 30 jours avant l'échéance | bandeau d'information et rappels aux responsables |
+| De l'échéance à J+30 | bandeau d'avertissement partout, rappels ; tout fonctionne encore |
+| Après J+30 | **lecture seule** : tout reste consultable, aucune donnée d'Udshed ne peut être créée, modifiée ou supprimée ; bandeau partout |
+
+En lecture seule, le contrôle se fait au plus bas niveau : toute écriture dans une table d'Udshed est
+refusée, quel que soit le chemin (formulaire, écran, import, tâche planifiée). Seuls l'écran de licence
+et la connexion restent possibles. Une nouvelle clé valide lève la lecture seule immédiatement.
 
 ## Étape 4 — Couper un module
 
@@ -94,12 +101,63 @@ Aucune donnée nominative ne sort du site client.
 
 Chez un client qui s'héberge lui-même, le code Python est lisible sur son serveur : quelqu'un de
 déterminé pourrait modifier la vérification. La signature empêche de **fabriquer** une clé, pas de
-**retirer** le contrôle du code. Les protections possibles sont la compilation du code de licence
-(Cython) et le contrat de licence. Elles ne sont pas prévues dans ces étapes.
+**retirer** le contrôle du code. La compilation du code de licence (Cython) le rend nettement plus
+difficile à modifier ; le contrat de licence couvre le reste.
 
-## Décisions à prendre avant de coder
+## Décisions (17 décembre 2026)
 
-1. Valider le découpage (document 2).
-2. **Délai de grâce** à l'expiration (par exemple 15 jours d'avertissement avant le blocage), ou blocage immédiat ?
-3. **Blocage total**, ou **lecture seule** (consultation possible, plus aucune saisie) ?
-4. Faut-il compiler le code de licence (point « Limite à connaître ») ?
+1. **Découpage** : validé tel que proposé au document 2.
+2. **Échéance** : rappels pendant les 30 jours qui précèdent l'échéance, puis **30 jours de grâce**
+   avec avertissements, puis passage en **lecture seule**.
+3. **Lecture seule** (et non blocage total) : tout reste consultable, plus aucune saisie dans Udshed ;
+   un bandeau et des notifications le signalent **partout** (desk, espaces étudiant et enseignant, pages
+   publiques, e-mails aux responsables). Les System Managers peuvent toujours saisir une nouvelle clé.
+4. **Compilation** du code de licence : oui, au moment de livrer une version aux clients ; en
+   développement, le code reste en Python lisible.
+5. **Pas de déplacement de fichiers** : les briques communes sont rattachées au socle par le registre.
+
+## Réalisé (étapes 1 à 3)
+
+| Élément | Où |
+|---|---|
+| Registre des modules, `module_actif()`, prérequis | `udshed/modules.py` |
+| Vérification Ed25519 hors ligne (à compiler) | `udshed/licence/verification.py` |
+| Fabrication des clés (propriétaire, équipe) | `udshed/licence/signature.py` |
+| État, calendrier de l'échéance, cache, installation | `udshed/licence/__init__.py` |
+| Lecture seule au niveau SQL (`before_request`, `before_job`) | `udshed/licence/garde.py` |
+| Rappels J-30, J-7, J0, J+15, J+30 ; tâches planifiées suspendues en lecture seule | `udshed/licence/taches.py` |
+| Bandeau (desk et pages publiques), écran « Licence Udshed » | `public/js/udshed/licence.js`, DocType `Licence Udshed` |
+| Commandes bench | `udshed/commands/__init__.py` |
+| Compilation pour les livraisons | `scripts/compiler_licence.sh` |
+| Tests | `udshed/udshed/tests/test_licence.py` |
+
+### Clés
+
+- **Développement** : la clé secrète est dans `~/.config/udshed/cle_developpement.pem`, hors du dépôt.
+  Elle se transmet à l'équipe par un canal privé. La variable `UDSHED_CLE_DEV` permet d'indiquer un
+  autre chemin.
+- **Production** : le propriétaire la génère seul, sur sa machine :
+  `bench udshed-licence-generer-cles --type production --dossier <dossier privé>`.
+  Il colle ensuite la clé publique affichée dans `CLES_PUBLIQUES` (`udshed/licence/verification.py`).
+  Tant qu'elle manque, aucune licence de production n'est acceptée.
+
+### Commandes
+
+```
+bench --site udm.localhost udshed-licence-dev [--modules admission,planning] [--jours 365]
+bench --site <site> udshed-licence-etat
+bench --site <site> udshed-licence-installer "UDSHED1.…"
+bench udshed-licence-generer-cles --type production --dossier <dossier privé>
+bench udshed-licence-signer --cle-secrete <pem> --client "…" --domaines a.cm,*.b.cm \
+      --modules tous --echeance 2027-12-31 [--sans-filigrane]
+scripts/compiler_licence.sh <copie de livraison> [python du serveur client]
+```
+
+### À savoir
+
+- Un site sans clé entre en grâce le jour de la migration qui installe la licence. Il passe en
+  **lecture seule 30 jours plus tard**. Il faut installer une clé avant ce délai, y compris une clé de
+  développement sur les sites locaux.
+- Une licence peut retirer la marque Udshed des documents (`--sans-filigrane`). La marque revient en
+  lecture seule.
+- Le module compilé dépend de la version de Python du serveur client (par exemple 3.14, x86_64).

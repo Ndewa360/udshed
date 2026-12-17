@@ -1,7 +1,10 @@
 import frappe
 from frappe.utils import getdate, nowdate
 
+from udshed.licence.taches import hors_lecture_seule
 
+
+@hors_lecture_seule
 def daily():
 	"""Daily scheduled task to update session statuses based on dates."""
 	update_session_statuses()

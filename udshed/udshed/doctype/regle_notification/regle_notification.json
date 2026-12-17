@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Regle Notification",
  "owner": "Administrator",
- "modified": "2026-11-28 15:00:00.000000",
+ "modified": "2026-12-17 12:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "code",
@@ -52,7 +52,7 @@
    "fieldname": "categorie",
    "fieldtype": "Select",
    "label": "Catégorie",
-   "options": "Admission\nScolarité\nEnseignement\nÉvaluations\nRésultats\nPilotage\nFinances\nAssiduité\nStages",
+   "options": "Admission\nScolarité\nEnseignement\nÉvaluations\nRésultats\nPilotage\nFinances\nAssiduité\nStages\nPlateforme",
    "in_list_view": 1,
    "in_standard_filter": 1
   },

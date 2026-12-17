@@ -164,7 +164,12 @@ jinja = {
 # before_install = "udshed.install.before_install"
 after_install = "udshed.scripts.install.after_install"
 # Règles de notification du catalogue créées si absentes (jamais écrasées).
-after_migrate = ["udshed.notifications.synchroniser_catalogue", "udshed.utils.session_academique.assurer_menu"]
+after_migrate = [
+	"udshed.notifications.synchroniser_catalogue",
+	"udshed.utils.session_academique.assurer_menu",
+	# Début des 30 jours de grâce si aucune clé valide n'est installée (udshed/licence).
+	"udshed.licence.assurer_premiere_absence",
+]
 
 # Uninstallation
 # ------------
@@ -288,7 +293,12 @@ standard_queries = {"Field of study Level": "udshed.api.reference.niveaux_query"
 # Année académique de travail, fixée pour la session (udshed.utils.session_academique).
 # extend_bootinfo (recalculé à chaque chargement) et non boot_session : Frappe met le boot en
 # cache par utilisateur, alors que l'année dépend de la session.
-extend_bootinfo = ["udshed.utils.session_academique.boot", "udshed.utils.jours_planning.boot"]
+extend_bootinfo = [
+	"udshed.utils.session_academique.boot",
+	"udshed.utils.jours_planning.boot",
+	# Bandeau de licence et modules actifs (udshed/licence).
+	"udshed.licence.api.boot",
+]
 on_logout = "udshed.utils.session_academique.effacer_session"
 # Menu du profil : changer d'année de travail sans se déconnecter.
 standard_navbar_items = [
@@ -353,7 +363,9 @@ doc_events = {
 
 scheduler_events = {
 	"daily": [
-		"udshed.udshed.tasks.daily"
+		"udshed.udshed.tasks.daily",
+		# Licence : première absence de clé et rappels d'échéance (J-30, J-7, J0, J+15, J+30).
+		"udshed.licence.taches.quotidien",
 	],
 	"hourly": [
 		# Publications programmées (décision prise d'avance par la scolarité ou le doyen).
@@ -397,12 +409,13 @@ ignore_links_on_delete = ["Journal Notification", "Jalon Academique"]
 
 # Request Events
 # ----------------
-# before_request = ["udshed.utils.before_request"]
+# Licence : après le délai de grâce, toute écriture dans les tables d'Udshed est refusée.
+before_request = ["udshed.licence.garde.avant_requete"]
 # after_request = ["udshed.utils.after_request"]
 
 # Job Events
 # ----------
-# before_job = ["udshed.utils.before_job"]
+before_job = ["udshed.licence.garde.avant_tache"]
 # after_job = ["udshed.utils.after_job"]
 
 # User Data Protection

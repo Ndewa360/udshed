@@ -7,9 +7,8 @@ Tous les documents générés à partir d'un modèle portent :
   - le logo d'Udshed en filigrane ;
   - en bas de page, la mention « Document généré par Udshed — contact@ndewa-360.com ».
 
-Ces marques ne se retirent qu'avec une clé d'activation payée (chantier à venir : la vérification
-de la clé remplacera `filigrane_retire()`). En attendant, elles sont toujours présentes et ne se
-règlent pas depuis les modèles.
+Ces marques ne se retirent qu'avec une licence valide qui le prévoit (« sans_filigrane », voir
+udshed/licence). Elles ne se règlent pas depuis les modèles.
 """
 
 import frappe
@@ -19,8 +18,13 @@ LOGO_UDSHED = ("udshed", "public", "images", "logo1.png")
 
 
 def filigrane_retire():
-	"""Vrai seulement avec une clé d'activation valide (non disponible pour l'instant)."""
-	return False
+	"""Vrai seulement avec une licence valide qui retire la marque (hors lecture seule)."""
+	try:
+		from udshed.licence import filigrane_retire as par_licence
+
+		return par_licence()
+	except Exception:
+		return False
 
 
 def logo_udshed():

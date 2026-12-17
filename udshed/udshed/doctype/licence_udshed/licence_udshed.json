@@ -1,0 +1,61 @@
+{
+ "actions": [],
+ "creation": "2026-12-17 12:00:00.000000",
+ "description": "Clé de licence d'Udshed : modules activés et échéance.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "apercu",
+  "section_technique",
+  "cle_chiffree",
+  "premiere_absence"
+ ],
+ "fields": [
+  {
+   "fieldname": "apercu",
+   "fieldtype": "HTML",
+   "label": "Licence"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_technique",
+   "fieldtype": "Section Break",
+   "label": "Détails techniques"
+  },
+  {
+   "fieldname": "cle_chiffree",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "label": "Clé (chiffrée)",
+   "read_only": 1
+  },
+  {
+   "description": "Début des 30 jours de grâce quand aucune clé valide n'est installée.",
+   "fieldname": "premiere_absence",
+   "fieldtype": "Date",
+   "label": "Première absence de clé valide",
+   "read_only": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "hide_toolbar": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-17 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Udshed",
+ "name": "Licence Udshed",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

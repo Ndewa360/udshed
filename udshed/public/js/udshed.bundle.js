@@ -2,6 +2,7 @@ import "./udshed/session_academique.js";
 import "./udshed/envois.js";
 import "./udshed/notes.js";
 import "./udshed/evenements.js";
+import "./udshed/licence.js";
 
 window.Udshed = window.Udshed || {};
 

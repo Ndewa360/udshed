@@ -162,4 +162,8 @@ CATALOGUE = {
 								canaux=(A, E, S), obligatoire=1, destinataires="Étudiant (parents en copie)"),
 	"mesure_disciplinaire": dict(libelle="Sanction ou récompense", categorie="Assiduité", canaux=(A, E),
 								 obligatoire=1, destinataires="Étudiant (parents en copie pour une sanction)"),
+	# ------------------------------------------------------------ Plateforme
+	"licence_echeance": dict(libelle="Licence d'Udshed : échéance, grâce, lecture seule", categorie="Plateforme",
+							 canaux=(A, E), obligatoire=1,
+							 destinataires="Administrateurs système (J-30, J-7, J0, J+15, J+30)"),
 }

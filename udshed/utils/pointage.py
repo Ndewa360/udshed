@@ -20,6 +20,8 @@ from datetime import datetime, timedelta
 import frappe
 from frappe.utils import getdate
 
+from udshed.licence.taches import hors_lecture_seule
+
 STATUT_AUTO = "auto"
 STATUTS = ("Non fait", "Fait", "Annulée")
 
@@ -69,6 +71,7 @@ def pointer_semaine(aujourd_hui=None):
 	return len(noms)
 
 
+@hors_lecture_seule
 def tache_dimanche():
 	"""Tâche planifiée (dimanche 23 h, cf. hooks.scheduler_events)."""
 	nombre = pointer_semaine()

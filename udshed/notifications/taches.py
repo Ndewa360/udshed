@@ -11,6 +11,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_to_date, cint, format_date, get_datetime, getdate, now_datetime, nowdate
 
+from udshed.licence.taches import hors_lecture_seule
 from udshed.notifications import emettre, envoyer_resumes
 from udshed.notifications.attentes import daa, doyens, enseignants_du_cours, relancer, utilisateur_etudiant
 from udshed.notifications.evenements import etudiants_du_cours, users_etudiants
@@ -37,16 +38,19 @@ def quotidien():
 		frappe.db.commit()
 
 
+@hors_lecture_seule
 def horaire():
 	_sur(publications_programmees)
 	frappe.db.commit()
 
 
+@hors_lecture_seule
 def hebdomadaire():
 	_sur(resumes_direction)
 	frappe.db.commit()
 
 
+@hors_lecture_seule
 def planning_hebdomadaire(jour=None):
 	"""Vendredi : le planning de la semaine suivante part aux enseignants de chaque classe,
 	si l'envoi automatique est activé dans les réglages (sinon l'envoi reste manuel)."""

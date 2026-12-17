@@ -1,0 +1,77 @@
+// Copyright (c) 2026, Cédric Nguendap Bedjama and contributors
+// For license information, please see license.txt
+
+// Écran de la licence : état, modules, échéance ; saisie et retrait de la clé.
+(function () {
+	const esc = (v) => frappe.utils.escape_html(v === null || v === undefined ? "" : String(v));
+	const STATUTS = {
+		valide: [__("Valide"), "green"],
+		rappel: [__("Échéance proche"), "orange"],
+		grace: [__("Délai de grâce"), "orange"],
+		lecture_seule: [__("Lecture seule"), "red"],
+	};
+	const CAUSES = { absente: __("aucune clé"), invalide: __("clé non valide"), expiree: __("clé expirée") };
+
+	function rendre(frm, d) {
+		const [libelle, couleur] = STATUTS[d.statut] || [d.statut, "gray"];
+		const ligne = (titre, valeur) => valeur ? `<tr><th style="width:35%">${esc(titre)}</th><td>${valeur}</td></tr>` : "";
+		const modules = (d.modules_detail || []).map((m) => `<tr>
+			<td>${esc(m.nom)}${m.prerequis.length ? `<div class="small text-muted">${__("Nécessite")} : ${esc(m.prerequis.join(", "))}</div>` : ""}</td>
+			<td class="text-right"><span class="indicator-pill ${m.actif ? "green" : "gray"}">${m.actif ? __("Actif") : __("Non inclus")}</span></td>
+		</tr>`).join("");
+		const html = `
+			${d.message ? `<div class="alert alert-${d.statut === "lecture_seule" ? "danger" : "warning"}">${esc(d.message)}</div>` : ""}
+			<table class="table table-bordered small">
+				${ligne(__("État"), `<span class="indicator-pill ${couleur}">${esc(libelle)}</span>${d.cause ? ` <span class="text-muted">(${esc(CAUSES[d.cause] || d.cause)})</span>` : ""}`)}
+				${ligne(__("Client"), esc(d.client))}
+				${ligne(__("Type"), esc(d.type === "developpement" ? __("Développement (sites locaux seulement)") : d.type === "production" ? __("Production") : ""))}
+				${ligne(__("Numéro"), esc(d.numero))}
+				${ligne(__("Domaines"), esc((d.domaines || []).join(", ")))}
+				${ligne(__("Échéance"), d.echeance ? esc(frappe.datetime.str_to_user(d.echeance)) : (d.client ? __("Illimitée") : ""))}
+				${ligne(__("Lecture seule à partir du"), d.statut !== "valide" && d.fin_grace ? esc(frappe.datetime.str_to_user(d.fin_grace)) : "")}
+			</table>
+			<h6 class="mt-4">${__("Modules")}</h6>
+			<table class="table table-bordered small">
+				<tr><td>${__("Socle académique")}</td><td class="text-right"><span class="indicator-pill green">${__("Toujours actif")}</span></td></tr>
+				${modules}
+			</table>`;
+		frm.get_field("apercu").$wrapper.html(html);
+	}
+
+	function charger(frm) {
+		frappe.call("udshed.licence.api.detail").then((r) => rendre(frm, r.message || {}));
+	}
+
+	function saisir(frm) {
+		const d = new frappe.ui.Dialog({
+			title: __("Saisir une clé de licence"),
+			fields: [{ fieldname: "cle", fieldtype: "Small Text", label: __("Clé"), reqd: 1,
+				description: __("Collez la clé reçue (elle commence par UDSHED1.).") }],
+			primary_action_label: __("Vérifier et installer"),
+			primary_action(v) {
+				frappe.call({ method: "udshed.licence.api.installer", args: { cle: v.cle }, freeze: true })
+					.then((r) => {
+						d.hide();
+						rendre(frm, r.message || {});
+						frappe.show_alert({ message: __("Licence installée."), indicator: "green" });
+						setTimeout(() => window.location.reload(), 1200);
+					});
+			},
+		});
+		d.show();
+	}
+
+	frappe.ui.form.on("Licence Udshed", {
+		refresh(frm) {
+			frm.disable_save();
+			charger(frm);
+			frm.add_custom_button(__("Saisir une clé"), () => saisir(frm)).addClass("btn-primary");
+			frm.add_custom_button(__("Retirer la clé"), () => {
+				frappe.confirm(__("Retirer la clé ? Le site passera en délai de grâce, puis en lecture seule."), () => {
+					frappe.call({ method: "udshed.licence.api.retirer", freeze: true })
+						.then((r) => rendre(frm, r.message || {}));
+				});
+			});
+		},
+	});
+})();
