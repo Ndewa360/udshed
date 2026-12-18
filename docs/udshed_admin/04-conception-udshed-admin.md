@@ -69,10 +69,33 @@ activité, échéance, sites muets depuis plus de 7 jours.
 
 ## Ordre de réalisation
 
-1. Créer l'application et le site `admin.localhost`.
-2. DocTypes Client Udshed, Site Client, Licence Émise ; émission signée.
+1. Créer l'application et le site `admin.localhost`. ✅
+2. DocTypes Client Udshed, Site Client, Licence Client ; émission signée. ✅
 3. Livraison : `licence_courante` côté admin, tâche quotidienne et réglage côté Udshed, bouton
-   « Envoyer maintenant ».
-4. Relevé des indicateurs et tableau de bord.
-5. Procédure de création d'un site hébergé.
+   « Envoyer au site ». ✅
+4. Relevé des indicateurs ✅ ; tableau de bord : *à faire*.
+5. Procédure de création d'un site hébergé. ✅
 6. (Plus tard) page publique, contact, demande de démo.
+
+## Réalisé (18 décembre 2026)
+
+| Élément | Où (`apps/udshed_admin/udshed_admin/`) |
+|---|---|
+| Clients, sites (domaines normalisés, procédure d'installation) | DocTypes `Client Udshed`, `Site Client` |
+| Licences : signée à l'enregistrement, précédente « Remplacée », Renouveler, Envoyer au site, Révoquer, Copier la clé | DocType `Licence Client` |
+| Clés secrètes (production : `udshed_cle_secrete_production` ; développement : clé de l'équipe) | `cles.py` |
+| Relève par les sites : `udshed_admin.api.licence_courante` (public, limité en débit) | `api.py` |
+| Relevés d'indicateurs : tâche quotidienne, bouton « Relever les indicateurs » | `releves.py`, DocType `Releve Indicateurs` |
+| Barre latérale « Centre Udshed », dock, tuile de l'écran des applications | `udshed_admin/sidebar`, `dock`, `hooks.py` |
+| Rôles « Administrateur Udshed » (tout) et « Commercial Udshed » (lecture des licences) | permissions des DocTypes |
+| Tests | `tests/test_centre.py` |
+
+Essai de bout en bout en HTTP réel (`admin.localhost` → `test.localhost`, clé de développement) :
+envoi et installation, relève d'une licence plus récente par le client, relève répétée sans effet,
+relevé des indicateurs, demande falsifiée refusée (403, erreur notée sur le site), révocation (le
+client garde sa clé jusqu'à l'échéance). Écrans vérifiés dans un navigateur avec un compte qui n'a que
+le rôle « Administrateur Udshed ».
+
+**Révocation** : la vérification des clés se fait hors ligne. Révoquer empêche seulement le centre de
+livrer la clé ; un site qui l'a déjà la garde jusqu'à son échéance. Pour couper plus tôt, émettre des
+licences courtes (un an) et les renouveler.
