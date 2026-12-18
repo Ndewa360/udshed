@@ -61,7 +61,7 @@ En lecture seule, le contrôle se fait au plus bas niveau : toute écriture dans
 refusée, quel que soit le chemin (formulaire, écran, import, tâche planifiée). Seuls l'écran de licence
 et la connexion restent possibles. Une nouvelle clé valide lève la lecture seule immédiatement.
 
-## Étape 4 — Couper un module
+## Étape 4 — Couper un module ✅
 
 1. **Menus** : au chargement du desk, retirer les entrées des modules coupés des barres latérales,
    du dock, de l'accueil et des espaces étudiant et enseignant.
@@ -76,6 +76,34 @@ et la connexion restent possibles. Une nouvelle clé valide lève la lecture seu
 5. **Appels facultatifs entre modules** (point e du document 1) : sans Finances, pas de frais ni de
    blocage pour impayés ; sans Stages, pas de fiche de stage ; etc.
 
+### Réalisé
+
+| Élément | Où |
+|---|---|
+| Ce qui appartient à chaque module : DocTypes, fonctions, pages, pages web, règles de notification, réglages | `udshed/modules.py` |
+| Menus : barres latérales, dock et accueil filtrés au chargement | `udshed/licence/acces.py` (`filtrer_boot`) |
+| Contrôle central : fonctions, DocTypes, pages du desk, pages web | `udshed/licence/acces.py` (`avant_requete`) |
+| Appels facultatifs : `@si_module("finances")`, etc. | `udshed/modules.py` (`si_module`) |
+| Règles de notification et file « À faire » d'un module coupé ignorées | `notifications/__init__.py`, `notifications/attentes.py` |
+| Réglages masqués, onglets de l'espace étudiant, tickets des enseignants | JS (`Udshed.module_actif`) |
+| Accueil public sans campagne ni candidature quand l'Admission est coupée | `utils/campagne.py`, `fixtures/web_page.json` |
+| Tests | `udshed/udshed/tests/test_modules_coupes.py` |
+
+Ce que fait chaque garde quand son module est coupé :
+
+| Module coupé | Effet |
+|---|---|
+| Finances | ni échéances créées à l'inscription, ni blocage pour impayés, ni retards, moratoires ou tickets ; pas d'onglet « Mes frais » ni de tickets dans l'espace enseignant |
+| Planning | pas d'emploi du temps ni d'événements (les salles ne sont plus bloquées par un événement), pas de rappel de cahier de texte, pas d'envoi du planning, pas de pointage du dimanche ; pas d'onglets « Mon planning » ni « Événements » dans l'espace étudiant |
+| Stages | pas de rappel de soutenance ; les fiches de stage disparaissent des documents de l'étudiant |
+| Partenariats | l'affectation d'un vacataire n'est plus contrôlée par son dossier |
+| Pilotage | pas de résumés hebdomadaires de la direction |
+| Admission | pas de relance des admis ; accueil public sans candidature, pages `/candidature`, `/mon-dossier` et `/inscription-form` refusées |
+
+Une fonction qui sert les deux côtés est rattachée au module voulu, fonction par fonction. Par exemple,
+`api/inscription.py` contient à la fois la finalisation par l'admis (Admission) et la liste des
+inscriptions (socle).
+
 ## Étape 5 — Indicateurs pour `udshed_admin`
 
 Une fonction publiée, protégée par une signature partagée avec le site du propriétaire, renvoie
@@ -85,11 +113,14 @@ Aucune donnée nominative ne sort du site client.
 
 ## Étape 6 — Tests
 
-1. **Test d'architecture** : la cartographie du document 1, rejouée à chaque fois.
-2. **La suite complète avec chaque module coupé**, l'un après l'autre.
+1. **Test d'architecture** : la cartographie du document 1, rejouée à chaque fois. *En partie fait* :
+   le registre est vérifié (chaque DocType, fonction, page, règle et réglage existe).
+2. **La suite complète avec chaque module coupé**, l'un après l'autre. *À faire* : les tests propres à
+   un module échoueront forcément quand il est coupé ; il faudra n'y passer que les tests du socle.
 3. **Tests de licence** : clé valide, falsifiée, expirée, mauvais domaine, clé de développement sur un
-   vrai domaine, module absent de la clé.
-4. **Essai dans un navigateur** avec un site de démonstration limité à deux modules.
+   vrai domaine, module absent de la clé. ✅
+4. **Essai dans un navigateur** avec un site de démonstration limité à deux modules. ✅ (Admission et
+   Planning : accueil, dock, page et liste refusées, réglages masqués, accueil public.)
 
 ## Ce qui ne change pas
 

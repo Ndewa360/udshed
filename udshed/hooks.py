@@ -298,6 +298,8 @@ extend_bootinfo = [
 	"udshed.utils.jours_planning.boot",
 	# Bandeau de licence et modules actifs (udshed/licence).
 	"udshed.licence.api.boot",
+	# Modules coupés : leurs entrées disparaissent des menus et de l'accueil.
+	"udshed.licence.acces.filtrer_boot",
 ]
 on_logout = "udshed.utils.session_academique.effacer_session"
 # Menu du profil : changer d'année de travail sans se déconnecter.
@@ -410,7 +412,8 @@ ignore_links_on_delete = ["Journal Notification", "Jalon Academique"]
 # Request Events
 # ----------------
 # Licence : après le délai de grâce, toute écriture dans les tables d'Udshed est refusée.
-before_request = ["udshed.licence.garde.avant_requete"]
+# Modules coupés : fonctions, DocTypes, pages du desk et pages web refusés (un seul contrôle).
+before_request = ["udshed.licence.garde.avant_requete", "udshed.licence.acces.avant_requete"]
 # after_request = ["udshed.utils.after_request"]
 
 # Job Events

@@ -19,6 +19,7 @@ from frappe import _
 from frappe.utils import add_days, cint, flt, getdate, nowdate
 
 from udshed.notifications import emettre
+from udshed.modules import si_module
 
 DAA = "Directeur des Affaires Académiques"
 MOYENS = ("Orange Money", "MTN Mobile Money", "Banque", "Microfinance", "Espèces")
@@ -270,6 +271,7 @@ def perimetre_proprietaire(doc):
 				or (doc.teacher and doc.teacher == perimetre_hooks._teacher_de(user)))
 
 
+@si_module("finances")
 def expirer_tickets(jour=None):
 	jour = getdate(jour or nowdate())
 	noms = frappe.get_all("Ticket Paiement", filters={"statut": "Émis", "date_limite": ["<", jour]}, pluck="name")

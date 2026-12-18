@@ -198,4 +198,29 @@ def licence_signer(cle_secrete, client, domaines, modules, echeance, type_cle, n
 			   f"échéance : {contenu['echeance'] or 'illimitée'}", err=True)
 
 
-commands = [licence_dev, licence_installer, licence_etat, licence_generer_cles, licence_signer]
+@click.command("udshed-indicateurs")
+@click.option("--cle-secrete", required=True, help="Fichier PEM de la clé secrète du propriétaire.")
+@click.option("--url", required=True, help="Adresse du site client, par exemple https://scolarite.univ-x.cm")
+@click.option("--site", default=None, help="Nom du site Frappe s'il diffère de l'hôte de l'adresse.")
+def indicateurs(cle_secrete, url, site):
+	"""Interroge un site client et affiche ses indicateurs agrégés (côté propriétaire)."""
+	import json
+	from urllib.parse import urlparse
+
+	import requests
+
+	from udshed.licence import signature
+	from udshed.licence.indicateurs import signer_demande
+
+	hote = site or urlparse(url).hostname
+	params = signer_demande(signature.charger_secrete(cle_secrete), hote)
+	# --site : le site est désigné par l'en-tête Host (adresse IP, tunnel, réseau interne…).
+	entetes = {"Host": site} if site else {}
+	r = requests.get(url.rstrip("/") + "/api/method/udshed.licence.indicateurs.lire", params=params,
+					 headers=entetes, timeout=30)
+	if not r.ok:
+		raise click.ClickException(f"Réponse {r.status_code} : {r.text[:300]}")
+	click.echo(json.dumps(r.json().get("message"), ensure_ascii=False, indent=2))
+
+
+commands = [licence_dev, licence_installer, licence_etat, licence_generer_cles, licence_signer, indicateurs]

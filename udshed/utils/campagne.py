@@ -153,7 +153,13 @@ def infos_publiques():
 			etat = "a_venir"
 		else:
 			etat = "close"
+	from udshed.modules import module_actif
+
+	if not module_actif("admission"):
+		return {"etablissement": etablissement(), "campagne": None, "etat": "aucune", "admission": False,
+				"route_candidature": ""}
 	return {
+		"admission": True,
 		"etablissement": etablissement(),
 		"campagne": {
 			"name": campagne.name,

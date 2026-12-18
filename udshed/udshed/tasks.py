@@ -2,6 +2,7 @@ import frappe
 from frappe.utils import getdate, nowdate
 
 from udshed.licence.taches import hors_lecture_seule
+from udshed.modules import si_module
 
 
 @hors_lecture_seule
@@ -26,6 +27,7 @@ def rappeler_saisie_notes():
 		frappe.log_error(title="udshed: rappel de saisie des notes")
 
 
+@si_module("admission")
 def relancer_admissions():
 	"""Concours : relance les admis qui n'ont pas finalisé et libère les places
 	expirées au profit de la liste d'attente (udshed/api/concours_finalisation.py).

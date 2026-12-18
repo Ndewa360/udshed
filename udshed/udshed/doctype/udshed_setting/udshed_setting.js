@@ -5,6 +5,9 @@
 frappe.ui.form.on("Udshed Setting", {
 	refresh: (frm) => {
 		apercu_matricule(frm);
+		// Réglages des modules non inclus dans la licence : masqués (les valeurs sont conservées).
+		const masques = (frappe.boot.udshed_licence && frappe.boot.udshed_licence.reglages_masques) || [];
+		masques.forEach((champ) => frm.fields_dict[champ] && frm.set_df_property(champ, "hidden", 1));
 		if (frappe.user.has_role("System Manager")) {
 			// Module du paquet udshed.bundle.js, chargé à la demande s'il manque (paquet pas encore recompilé).
 			frm.add_custom_button(__("Diagnostic des e-mails"), () => {

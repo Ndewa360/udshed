@@ -1,6 +1,17 @@
 // Bandeau de licence, partout : desk (frappe.boot.udshed_licence) et pages web (etat_public).
 // Rien ne s'affiche quand la licence est valide. Le rappel d'échéance n'est montré qu'aux
 // administrateurs système ; la grâce et la lecture seule le sont à tous.
+// Udshed.module_actif("finances") : vrai si le module est inclus dans la licence (vrai par défaut,
+// faute d'information). Les écrans s'en servent pour masquer ce qui relève d'un module coupé.
+(function () {
+	if (typeof window === "undefined") return;
+	window.Udshed = window.Udshed || {};
+	window.Udshed.module_actif = function (code) {
+		const l = window.frappe && frappe.boot && frappe.boot.udshed_licence;
+		return !l || !Array.isArray(l.modules) || code === "socle" || l.modules.includes(code);
+	};
+})();
+
 (function () {
 	if (typeof window === "undefined" || window.__udshedBandeauLicence) return;
 	window.__udshedBandeauLicence = true;

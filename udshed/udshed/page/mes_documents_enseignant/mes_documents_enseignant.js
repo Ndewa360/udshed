@@ -62,7 +62,8 @@ frappe.pages["mes-documents-enseignant"].on_page_load = function (wrapper) {
 		`);
 		dossier();
 		surveillances();
-		tickets();
+		// Tickets de paiement : module Finances.
+		if (!window.Udshed || !Udshed.module_actif || Udshed.module_actif("finances")) tickets();
 	}
 
 	// ---- Mon dossier : pièces (CV, diplômes…) et renouvellement de la vacation (udshed/utils/dossier_enseignant.py)

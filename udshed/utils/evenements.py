@@ -22,6 +22,7 @@ from datetime import time, timedelta
 import frappe
 from frappe import _
 from frappe.utils import add_days, cint, getdate
+from udshed.modules import si_module
 
 TOUS = "Tout l'établissement"
 CHOIX = "Classes choisies"
@@ -157,6 +158,7 @@ def enseignants_occupes(ev):
 	return {r.get("enseignant") for r in ev.get("intervenants") or [] if r.get("enseignant")}
 
 
+@si_module("planning", defaut=list)
 def bloquants(jour, period):
 	"""Événements planifiés ce jour-là et qui recoupent le créneau."""
 	debut, fin = _heures_periode(period)

@@ -29,12 +29,22 @@ MODULES = {
 		python=(
 			"udshed.api.admission_dossier", "udshed.api.candidature", "udshed.api.concours",
 			"udshed.api.concours_deliberation", "udshed.api.concours_finalisation", "udshed.api.concours_gestion",
-			"udshed.api.concours_resultats", "udshed.api.inscription", "udshed.udshed.page.avis_candidatures",
+			"udshed.api.concours_resultats", "udshed.udshed.page.avis_candidatures",
 			"udshed.udshed.page.consultation_candidatures", "udshed.udshed.page.gestion_concours",
 			"udshed.udshed.web_form.candidature", "udshed.utils.campagne", "udshed.utils.pieces_candidature",
+			# api/inscription.py sert aussi le socle (liste des inscriptions) : seules ses fonctions de
+			# finalisation par l'admis appartiennent à l'admission.
+			"udshed.api.inscription.authentifier_et_inscrire", "udshed.api.inscription.get_candidat_infos",
+			"udshed.api.inscription.get_grille_enseignement", "udshed.api.inscription.enregistrer_inscription",
 		),
 		pages=("avis-candidatures", "consultation-candidatures", "gestion-concours", "saisie-notes-concours"),
-		web=("candidature", "inscription-form", "mon-dossier"),
+		web=("candidature", "inscription-form", "mon-dossier", "candidature-success"),
+		notifications=(
+			"admission_finalisation", "candidature_a_etudier", "candidature_avis", "candidature_coordination",
+			"candidature_decision", "candidature_deposee", "concours_convocation", "concours_resultat",
+			"piece_candidature_rejetee",
+		),
+		reglages=("s_pieces_cand", "email_candidature_sender_name", "email_candidature_subject"),
 	),
 	"planning": dict(
 		nom="Planning et salles",
@@ -50,9 +60,13 @@ MODULES = {
 			"udshed.api.planning_period", "udshed.api.planning_saisie", "udshed.udshed.page.appel_en_seance",
 			"udshed.udshed.page.evenements", "udshed.udshed.page.planning_academique", "udshed.utils.assiduite",
 			"udshed.utils.cahier_texte", "udshed.utils.evenements", "udshed.utils.materiel", "udshed.utils.pointage",
+			# Planning de l'étudiant (espace étudiant).
+			"udshed.api.consultation.mon_planning", "udshed.api.consultation.telecharger_mon_planning",
 		),
 		pages=("appel-en-seance", "evenements", "planning-academique"),
 		web=("planning_pdf",),
+		notifications=("absences_seuil", "cahier_texte_manquant", "seance_modifiee"),
+		reglages=("section_planning_affichage", "envoi_planning_automatique", "seuil_absences", "rappel_cahier_texte_jours"),
 	),
 	"finances": dict(
 		nom="Finances étudiantes",
@@ -64,6 +78,11 @@ MODULES = {
 		python=("udshed.utils.frais", "udshed.utils.moratoire", "udshed.utils.tickets"),
 		pages=(),
 		web=(),
+		notifications=(
+			"frais_echeance", "frais_impaye", "moratoire_decision", "moratoire_demande", "moratoire_non_respecte",
+			"moratoire_rappel", "paiement_recu", "ticket_encaisse",
+		),
+		reglages=("section_frais", "s_tickets"),
 	),
 	"stages": dict(
 		nom="Stages et soutenances",
@@ -75,6 +94,8 @@ MODULES = {
 		python=("udshed.api.stages", "udshed.udshed.page.stages_de_la_classe", "udshed.utils.stages"),
 		pages=("stages-de-la-classe",),
 		web=(),
+		notifications=("soutenance_programmee", "stage_a_valider", "stage_decision"),
+		reglages=("section_stages",),
 	),
 	"partenariats": dict(
 		nom="Partenariats enseignants",
@@ -90,6 +111,9 @@ MODULES = {
 		),
 		pages=("mes-documents-enseignant", "partenariats-enseignants"),
 		web=(),
+		notifications=("convention_disponible", "piece_enseignant_rejetee", "vacation_renouvellement",
+					   "vacation_sans_convention"),
+		reglages=("section_vacations", "section_grades_vacations", "s_dossier_ens"),
 	),
 	"pilotage": dict(
 		nom="Pilotage",
@@ -102,7 +126,15 @@ MODULES = {
 		),
 		pages=("direction-academique", "insight-academique", "insight-financier", "ma-faculte"),
 		web=(),
+		notifications=("resume_etablissement", "resume_faculte"),
+		reglages=(),
 	),
+}
+
+# Éléments qui demandent en plus un autre module (l'Insight financier lit les finances).
+EXIGENCES = {
+	"insight-financier": ("finances",),
+	"udshed.udshed.page.insight_financier": ("finances",),
 }
 
 TOUS = tuple(MODULES)
@@ -167,3 +199,66 @@ def module_du_python(chemin):
 			if chemin == prefixe or chemin.startswith(prefixe + "."):
 				return code
 	return SOCLE
+
+
+def module_de_la_page(page):
+	for code, m in MODULES.items():
+		if page in m["pages"]:
+			return code
+	return SOCLE
+
+
+def module_de_la_route(route):
+	"""Module d'une page web (« /candidature/new » → « admission »)."""
+	premier = (route or "").strip("/").split("/", 1)[0]
+	for code, m in MODULES.items():
+		if premier in m["web"]:
+			return code
+	return SOCLE
+
+
+def module_de_la_notification(regle):
+	for code, m in MODULES.items():
+		if regle in m["notifications"]:
+			return code
+	return SOCLE
+
+
+def disponible(module, element=None):
+	"""Vrai si `module` est actif et, pour un `element` (page, chemin Python) qui exige d'autres
+	modules, si ceux-ci le sont aussi."""
+	actifs = [SOCLE, *modules_actifs()]
+	if module not in actifs:
+		return False
+	exiges = EXIGENCES.get(element) or ()
+	if element and not exiges:
+		exiges = next((v for k, v in EXIGENCES.items() if element.startswith(k + ".")), ())
+	return all(e in actifs for e in exiges)
+
+
+def tous_actifs():
+	return len(modules_actifs()) == len(TOUS)
+
+
+def reglages_masques():
+	"""Champs, sections et onglets d'Udshed Setting des modules coupés."""
+	actifs = modules_actifs()
+	return [f for code, m in MODULES.items() if code not in actifs for f in m["reglages"]]
+
+
+def si_module(code, defaut=None):
+	"""Décorateur d'un appel facultatif : sans le module `code`, la fonction ne fait rien et renvoie
+	`defaut` (tâche planifiée, réaction à un enregistrement, contrôle venu d'un autre module)."""
+	import functools
+
+	def deco(fn):
+		@functools.wraps(fn)
+		def appel(*args, **kwargs):
+			if not module_actif(code):
+				return defaut() if callable(defaut) else defaut
+			return fn(*args, **kwargs)
+
+		appel.module_udshed = code
+		return appel
+
+	return deco

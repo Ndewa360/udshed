@@ -15,6 +15,7 @@ from udshed.licence.taches import hors_lecture_seule
 from udshed.notifications import emettre, envoyer_resumes
 from udshed.notifications.attentes import daa, doyens, enseignants_du_cours, relancer, utilisateur_etudiant
 from udshed.notifications.evenements import etudiants_du_cours, users_etudiants
+from udshed.modules import si_module
 
 
 def _sur(fn, *args):
@@ -51,6 +52,7 @@ def hebdomadaire():
 
 
 @hors_lecture_seule
+@si_module("planning")
 def planning_hebdomadaire(jour=None):
 	"""Vendredi : le planning de la semaine suivante part aux enseignants de chaque classe,
 	si l'envoi automatique est activé dans les réglages (sinon l'envoi reste manuel)."""
@@ -220,6 +222,7 @@ def jalons_non_prepares(jour=None):
 # ---------------------------------------------------------------------- #
 #  Frais de scolarité
 # ---------------------------------------------------------------------- #
+@si_module("finances")
 def echeances_frais(jour=None):
 	from udshed.utils import frais
 
@@ -268,6 +271,7 @@ def publications_programmees():
 # ---------------------------------------------------------------------- #
 #  Pilotage
 # ---------------------------------------------------------------------- #
+@si_module("pilotage")
 def resumes_direction(jour=None):
 	from udshed.api.direction import _indicateurs
 

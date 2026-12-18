@@ -20,6 +20,7 @@ from frappe import _
 from frappe.utils import add_days, flt, getdate, now_datetime, nowdate
 
 from udshed.notifications import emettre
+from udshed.modules import si_module
 
 DAA = "Directeur des Affaires Académiques"
 ROLES_DECISION = {"Recteur", "Vice-Recteur", "System Manager"}
@@ -177,6 +178,7 @@ def appliquer(doc):
 		frais.recalculer(nom)
 
 
+@si_module("finances")
 def echeance_modifiee(doc, method=None):
 	"""Toutes les échéances d'un moratoire soldées avant la date : moratoire respecté."""
 	if not doc.get("moratoire") or doc.statut not in ("Payée", "Exonérée"):
@@ -189,6 +191,7 @@ def echeance_modifiee(doc, method=None):
 		frappe.db.set_value("Demande Moratoire", doc.moratoire, "statut", "Respectée")
 
 
+@si_module("finances")
 def suivre_moratoires(jour=None):
 	"""Tâche quotidienne : rappel 3 jours avant la fin, puis moratoire respecté ou non respecté."""
 	from udshed.utils import perimetre

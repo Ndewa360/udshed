@@ -174,6 +174,11 @@ def emettre(code, destinataires, sujet, message=None, *, template=None, args=Non
 		return 0
 	if not r or not cint(r.actif):
 		return 0
+	from udshed.modules import module_actif, module_de_la_notification
+
+	if not module_actif(module_de_la_notification(code)):
+		# Règle d'un module coupé : rien ne part.
+		return 0
 	ref_dt, ref_nom = (reference or (None, None))
 	url = _url(lien, ref_dt, ref_nom)
 	n = 0

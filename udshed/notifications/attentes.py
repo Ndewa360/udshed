@@ -272,10 +272,14 @@ FOURNISSEURS = [_requetes, _actes, _derogations, _corrections, _candidatures, _s
 
 
 def toutes():
+	from udshed.modules import SOCLE, module_de_la_notification, modules_actifs
+
+	actifs = {SOCLE, *modules_actifs()}
 	res = []
 	for f in FOURNISSEURS:
 		try:
-			res.extend(f())
+			# Les attentes d'un module coupé ne sont plus proposées.
+			res.extend(a for a in f() if module_de_la_notification(a.code) in actifs)
 		except Exception:
 			frappe.log_error(title=f"udshed: attentes {f.__name__}")
 	return res

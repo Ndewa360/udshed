@@ -22,6 +22,7 @@ from frappe import _
 from frappe.utils import cint, now_datetime
 
 from udshed.notifications import emettre
+from udshed.modules import si_module
 
 ROLES_GESTION = {"System Manager", "Responsable des partenariats"}
 # (pièce, obligatoire, à renouveler chaque année, vacataires seulement)
@@ -178,6 +179,7 @@ def sans_convention_autorise():
 	return bool(cint(frappe.db.get_single_value("Udshed Setting", "autoriser_vacataire_sans_convention")))
 
 
+@si_module("partenariats")
 def controler_affectations(doc, method=None):
 	"""Hook « validate » du cours de l'année : un vacataire nouvellement affecté doit avoir renouvelé son dossier de
 	l'année (convention non résiliée). Si le réglage l'autorise (lenteurs administratives), il est affecté — et donc

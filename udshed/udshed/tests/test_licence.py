@@ -296,7 +296,13 @@ class TestLicence(IntegrationTestCase):
 			for dt in m["doctypes"]:
 				self.assertTrue(frappe.db.exists("DocType", dt), f"{code}: DocType {dt}")
 			for chemin in m["python"]:
-				self.assertIsNotNone(importlib.util.find_spec(chemin), f"{code}: {chemin}")
+				try:
+					trouve = importlib.util.find_spec(chemin) is not None
+				except ModuleNotFoundError:
+					# Entrée au niveau d'une fonction (« udshed.api.inscription.enregistrer_inscription »).
+					module, _, fonction = chemin.rpartition(".")
+					trouve = callable(getattr(importlib.import_module(module), fonction, None))
+				self.assertTrue(trouve, f"{code}: {chemin}")
 			for page in m["pages"]:
 				self.assertTrue(frappe.db.exists("Page", page), f"{code}: page {page}")
 			for p in m["prerequis"]:

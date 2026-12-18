@@ -94,6 +94,11 @@ def mes_documents():
 	modeles = frappe.get_all("Modele Acte", filters={"actif": 1, "sujet": ["in", [moteur.SUJET_ETUDIANT, ""]]},
 							 fields=["name", "titre", "type_acte", "libre_service", "mode_signature", "condition"],
 							 order_by="libre_service desc, titre asc")
+	from udshed.modules import module_actif
+	from udshed.utils import stages
+
+	if not module_actif("stages"):
+		modeles = [m for m in modeles if m.type_acte not in stages.TYPES_FICHES]
 	res = []
 	for m in modeles:
 		possible, message = moteur.verifier_condition(frappe.get_cached_doc("Modele Acte", m.name), s.name)
@@ -113,6 +118,10 @@ def obtenir(modele, motif=None, par_demande=0):
 	s = _mon_etudiant()
 	m = frappe.get_doc("Modele Acte", modele)
 	if not m.actif or (m.get("sujet") or moteur.SUJET_ETUDIANT) != moteur.SUJET_ETUDIANT:
+		frappe.throw(_("Ce document n'est plus délivré."))
+	from udshed.modules import module_actif
+
+	if m.type_acte in stages.TYPES_FICHES and not module_actif("stages"):
 		frappe.throw(_("Ce document n'est plus délivré."))
 	possible, message = moteur.verifier_condition(m, s.name)
 	if not possible:

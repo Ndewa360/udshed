@@ -59,6 +59,12 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 		afficher("grille");
 	});
 
+	// Onglets des modules non inclus dans la licence.
+	const actif = (code) => !window.Udshed || !Udshed.module_actif || Udshed.module_actif(code);
+	Object.entries({ planning: "planning", evenements: "planning", frais: "finances" }).forEach(([onglet, module]) => {
+		if (!actif(module)) $racine.find(`.mee-onglet[data-onglet="${onglet}"]`).remove();
+	});
+
 	$racine.on("click", ".mee-onglet", function () {
 		$racine.find(".mee-onglet").removeClass("actif");
 		$(this).addClass("actif");

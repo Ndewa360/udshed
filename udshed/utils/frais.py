@@ -18,6 +18,7 @@ from frappe import _
 from frappe.utils import cint, flt, getdate, nowdate
 
 from udshed.notifications import emettre
+from udshed.modules import si_module
 
 ROLES_FINANCES = ("System Manager", "Comptable", "Registration Manager")
 
@@ -62,6 +63,7 @@ def recalculer(echeance, sauf=None):
 	return doc
 
 
+@si_module("finances", defaut=0)
 def mettre_a_jour_retards(jour=None):
 	jour = getdate(jour or nowdate())
 	noms = [e.name for e in frappe.get_all("Echeance Etudiant", filters={"statut": "À payer", "date_echeance": ["<", jour]},
@@ -72,6 +74,7 @@ def mettre_a_jour_retards(jour=None):
 	return len(noms)
 
 
+@si_module("finances", defaut=list)
 def generer_echeances(student, academic_year, filiere=None, niveau=None):
 	"""Crée les échéances du barème qui s'appliquent à l'étudiant (sans doublon)."""
 	creees = []
@@ -93,6 +96,7 @@ def generer_echeances(student, academic_year, filiere=None, niveau=None):
 	return creees
 
 
+@si_module("finances")
 def apres_inscription(doc, method=None):
 	"""Inscription Academique créée : échéances de l'année."""
 	try:
@@ -102,6 +106,7 @@ def apres_inscription(doc, method=None):
 		frappe.log_error(title="udshed: échéances à l'inscription")
 
 
+@si_module("finances")
 def apres_reinscription(doc, method=None):
 	try:
 		generer_echeances(doc.student, doc.academic_year, doc.filiere, doc.niveau)
@@ -152,6 +157,7 @@ def blocages(student):
 						  fields=["name", "libelle", "reste", "date_echeance"], order_by="date_echeance asc")
 
 
+@si_module("finances")
 def exiger_aucun_blocage(student, action):
 	"""Refuse `action` à un étudiant en retard de paiement (le personnel n'est pas concerné)."""
 	if not student or set(frappe.get_roles()) & set(ROLES_FINANCES + ("Agent de scolarité", "Responsable Diplomation")):

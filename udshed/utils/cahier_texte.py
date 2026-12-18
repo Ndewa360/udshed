@@ -18,6 +18,7 @@ from frappe import _
 from frappe.utils import add_days, cint, getdate, now_datetime, nowdate
 
 from udshed.notifications import emettre
+from udshed.modules import si_module
 
 ROLES_SAISIE = {"System Manager", "Coordonateur", "Agent de scolarité", "Registration Manager", "Doyen", "Vice-Doyen",
 				"Planning Manager"}
@@ -139,6 +140,7 @@ def telecharger(teaching_unit, debut=None, fin=None):
 	documents.imprimer("Cahier de texte", ctx, f"Cahier-de-texte-{tu.course}.pdf")
 
 
+@si_module("planning")
 def rappeler_cahiers(jour=None):
 	"""Relance l'enseignant d'une séance passée dont le cahier n'est pas rempli (délai des réglages)."""
 	from udshed.notifications.attentes import enseignants_du_cours

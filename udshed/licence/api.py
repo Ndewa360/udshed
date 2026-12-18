@@ -19,10 +19,10 @@ def boot(bootinfo):
 	if frappe.session.user in ("Guest", None):
 		return
 	try:
-		from udshed.modules import modules_actifs
+		from udshed.modules import modules_actifs, reglages_masques
 
 		e = licence.etat()
-		bootinfo.udshed_licence = dict(_bandeau(e), modules=modules_actifs(),
+		bootinfo.udshed_licence = dict(_bandeau(e), modules=modules_actifs(), reglages_masques=reglages_masques(),
 									   gestionnaire="System Manager" in frappe.get_roles())
 	except Exception:
 		frappe.log_error(title="udshed: licence au chargement du desk")

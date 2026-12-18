@@ -28,6 +28,7 @@ from frappe.utils import format_datetime, get_datetime, now, now_datetime
 
 from udshed.notifications import emettre
 from udshed.notifications.attentes import _user_enseignant, coordination, utilisateur_etudiant
+from udshed.modules import si_module
 
 ROLES_DECISION = ("System Manager", "Coordonateur", "Responsable des stages", "Doyen", "Vice-Doyen")
 
@@ -267,6 +268,7 @@ def apres_soutenance(doc):
 			reference=("Soutenance", doc.name), cle=f"{doc.name}:{doc.date_soutenance}")
 
 
+@si_module("stages")
 def rappel_soutenances(jour=None):
 	from frappe.utils import add_days, getdate, nowdate
 

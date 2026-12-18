@@ -18,6 +18,7 @@ de l'ancienne classe, l'historique est gardé). Les informations liées à l'ann
 import frappe
 from frappe import _
 from frappe.utils import cint, now_datetime
+from udshed.modules import si_module
 
 ROLES_GESTION = {"System Manager", "Registration Manager", "Agent de scolarité"}
 INSCRIPTION, REINSCRIPTION, IMPORT, SCOLARITE = ("Inscription", "Réinscription", "Import annuel",
@@ -58,6 +59,7 @@ def _lignes_cours(ues):
 			 "source": "niveau_actuel"} for u in ues]
 
 
+@si_module("finances")
 def _ajuster_frais(student, annee, filiere, niveau_label):
 	"""Changement de classe : les échéances non entamées qui ne concernent plus la classe sont retirées, celles
 	de la nouvelle classe sont créées (sans doublon). Ce qui est payé n'est jamais touché."""
