@@ -73,7 +73,8 @@ activité, échéance, sites muets depuis plus de 7 jours.
 2. DocTypes Client Udshed, Site Client, Licence Client ; émission signée. ✅
 3. Livraison : `licence_courante` côté admin, tâche quotidienne et réglage côté Udshed, bouton
    « Envoyer au site ». ✅
-4. Relevé des indicateurs ✅ ; tableau de bord : *à faire*.
+4. Relevé des indicateurs et « Tableau du centre » (alertes : sans licence, échéance sous 60 jours,
+   aucun relevé depuis 7 jours). ✅
 5. Procédure de création d'un site hébergé. ✅
 6. (Plus tard) page publique, contact, demande de démo.
 
