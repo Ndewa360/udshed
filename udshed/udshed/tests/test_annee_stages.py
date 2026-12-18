@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 from frappe.tests import IntegrationTestCase
 
+from udshed.udshed.tests.outils_modules import exige_module
+
 from udshed.notifications import CLE_RESUME, emettre, synchroniser_catalogue
 from udshed.udshed._fixture_factory import (
 	make_academic_year,
@@ -231,6 +233,7 @@ class TestAnneeEtStages(IntegrationTestCase):
 		self.assertEqual((st.niveau, str(st.date_debut), st.convention_stage, st.entreprise),
 						 (str(self.niveau.name), "2027-06-01", conv.name, ent.name))
 
+	@exige_module("stages")
 	def test_fiche_demandee_puis_declaree_prete(self):
 		from udshed.api import actes, stages as api_stages
 		from udshed.utils.actes import creer_modeles_defaut

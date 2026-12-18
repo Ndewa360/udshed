@@ -20,6 +20,8 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+
+from udshed.udshed.tests.outils_modules import exige_module
 from frappe.utils import add_days, today
 
 from udshed.api import etudiant, inscription
@@ -125,6 +127,7 @@ class TestAdmissionCampagne(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.candidature(examination_centre="Centre Inconnu")
 
+	@exige_module("admission")
 	def test_infos_publiques(self):
 		infos = campagne.infos_publiques()
 		self.assertEqual(infos["etat"], "ouverte")
@@ -216,6 +219,7 @@ class TestAdmissionCampagne(IntegrationTestCase):
 			etudiant.profil()
 
 	# ------------------------------------------------------------------ identité
+	@exige_module("admission")
 	def test_emails_et_accueil_aux_couleurs_de_l_etablissement(self):
 		frappe.db.set_single_value("Udshed Setting", "school_name", "Université de Test")
 		frappe.clear_document_cache("Udshed Setting", "Udshed Setting")

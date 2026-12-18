@@ -37,6 +37,11 @@ class TestLicence(IntegrationTestCase):
 		cls.patch_cles = patch.dict(verification.CLES_PUBLIQUES, cls.cles)
 		cls.patch_cles.start()
 		cls.addClassCleanup(cls.patch_cles.stop)
+		# Ces tests éprouvent la clé elle-même : la coupure de modules propre aux tests
+		# (UDSHED_MODULES_COUPES) ne doit pas s'y ajouter.
+		cls.patch_coupes = patch("udshed.modules.modules_coupes_en_test", return_value=set())
+		cls.patch_coupes.start()
+		cls.addClassCleanup(cls.patch_coupes.stop)
 
 	@staticmethod
 	def _paire():

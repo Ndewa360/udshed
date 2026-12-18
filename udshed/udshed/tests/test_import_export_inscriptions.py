@@ -22,6 +22,8 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+
+from udshed.udshed.tests.outils_modules import exige_module
 from openpyxl import load_workbook
 
 from udshed.api import inscription_import_export as module
@@ -405,6 +407,7 @@ class TestImportExportInscriptions(IntegrationTestCase):
         with self.assertRaises(frappe.ValidationError):
             self._ia_manuelle(email=ia.email.upper())  # même e-mail, même année
 
+    @exige_module("finances")
     def test_frais_generes_sans_ue_puis_inscription_aux_ue(self):
         """Classe sans grille : l'étudiant reçoit ses frais tout de suite ; ses UE une fois la grille saisie."""
         frais = frappe.get_doc({"doctype": "Frais Scolarite", "academic_year": self.annee.name, "libelle": "Tranche 1",
@@ -433,6 +436,7 @@ class TestImportExportInscriptions(IntegrationTestCase):
         self.assertTrue(frappe.db.exists("Reregistration Course Item", {"parent": reinscription}))
         self.assertNotIn(reinscription, module.inscriptions_sans_ue(self.annee.name))
 
+    @exige_module("finances")
     def test_import_genere_les_frais(self):
         frais = frappe.get_doc({"doctype": "Frais Scolarite", "academic_year": self.annee.name, "libelle": "Tranche 1",
                                 "montant": 50000, "date_echeance": frappe.utils.add_days(frappe.utils.nowdate(), 30),

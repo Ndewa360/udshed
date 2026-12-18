@@ -8,6 +8,8 @@ import frappe
 from unittest.mock import patch
 
 from frappe.tests import IntegrationTestCase
+
+from udshed.udshed.tests.outils_modules import exige_module
 from frappe.utils import add_days, add_to_date, now_datetime, nowdate
 
 from udshed.notifications import emettre, envoyer_resumes, synchroniser_catalogue
@@ -174,6 +176,7 @@ class TestAutomatisations(IntegrationTestCase):
 		self.assertTrue(journal("jalon_non_prepare", cle=f"{j.name}:j-7", destinataire=daa.name))
 
 	# ------------------------------------------------------------------ frais
+	@exige_module("finances")
 	def test_frais_paiement_blocage(self):
 		frais_doc = frappe.get_doc({"doctype": "Frais Scolarite", "academic_year": self.annee.name, "libelle": "Tranche 1",
 									"montant": 50000, "date_echeance": add_days(nowdate(), -3),
@@ -208,6 +211,7 @@ class TestAutomatisations(IntegrationTestCase):
 		del frais_doc
 
 	# ------------------------------------------------------------------ assiduité
+	@exige_module("planning")
 	def test_appel_et_seuil_absences(self):
 		tu = self._ue()
 		frappe.db.set_single_value("Udshed Setting", "seuil_absences", 2)
@@ -230,6 +234,7 @@ class TestAutomatisations(IntegrationTestCase):
 			frappe.db.set_single_value("Udshed Setting", "seuil_absences", 0)
 
 	# ------------------------------------------------------------------ stages
+	@exige_module("stages")
 	def test_stage_validation_humaine_et_soutenance(self):
 		stage = frappe.get_doc({"doctype": "Stage Etudiant", "student": self.student.name, "academic_year": self.annee.name,
 								"type_travail": "Mémoire", "sujet": "Analyse des réseaux"}).insert(ignore_permissions=True)

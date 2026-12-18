@@ -104,19 +104,43 @@ Une fonction qui sert les deux côtés est rattachée au module voulu, fonction 
 `api/inscription.py` contient à la fois la finalisation par l'admis (Admission) et la liste des
 inscriptions (socle).
 
-## Étape 5 — Indicateurs pour `udshed_admin`
+## Étape 5 — Indicateurs pour `udshed_admin` ✅
 
-Une fonction publiée, protégée par une signature partagée avec le site du propriétaire, renvoie
-uniquement des **chiffres agrégés** : nombre d'étudiants inscrits, d'enseignants, de comptes actifs,
-modules utilisés, version d'Udshed, échéance de la licence, date de la dernière connexion.
-Aucune donnée nominative ne sort du site client.
+Une fonction publiée renvoie uniquement des **chiffres agrégés** : nombre d'étudiants, inscriptions de
+l'année par statut, enseignants, comptes actifs et connectés sur 30 jours, modules actifs, version
+d'Udshed, état de la licence, date de la dernière connexion. Aucune donnée nominative ne sort du site
+client.
+
+**Protection** : plutôt qu'un secret partagé (qu'il faudrait stocker chez chaque client), la demande est
+**signée avec la clé secrète du propriétaire** (Ed25519, la même que pour les licences). Le site client
+vérifie la signature avec la clé publique qu'il possède déjà. Une demande n'est valable que 5 minutes et
+une seule fois (nonce). Une demande signée avec la clé de développement n'est acceptée que sur un site
+local.
+
+| Élément | Où |
+|---|---|
+| Fonction publiée `udshed.licence.indicateurs.lire` | `udshed/licence/indicateurs.py` |
+| Interroger un site : `bench udshed-indicateurs --cle-secrete <pem> --url <site> [--site <hôte>]` | `udshed/commands/__init__.py` |
+| Tests | `udshed/udshed/tests/test_indicateurs.py` |
 
 ## Étape 6 — Tests
 
 1. **Test d'architecture** : la cartographie du document 1, rejouée à chaque fois. *En partie fait* :
    le registre est vérifié (chaque DocType, fonction, page, règle et réglage existe).
-2. **La suite complète avec chaque module coupé**, l'un après l'autre. *À faire* : les tests propres à
-   un module échoueront forcément quand il est coupé ; il faudra n'y passer que les tests du socle.
+2. **La suite complète avec chaque module coupé**, l'un après l'autre. ✅
+   - `UDSHED_MODULES_COUPES=finances bench --site test.localhost run-tests --app udshed` coupe un ou
+     plusieurs modules (séparés par des virgules) pour toute la suite. La variable n'agit qu'en test
+     et ne peut que retirer des modules (`udshed.modules.modules_coupes_en_test`).
+   - Les tests qui éprouvent un module portent `@exige_module("finances")`
+     (`udshed/udshed/tests/outils_modules.py`) : ils sont sautés quand ce module, ou l'un de ses
+     prérequis, est coupé. Tous les autres doivent passer.
+   - Les tests de la licence et des modules coupés simulent eux-mêmes leurs coupures et ignorent la
+     variable.
+   - Premier passage : aucun test du socle n'a échoué. Seuls des tests propres au module coupé ont
+     échoué (Finances 5, Admission 2, Planning 9 + Partenariats 2 par prérequis, Stages 2), et ils sont
+     désormais marqués.
+   - Résultat (18/12/2026, 663 tests) : tout passe avec le socle seul (20 sautés), avec chaque module
+     coupé tour à tour, et sans rien couper.
 3. **Tests de licence** : clé valide, falsifiée, expirée, mauvais domaine, clé de développement sur un
    vrai domaine, module absent de la clé. ✅
 4. **Essai dans un navigateur** avec un site de démonstration limité à deux modules. ✅ (Admission et

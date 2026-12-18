@@ -14,6 +14,8 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from udshed.udshed.tests.outils_modules import exige_module
+
 from udshed.api import (
 	evenements_gestion,
 	planning_calendar,
@@ -99,6 +101,7 @@ class TestEvenementsPlanning(IntegrationTestCase):
 		return {c["type"] for c in conflits(cours.name, jour, period or self.matin, **kw)}
 
 	# ------------------------------------------------------------------ occupation : classes
+	@exige_module("planning")
 	def test_bloque_seulement_la_classe_visee(self):
 		self.evenement((None, self.fil_a, self.a1))
 		self.assertIn("evenement", self.types(self.cours_a1))
@@ -108,6 +111,7 @@ class TestEvenementsPlanning(IntegrationTestCase):
 			self.seance(self.cours_a1)
 		self.seance(self.cours_a2)
 
+	@exige_module("planning")
 	def test_filiere_faculte_et_etablissement(self):
 		ev = self.evenement((None, self.fil_a, None))
 		self.assertTrue(self.types(self.cours_a1) and self.types(self.cours_a2))
@@ -121,6 +125,7 @@ class TestEvenementsPlanning(IntegrationTestCase):
 		for c in (self.cours_a1, self.cours_a2, self.cours_b1):
 			self.assertIn("evenement", self.types(c))
 
+	@exige_module("planning")
 	def test_plage_horaire_et_plusieurs_jours(self):
 		self.evenement((None, self.fil_a, self.a1), journee_entiere=0, heure_debut="09:00:00", heure_fin="11:00:00",
 					   date_fin=MARDI)
@@ -143,6 +148,7 @@ class TestEvenementsPlanning(IntegrationTestCase):
 		self.assertFalse(self.types(self.cours_a1))
 
 	# ------------------------------------------------------------------ occupation : salles
+	@exige_module("planning")
 	def test_salle_reservee_et_batiment_entier(self):
 		ev = self.evenement(portee="Salles seulement", salles=[{"batiment": self.bat.name, "salle": self.s1}])
 		self.assertFalse(self.types(self.cours_a1))  # la classe reste libre
@@ -305,6 +311,7 @@ class TestEvenementsPlanning(IntegrationTestCase):
 		self.assertEqual(ctx["nb_seances"], 1)
 		self.assertEqual([s["cours"] for s in ctx["jours"][0]["seances"]], ["Conf IA"])
 
+	@exige_module("planning")
 	def test_duplication_respecte_l_evenement(self):
 		self.seance(self.cours_a1, LUNDI)
 		self.evenement((None, self.fil_a, self.a1), date_debut="2026-11-09", titre="Forum")
@@ -343,6 +350,7 @@ class TestEvenementsPlanning(IntegrationTestCase):
 		self.assertIn(" · ".join(noms), html)
 		self.assertIn(noms[1], planning_calendar_email._lignes_evenements([e])[0]["lieu"])
 
+	@exige_module("planning")
 	def test_enseignant_intervenant_est_occupe(self):
 		cours_b = self.cours(self.fil_b, self.b1, self.prof)  # autre classe, non concernée par l'événement
 		self.evenement((None, self.fil_a, self.a1), intervenants=self.intervenants())

@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+
+from udshed.udshed.tests.outils_modules import exige_module
 from frappe.utils import add_days, getdate, nowdate
 
 from udshed.udshed._fixture_factory import (
@@ -113,6 +115,7 @@ class TestCahierChargesUdm(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Requete Etudiant", r2["name"], "destinataire"), "Recteur / Vice-Recteur")
 
 	# ------------------------------------------------------------------ moratoire
+	@exige_module("finances")
 	def test_moratoire_accorde_par_le_rectorat_leve_le_retard_puis_non_respecte(self):
 		from udshed.utils import frais, moratoire
 
@@ -134,6 +137,7 @@ class TestCahierChargesUdm(IntegrationTestCase):
 		frappe.db.set_single_value("Udshed Setting", "activer_blocage_frais", 0)
 
 	# ------------------------------------------------------------------ tickets
+	@exige_module("finances")
 	def test_ticket_encaisse_cree_le_paiement_et_expire(self):
 		from udshed.utils import tickets
 
@@ -187,6 +191,7 @@ class TestCahierChargesUdm(IntegrationTestCase):
 		pc.exiger_complet(doc)
 
 	# ------------------------------------------------------------------ dossier de vacation
+	@exige_module("partenariats")
 	def test_vacataire_renouvelle_son_dossier_avant_de_recevoir_un_cours(self):
 		from udshed.utils import dossier_enseignant as de
 
@@ -207,6 +212,7 @@ class TestCahierChargesUdm(IntegrationTestCase):
 		tu.append("table_enseignant", {"enseignant": vac.name, "type_de_cours": "Cours Magistral (CM)"})
 		tu.save(ignore_permissions=True)
 
+	@exige_module("partenariats")
 	def test_vacataire_affecte_sans_convention_si_le_reglage_l_autorise(self):
 		"""Lenteurs administratives : réglage décoché par défaut (blocage) ; coché, l'affectation passe et le
 		responsable des partenariats est prévenu."""

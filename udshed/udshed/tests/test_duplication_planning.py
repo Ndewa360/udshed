@@ -18,6 +18,8 @@ récapitulatif des créneaux (libres / tronc commun / à créer), application,
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from udshed.udshed.tests.outils_modules import exige_module
+
 from udshed.api import planning_duplication
 from udshed.udshed._fixture_factory import (
 	make_academic_year,
@@ -138,6 +140,7 @@ class TestDuplicationPlanning(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			planning_duplication.previsualiser_duplication(**self.args())
 
+	@exige_module("planning")
 	def test_jour_ferie_dans_la_semaine_cible_est_un_conflit(self):
 		frappe.get_doc({
 			"doctype": "Evenement", "academic_year": self.annee.name, "type_evenement": "Jour férié",

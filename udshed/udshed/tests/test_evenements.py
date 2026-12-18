@@ -6,6 +6,8 @@
 
 import frappe
 from frappe.tests import IntegrationTestCase
+
+from udshed.udshed.tests.outils_modules import exige_module
 from frappe.utils import add_days, today
 
 from udshed.api import evenements, evenements_gestion
@@ -133,6 +135,7 @@ class TestEvenements(IntegrationTestCase):
 		self.assertEqual(evenements.s_inscrire(ev.name)["statut"], "Inscrit")
 
 	# ------------------------------------------------------------------ jour férié / planning
+	@exige_module("planning")
 	def test_jour_ferie_bloque_le_planning(self):
 		jour = add_days(today(), 10)
 		self._evenement(type_evenement="Jour férié", titre="Férié test", date_debut=jour)

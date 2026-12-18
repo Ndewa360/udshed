@@ -164,11 +164,23 @@ def prerequis_manquants(codes):
 			for c in codes if c in MODULES and any(p not in codes for p in MODULES[c]["prerequis"])}
 
 
+def modules_coupes_en_test():
+	"""Modules retirés pour toute une suite de tests (variable UDSHED_MODULES_COUPES, ex.
+	« finances,stages »). Sans effet hors des tests, et ne peut que retirer des modules."""
+	import os
+
+	import frappe
+
+	if not frappe.flags.in_test:
+		return set()
+	return {c.strip() for c in os.environ.get("UDSHED_MODULES_COUPES", "").split(",") if c.strip()}
+
+
 def modules_actifs():
 	"""Modules optionnels actifs sur ce site, prérequis compris."""
 	from udshed.licence import modules_autorises
 
-	autorises = set(modules_autorises())
+	autorises = set(modules_autorises()) - modules_coupes_en_test()
 	actifs = []
 	for code in TOUS:
 		if code in autorises and all(p in autorises for p in MODULES[code]["prerequis"]):

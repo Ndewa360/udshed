@@ -26,6 +26,15 @@ def sans(*coupes):
 
 
 class TestModulesCoupes(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		# Ces tests simulent eux-mêmes leurs coupures : la coupure de toute la suite
+		# (UDSHED_MODULES_COUPES) ne doit pas s'y ajouter.
+		cls.patch_coupes = patch("udshed.modules.modules_coupes_en_test", return_value=set())
+		cls.patch_coupes.start()
+		cls.addClassCleanup(cls.patch_coupes.stop)
+
 	# ------------------------------------------------------------ registre
 	def test_tous_actifs_par_defaut(self):
 		with sans():
