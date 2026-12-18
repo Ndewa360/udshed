@@ -368,6 +368,8 @@ scheduler_events = {
 		"udshed.udshed.tasks.daily",
 		# Licence : première absence de clé et rappels d'échéance (J-30, J-7, J0, J+15, J+30).
 		"udshed.licence.taches.quotidien",
+		# Licence : relève de la licence courante auprès du centre de licences (udshed_admin).
+		"udshed.licence.livraison.actualiser",
 	],
 	"hourly": [
 		# Publications programmées (décision prise d'avance par la scolarité ou le doyen).

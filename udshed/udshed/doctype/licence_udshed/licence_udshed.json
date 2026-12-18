@@ -8,7 +8,8 @@
   "apercu",
   "section_technique",
   "cle_chiffree",
-  "premiere_absence"
+  "premiere_absence",
+  "centre_licences"
  ],
  "fields": [
   {
@@ -35,13 +36,20 @@
    "fieldtype": "Date",
    "label": "Première absence de clé valide",
    "read_only": 1
+  },
+  {
+   "description": "Adresse du site d'administration d'Udshed : chaque nuit, le site y relève la licence courante.",
+   "fieldname": "centre_licences",
+   "fieldtype": "Data",
+   "label": "Centre de licences",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "hide_toolbar": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-17 12:00:00.000000",
+ "modified": "2026-12-18 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Licence Udshed",

@@ -123,6 +123,21 @@ local.
 | Interroger un site : `bench udshed-indicateurs --cle-secrete <pem> --url <site> [--site <hôte>]` | `udshed/commands/__init__.py` |
 | Tests | `udshed/udshed/tests/test_indicateurs.py` |
 
+## Étape 5 bis — Livraison des licences ✅
+
+Le centre de licences (`udshed_admin`) livre les licences aux sites en ligne.
+
+| Élément | Où |
+|---|---|
+| Envoi par le centre : `udshed.licence.livraison.recevoir` (public, limité en débit) | `udshed/licence/livraison.py` |
+| Relève quotidienne auprès du centre (`actualiser`), bouton « Rechercher une mise à jour » | idem, tâche `daily` |
+| Adresse du centre : champ « Centre de licences », bouton du même nom, ou `udshed-licence-installer … --centre <url>` | `Licence Udshed`, `commands/__init__.py` |
+| Tests | `udshed/udshed/tests/test_livraison.py` |
+
+Une clé reçue n'est installée que si elle est valable pour ce site **et plus récente** que la clé en
+place : renvoyer une ancienne clé (moins de modules) ne fait rien. La relève fonctionne aussi en
+lecture seule : c'est elle qui la lève quand le client a renouvelé.
+
 ## Étape 6 — Tests
 
 1. **Test d'architecture** : la cartographie du document 1, rejouée à chaque fois. *En partie fait* :

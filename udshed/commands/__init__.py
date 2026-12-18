@@ -101,8 +101,10 @@ def licence_dev(context, modules, jours, cle_secrete):
 
 @click.command("udshed-licence-installer")
 @click.argument("cle")
+@click.option("--centre", default=None,
+			  help="Adresse du centre de licences (udshed_admin) où relever chaque nuit la licence courante.")
 @pass_context
-def licence_installer(context, cle):
+def licence_installer(context, cle, centre):
 	"""Vérifie puis installe une clé de licence sur le site."""
 	import frappe
 
@@ -115,8 +117,12 @@ def licence_installer(context, cle):
 			e = licence.installer(cle)
 		except CleInvalide as ex:
 			raise click.ClickException(f"Clé refusée : {ex}") from ex
+		if centre is not None:
+			frappe.db.set_single_value(licence.DOCTYPE, "centre_licences", centre.strip().rstrip("/") or None)
 		frappe.db.commit()
 		click.secho("Licence installée.", fg="green")
+		if centre:
+			click.echo(f"Centre de licences : {centre}")
 		_afficher_etat(e)
 	finally:
 		frappe.destroy()

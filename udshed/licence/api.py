@@ -42,8 +42,11 @@ def etat_public():
 
 
 def _detail(e):
+	from udshed.licence.livraison import centre
+
 	return {
 		**e,
+		"centre": centre(),
 		"modules_detail": [{"code": c, "nom": nom(c), "actif": c in e.modules,
 							"prerequis": [nom(p) for p in MODULES[c]["prerequis"]]} for c in MODULES],
 	}

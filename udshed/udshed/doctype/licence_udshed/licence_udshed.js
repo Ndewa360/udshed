@@ -29,6 +29,7 @@
 				${ligne(__("Domaines"), esc((d.domaines || []).join(", ")))}
 				${ligne(__("Échéance"), d.echeance ? esc(frappe.datetime.str_to_user(d.echeance)) : (d.client ? __("Illimitée") : ""))}
 				${ligne(__("Lecture seule à partir du"), d.statut !== "valide" && d.fin_grace ? esc(frappe.datetime.str_to_user(d.fin_grace)) : "")}
+				${ligne(__("Centre de licences"), d.centre ? esc(d.centre) : `<span class="text-muted">${__("aucun : la clé se renouvelle à la main")}</span>`)}
 			</table>
 			<h6 class="mt-4">${__("Modules")}</h6>
 			<table class="table table-bordered small">
@@ -39,7 +40,38 @@
 	}
 
 	function charger(frm) {
-		frappe.call("udshed.licence.api.detail").then((r) => rendre(frm, r.message || {}));
+		frappe.call("udshed.licence.api.detail").then((r) => {
+			frm.udshed_licence = r.message || {};
+			rendre(frm, frm.udshed_licence);
+		});
+	}
+
+	function regler_centre(frm) {
+		const d = new frappe.ui.Dialog({
+			title: __("Centre de licences"),
+			fields: [{ fieldname: "url", fieldtype: "Data", label: __("Adresse"),
+				default: (frm.udshed_licence || {}).centre || "",
+				description: __("Adresse du site d'administration d'Udshed (https://…). Chaque nuit, ce site y vérifie s'il existe une licence plus récente. Laissez vide pour un site hors ligne.") }],
+			primary_action_label: __("Enregistrer"),
+			primary_action(v) {
+				frappe.call({ method: "udshed.licence.livraison.definir_centre", args: { url: v.url || "" } })
+					.then(() => { d.hide(); charger(frm); });
+			},
+		});
+		d.show();
+	}
+
+	function actualiser(frm) {
+		frappe.call({ method: "udshed.licence.livraison.actualiser_maintenant", freeze: true }).then((r) => {
+			const motif = (r.message || {}).motif;
+			if (motif === "installée") {
+				frappe.show_alert({ message: __("Nouvelle licence installée."), indicator: "green" });
+				setTimeout(() => window.location.reload(), 1200);
+			} else {
+				frappe.show_alert({ message: __("Aucune licence plus récente ({0}).", [motif]), indicator: "blue" });
+				charger(frm);
+			}
+		});
 	}
 
 	function saisir(frm) {
@@ -72,6 +104,8 @@
 						.then((r) => rendre(frm, r.message || {}));
 				});
 			});
+			frm.add_custom_button(__("Centre de licences"), () => regler_centre(frm));
+			frm.add_custom_button(__("Rechercher une mise à jour"), () => actualiser(frm));
 		},
 	});
 })();
