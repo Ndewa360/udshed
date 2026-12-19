@@ -43,7 +43,7 @@ TYPES = ("production", "developpement")
 # `bench udshed-licence-generer-cles --type production` ; tant qu'elle manque, aucune
 # licence de production n'est acceptée.
 CLES_PUBLIQUES = {
-	"production": None,
+	"production": "pZC7chLuArMYHaE0Ri5wiUtGTZF80X5M4enjqeAt95M",
 	"developpement": "jVGRTd_ViosEgVEizpSYN54mrt05w83ToNC2jABRS9A",
 }
 
