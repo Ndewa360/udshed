@@ -93,13 +93,27 @@ activité, échéance, sites muets depuis plus de 7 jours.
 
 Essai de bout en bout en HTTP réel (`admin.localhost` → `test.localhost`, clé de développement) :
 envoi et installation, relève d'une licence plus récente par le client, relève répétée sans effet,
-relevé des indicateurs, demande falsifiée refusée (403, erreur notée sur le site), révocation (le
-client garde sa clé jusqu'à l'échéance). Écrans vérifiés dans un navigateur avec un compte qui n'a que
+relevé des indicateurs, demande falsifiée refusée (403, erreur notée sur le site), révocation (avis
+signé envoyé au site, renvoyé à la relève). Écrans vérifiés dans un navigateur avec un compte qui n'a que
 le rôle « Administrateur Udshed ».
 
-**Révocation** : la vérification des clés se fait hors ligne. Révoquer empêche seulement le centre de
-livrer la clé ; un site qui l'a déjà la garde jusqu'à son échéance. Pour couper plus tôt, émettre des
-licences courtes (un an) et les renouveler.
+**Révocation** (mise à jour du 19 décembre 2026) : seule une licence active se révoque. Le centre signe
+alors un avis de révocation qui couvre la licence et celles qu'elle remplaçait (champs « Révoquée le » et
+« Avis de révocation » de `Licence Client`) :
+
+- site **en ligne** : l'avis part aussitôt (`udshed.licence.livraison.recevoir_revocation`) ; s'il est
+  injoignable, il l'apprend à sa relève de nuit (`licence_courante` renvoie `revoquee` avec l'avis) ;
+  bouton « Renvoyer l'avis au site » ;
+- site **hors ligne** : « Copier l'avis de révocation », à saisir sur le site dans « Saisir une clé » ;
+- le site passe en délai de grâce de 30 jours puis en lecture seule, comme sans clé
+  (`03-preparation-udshed.md`, étape 5 ter) ;
+- une nouvelle licence émise ensuite pour le même site est livrée à la relève, même au site qui a encore
+  la clé révoquée (`licence_courante` regarde d'abord la licence active du site) ;
+- une licence révoquée avant cette mise à jour reçoit son avis à la première demande (signé à ce
+  moment-là si la clé secrète est disponible).
+
+Un site hors ligne qui ne reçoit pas l'avis garde sa clé jusqu'à l'échéance : pour ces sites, émettre
+des licences courtes (un an) et les renouveler.
 
 ## Site public (19 décembre 2026)
 

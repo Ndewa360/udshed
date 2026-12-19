@@ -5,6 +5,9 @@
 
 - Envoi : le centre pousse une clé (`recevoir`).
 - Relève : chaque nuit, le site demande au centre la licence courante de son numéro (`actualiser`).
+- Révocation : le centre pousse un avis de révocation signé (`recevoir_revocation`), ou le renvoie à
+  la relève. Le site le vérifie, le conserve et passe en délai de grâce puis en lecture seule
+  (voir `udshed.licence.enregistrer_revocation`). Un avis non signé par Udshed ne fait rien.
 
 Une clé n'est pas un secret : signée et liée à des domaines, elle ne sert que sur ce site. Une clé
 n'est acceptée que si elle est valable ici et **plus récente** que la clé installée : renvoyer une
@@ -54,6 +57,30 @@ def accepter(cle):
 	return True, "installée"
 
 
+def appliquer_revocation(avis):
+	"""Enregistre un avis de révocation et prévient aussitôt les administrateurs si la clé installée
+	est concernée. Renvoie (enregistré ?, motif)."""
+	try:
+		nouveau, concerne, _donnees = licence.enregistrer_revocation(avis)
+	except CleInvalide as ex:
+		return False, f"avis refusé : {ex}"
+	if concerne and nouveau:
+		from udshed.licence.taches import quotidien
+
+		quotidien()
+	if not concerne:
+		return True, "révocation enregistrée (licence non installée ici)"
+	return True, "licence révoquée" if nouveau else "révocation déjà enregistrée"
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=3600)
+def recevoir_revocation(avis=None):
+	"""Point d'entrée de l'avis de révocation envoyé par le centre (signé : sans risque en public)."""
+	enregistre, motif = appliquer_revocation(avis)
+	return {"enregistre": enregistre, "motif": motif, "statut": licence.etat().statut}
+
+
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=30, seconds=3600)
 def recevoir(cle=None):
@@ -79,6 +106,14 @@ def actualiser():
 	except Exception:
 		# Hors ligne ou centre indisponible : on réessaiera demain, sans bruit.
 		return None
+	if reponse.get("statut") == "revoquee":
+		if not reponse.get("avis"):
+			# Centre d'une version antérieure : réponse non signée, on ne peut pas s'y fier.
+			return "revoquee"
+		enregistre, motif = appliquer_revocation(reponse["avis"])
+		if not enregistre:
+			frappe.log_error(title="udshed: avis de révocation reçu du centre refusé", message=motif)
+		return motif
 	if reponse.get("statut") != "active" or not reponse.get("cle"):
 		return reponse.get("statut")
 	installee, motif = accepter(reponse["cle"])

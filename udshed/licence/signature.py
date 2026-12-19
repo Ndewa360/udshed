@@ -16,7 +16,7 @@ import uuid
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from udshed.licence.verification import PREFIXE, TYPES, VERSION, b64_encoder
+from udshed.licence.verification import PREFIXE, PREFIXE_REVOCATION, TYPES, VERSION, b64_encoder
 
 CHEMIN_CLE_DEV = os.path.join("~", ".config", "udshed", "cle_developpement.pem")
 
@@ -73,5 +73,25 @@ def signer(secrete, *, client, domaines, modules, type_cle="production", echeanc
 		"emise_le": (emise_le or datetime.date.today()).isoformat(),
 		"sans_filigrane": bool(sans_filigrane),
 	}
+	return _sceller(secrete, PREFIXE, contenu)
+
+
+def signer_revocation(secrete, *, numeros, type_cle="production", revoquee_le=None):
+	"""Texte de l'avis de révocation « UDSHEDREV1.… » des licences `numeros` (même lignée)."""
+	if type_cle not in TYPES:
+		raise ValueError(f"Type de clé inconnu : {type_cle}")
+	numeros = [n for n in dict.fromkeys(numeros or ()) if n]
+	if not numeros:
+		raise ValueError("Au moins un numéro de licence est nécessaire.")
+	contenu = {
+		"v": VERSION,
+		"type": type_cle,
+		"numeros": numeros,
+		"revoquee_le": (revoquee_le or datetime.date.today()).isoformat(),
+	}
+	return _sceller(secrete, PREFIXE_REVOCATION, contenu)
+
+
+def _sceller(secrete, prefixe, contenu):
 	contenu_b64 = b64_encoder(json.dumps(contenu, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-	return f"{PREFIXE}.{contenu_b64}.{b64_encoder(secrete.sign(contenu_b64.encode('ascii')))}"
+	return f"{prefixe}.{contenu_b64}.{b64_encoder(secrete.sign(contenu_b64.encode('ascii')))}"

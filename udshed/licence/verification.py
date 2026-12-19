@@ -17,6 +17,14 @@ La signature Ed25519 porte sur le texte base64 du contenu. Deux clés publiques 
 - production : la clé secrète reste chez le propriétaire d'Udshed ;
 - développement : clé secrète partagée avec l'équipe ; ses licences ne valent que sur
   `localhost`, `*.localhost` et `127.0.0.1`.
+
+Avis de révocation : « UDSHEDREV1.<contenu>.<signature> », signé de la même façon par le centre de
+licences. Contenu :
+
+	{"v": 1, "type": "production", "numeros": ["UD-…", …], "revoquee_le": "2027-03-01"}
+
+`numeros` couvre la licence révoquée et celles qu'elle avait remplacées : un site resté sur une
+ancienne clé de la même lignée est aussi concerné.
 """
 
 import base64
@@ -27,6 +35,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 PREFIXE = "UDSHED1"
+PREFIXE_REVOCATION = "UDSHEDREV1"
 VERSION = 1
 TYPES = ("production", "developpement")
 
@@ -65,11 +74,11 @@ def _date(valeur, champ):
 		raise CleInvalide(f"date invalide : {champ}") from e
 
 
-def lire(cle, cles_publiques=None):
-	"""Contenu vérifié d'une clé (dict, dates converties). Lève CleInvalide sinon."""
-	cle = "".join(str(cle or "").split())
-	morceaux = cle.split(".")
-	if len(morceaux) != 3 or morceaux[0] != PREFIXE:
+def _ouvrir(texte, prefixe, cles_publiques):
+	"""Contenu signé (dict) d'un texte « <prefixe>.<contenu>.<signature> ». Lève CleInvalide."""
+	texte = "".join(str(texte or "").split())
+	morceaux = texte.split(".")
+	if len(morceaux) != 3 or morceaux[0] != prefixe:
 		raise CleInvalide("format inconnu")
 	_, contenu_b64, signature_b64 = morceaux
 	try:
@@ -90,7 +99,12 @@ def lire(cle, cles_publiques=None):
 			b64_decoder(signature_b64), contenu_b64.encode("ascii"))
 	except (InvalidSignature, ValueError) as e:
 		raise CleInvalide("signature invalide") from e
+	return donnees
 
+
+def lire(cle, cles_publiques=None):
+	"""Contenu vérifié d'une clé (dict, dates converties). Lève CleInvalide sinon."""
+	donnees = _ouvrir(cle, PREFIXE, cles_publiques)
 	if donnees.get("v") != VERSION:
 		raise CleInvalide("version de clé non prise en charge")
 	domaines = donnees.get("domaines")
@@ -101,6 +115,21 @@ def lire(cle, cles_publiques=None):
 		raise CleInvalide("modules invalides")
 	donnees["echeance"] = _date(donnees.get("echeance"), "échéance")
 	donnees["emise_le"] = _date(donnees.get("emise_le"), "émise le")
+	return donnees
+
+
+def lire_revocation(avis, cles_publiques=None):
+	"""Contenu vérifié d'un avis de révocation : {"type", "numeros" (liste), "revoquee_le" (date)}.
+	Lève CleInvalide si l'avis est illisible, mal formé ou n'est pas signé par Udshed."""
+	donnees = _ouvrir(avis, PREFIXE_REVOCATION, cles_publiques)
+	if donnees.get("v") != VERSION:
+		raise CleInvalide("version d'avis non prise en charge")
+	numeros = donnees.get("numeros")
+	if not isinstance(numeros, list) or not numeros or not all(isinstance(n, str) and n for n in numeros):
+		raise CleInvalide("numéros de licence manquants")
+	donnees["revoquee_le"] = _date(donnees.get("revoquee_le"), "révoquée le")
+	if not donnees["revoquee_le"]:
+		raise CleInvalide("date de révocation manquante")
 	return donnees
 
 

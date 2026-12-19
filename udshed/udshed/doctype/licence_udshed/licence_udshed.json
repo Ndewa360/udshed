@@ -9,6 +9,7 @@
   "section_technique",
   "cle_chiffree",
   "premiere_absence",
+  "revocations",
   "centre_licences"
  ],
  "fields": [
@@ -38,6 +39,14 @@
    "read_only": 1
   },
   {
+   "description": "Avis de révocation signés reçus du centre de licences (un par ligne). Une licence révoquée ne peut plus être installée.",
+   "fieldname": "revocations",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "label": "Révocations",
+   "read_only": 1
+  },
+  {
    "description": "Adresse du site d'administration d'Udshed : chaque nuit, le site y relève la licence courante.",
    "fieldname": "centre_licences",
    "fieldtype": "Data",
@@ -49,7 +58,7 @@
  "hide_toolbar": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-18 12:00:00.000000",
+ "modified": "2026-12-19 10:55:20.127665",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Licence Udshed",

@@ -10,7 +10,11 @@
 		grace: [__("Délai de grâce"), "orange"],
 		lecture_seule: [__("Lecture seule"), "red"],
 	};
-	const CAUSES = { absente: __("aucune clé"), invalide: __("clé non valide"), expiree: __("clé expirée") };
+	const CAUSES = {
+		absente: __("aucune clé"), invalide: __("clé non valide"), expiree: __("clé expirée"),
+		revoquee: __("licence révoquée"),
+	};
+	const date_fr = (v) => v ? esc(frappe.datetime.str_to_user(v)) : "";
 
 	function rendre(frm, d) {
 		const [libelle, couleur] = STATUTS[d.statut] || [d.statut, "gray"];
@@ -19,6 +23,10 @@
 			<td>${esc(m.nom)}${m.prerequis.length ? `<div class="small text-muted">${__("Nécessite")} : ${esc(m.prerequis.join(", "))}</div>` : ""}</td>
 			<td class="text-right"><span class="indicator-pill ${m.actif ? "green" : "gray"}">${m.actif ? __("Actif") : __("Non inclus")}</span></td>
 		</tr>`).join("");
+		const revocations = (d.revocations || []).map((r) => `<tr>
+			<td>${esc(r.numero)}${r.numero === d.numero ? ` <span class="indicator-pill red">${__("installée ici")}</span>` : ""}</td>
+			<td class="text-right">${date_fr(r.revoquee_le)}</td>
+		</tr>`).join("");
 		const html = `
 			${d.message ? `<div class="alert alert-${d.statut === "lecture_seule" ? "danger" : "warning"}">${esc(d.message)}</div>` : ""}
 			<table class="table table-bordered small">
@@ -26,6 +34,7 @@
 				${ligne(__("Client"), esc(d.client))}
 				${ligne(__("Type"), esc(d.type === "developpement" ? __("Développement (sites locaux seulement)") : d.type === "production" ? __("Production") : ""))}
 				${ligne(__("Numéro"), esc(d.numero))}
+				${ligne(__("Révoquée le"), d.cause === "revoquee" ? `<span class="text-danger">${date_fr(d.revoquee_le)}</span>` : "")}
 				${ligne(__("Domaines"), esc((d.domaines || []).join(", ")))}
 				${ligne(__("Échéance"), d.echeance ? esc(frappe.datetime.str_to_user(d.echeance)) : (d.client ? __("Illimitée") : ""))}
 				${ligne(__("Lecture seule à partir du"), d.statut !== "valide" && d.fin_grace ? esc(frappe.datetime.str_to_user(d.fin_grace)) : "")}
@@ -35,7 +44,13 @@
 			<table class="table table-bordered small">
 				<tr><td>${__("Socle académique")}</td><td class="text-right"><span class="indicator-pill green">${__("Toujours actif")}</span></td></tr>
 				${modules}
-			</table>`;
+			</table>
+			${revocations ? `<h6 class="mt-4">${__("Licences révoquées par le centre")}</h6>
+			<p class="small text-muted">${__("Ces licences ne peuvent plus être installées sur ce site : seule une nouvelle licence le rétablit.")}</p>
+			<table class="table table-bordered small">
+				<tr><th>${__("Numéro")}</th><th class="text-right">${__("Révoquée le")}</th></tr>
+				${revocations}
+			</table>` : ""}`;
 		frm.get_field("apercu").$wrapper.html(html);
 	}
 
@@ -64,7 +79,11 @@
 	function actualiser(frm) {
 		frappe.call({ method: "udshed.licence.livraison.actualiser_maintenant", freeze: true }).then((r) => {
 			const motif = (r.message || {}).motif;
-			if (motif === "installée") {
+			if (motif === "licence révoquée") {
+				frappe.msgprint({ title: __("Licence révoquée"), indicator: "red",
+					message: __("Le centre de licences a révoqué la licence de ce site. Udshed passe en délai de grâce, puis en lecture seule : saisissez une nouvelle clé valide.") });
+				charger(frm);
+			} else if (motif === "installée") {
 				frappe.show_alert({ message: __("Nouvelle licence installée."), indicator: "green" });
 				setTimeout(() => window.location.reload(), 1200);
 			} else {
@@ -78,13 +97,18 @@
 		const d = new frappe.ui.Dialog({
 			title: __("Saisir une clé de licence"),
 			fields: [{ fieldname: "cle", fieldtype: "Small Text", label: __("Clé"), reqd: 1,
-				description: __("Collez la clé reçue (elle commence par UDSHED1.).") }],
+				description: __("Collez la clé reçue (elle commence par UDSHED1.). Un avis de révocation transmis par Udshed (UDSHEDREV1.) se saisit ici aussi.") }],
 			primary_action_label: __("Vérifier et installer"),
 			primary_action(v) {
 				frappe.call({ method: "udshed.licence.api.installer", args: { cle: v.cle }, freeze: true })
 					.then((r) => {
 						d.hide();
-						rendre(frm, r.message || {});
+						const m = r.message || {};
+						rendre(frm, m);
+						if (m.avis) {
+							frappe.show_alert({ message: __("Avis de révocation enregistré ({0}).", [m.avis]), indicator: "red" });
+							return;
+						}
 						frappe.show_alert({ message: __("Licence installée."), indicator: "green" });
 						setTimeout(() => window.location.reload(), 1200);
 					});

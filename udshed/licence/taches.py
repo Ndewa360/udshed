@@ -43,6 +43,8 @@ def quotidien():
 		"grace": "Licence Udshed : délai de grâce en cours",
 		"lecture_seule": "Licence Udshed : application en lecture seule",
 	}.get(e.statut, "Licence Udshed")
+	if e.cause == "revoquee" and e.statut == "grace":
+		sujet = "Licence Udshed révoquée : délai de grâce en cours"
 	frappe.flags.udshed_ecriture_autorisee = True
 	try:
 		emettre("licence_echeance", responsables(), sujet, e.message, reference=(licence.DOCTYPE, licence.DOCTYPE),

@@ -13,6 +13,11 @@ Sans clé (ou avec une clé devenue invalide : domaine changé, clé abîmée), 
 la première absence constatée : le site garde tous ses modules 30 jours, puis passe en lecture seule.
 Une nouvelle clé valide rétablit tout immédiatement.
 
+Licence révoquée par le centre de licences (avis signé, voir `enregistrer_revocation`) : la clé
+installée cesse d'être valable et le site suit le même calendrier que sans clé (30 jours de grâce à
+partir du jour où il apprend la révocation, puis lecture seule). L'avis est conservé : la clé
+révoquée ne peut plus être réinstallée, seule une nouvelle licence rétablit le site.
+
 Le résultat est mis en cache (Redis, par jour) : aucun coût à chaque requête.
 """
 
@@ -30,10 +35,20 @@ CLE_CACHE = "udshed:licence:etat"
 DUREE_CACHE = 3600
 
 STATUTS = ("valide", "rappel", "grace", "lecture_seule")
+# Causes qui font courir le délai de grâce depuis la « première absence » de clé valide.
+CAUSES_SANS_LICENCE = ("absente", "invalide", "revoquee")
 
 
 class LectureSeule(frappe.ValidationError):
 	http_status_code = 403
+
+
+class LicenceRevoquee(verification.CleInvalide):
+	"""Clé bien signée, mais révoquée par le centre de licences."""
+
+	def __init__(self, numero, revoquee_le):
+		self.numero, self.revoquee_le = numero, revoquee_le
+		super().__init__(f"licence {numero} révoquée le {formatdate(revoquee_le)}")
 
 
 # ---------------------------------------------------------------------- #
@@ -79,13 +94,73 @@ def hotes_du_site():
 
 
 def analyser(cle, hotes=None):
-	"""Contenu vérifié d'une clé pour ce site ; lève verification.CleInvalide sinon."""
+	"""Contenu vérifié d'une clé pour ce site ; lève verification.CleInvalide sinon
+	(LicenceRevoquee si le centre l'a révoquée)."""
 	donnees = verification.lire(cle)
 	if not verification.domaine_autorise(donnees, hotes or hotes_du_site()):
 		if donnees.get("type") == "developpement":
 			raise verification.CleInvalide("clé de développement : valable seulement sur un site local (*.localhost)")
 		raise verification.CleInvalide("cette clé n'est pas prévue pour ce domaine")
+	revoquee_le = revocations().get(donnees.get("numero"))
+	if revoquee_le:
+		raise LicenceRevoquee(donnees.get("numero"), revoquee_le)
 	return donnees
+
+
+# ---------------------------------------------------------------------- #
+#  Révocations (avis signés par le centre de licences)
+# ---------------------------------------------------------------------- #
+def avis_enregistres():
+	"""Avis de révocation conservés sur le site (un par ligne)."""
+	valeur = frappe.db.get_single_value(DOCTYPE, "revocations") or ""
+	return [a.strip() for a in valeur.splitlines() if a.strip()]
+
+
+def lire_avis(avis, hotes=None):
+	"""Contenu vérifié d'un avis pour ce site ; lève verification.CleInvalide sinon. Comme pour une clé,
+	un avis signé par la clé de développement ne vaut que sur un site local."""
+	donnees = verification.lire_revocation(avis)
+	if donnees["type"] == "developpement" and not any(
+			verification.est_hote_developpement(h) for h in (hotes or hotes_du_site())):
+		raise verification.CleInvalide("avis de développement : valable seulement sur un site local (*.localhost)")
+	return donnees
+
+
+def revocations():
+	"""{numéro de licence: date de révocation} d'après les avis conservés. Chaque avis est re-vérifié :
+	une ligne ajoutée à la main dans la base ne révoque rien, une ligne abîmée est ignorée."""
+	resultat = {}
+	for avis in avis_enregistres():
+		try:
+			donnees = lire_avis(avis)
+		except verification.CleInvalide:
+			continue
+		for numero in donnees["numeros"]:
+			if numero not in resultat or donnees["revoquee_le"] < resultat[numero]:
+				resultat[numero] = donnees["revoquee_le"]
+	return resultat
+
+
+def enregistrer_revocation(avis):
+	"""Vérifie puis conserve un avis de révocation. Renvoie (nouveau ?, concerne la clé installée ?,
+	contenu de l'avis). Lève verification.CleInvalide si l'avis n'est pas valable ici."""
+	avis = "".join(str(avis or "").split())
+	donnees = lire_avis(avis)
+	existants = avis_enregistres()
+	nouveau = avis not in existants
+	if nouveau:
+		frappe.db.set_single_value(DOCTYPE, "revocations", "\n".join([*existants, avis]))
+	cle, _illisible = cle_enregistree()
+	concerne = False
+	if cle:
+		try:
+			concerne = verification.lire(cle).get("numero") in donnees["numeros"]
+		except verification.CleInvalide:
+			pass
+	invalider()
+	# La grâce commence le jour où le site apprend la révocation (comme sans clé).
+	assurer_premiere_absence()
+	return nouveau, concerne, donnees
 
 
 # ---------------------------------------------------------------------- #
@@ -101,10 +176,12 @@ def calculer(aujourdhui=None, cle=None, premiere_absence=None, lire_site=True):
 		cle, illisible = cle_enregistree()
 		premiere_absence = premiere_absence_enregistree()
 
-	donnees, raison = None, None
+	donnees, raison, revoquee = None, None, None
 	if cle:
 		try:
 			donnees = analyser(cle)
+		except LicenceRevoquee as e:
+			revoquee, raison = e, str(e)
 		except verification.CleInvalide as e:
 			raison = str(e)
 	elif illisible:
@@ -115,7 +192,7 @@ def calculer(aujourdhui=None, cle=None, premiere_absence=None, lire_site=True):
 		cause = "expiree" if echeance and aujourdhui >= echeance else None
 		modules = [m for m in donnees.get("modules") or () if m in TOUS]
 	else:
-		cause = "invalide" if (cle or illisible) else "absente"
+		cause = "revoquee" if revoquee else "invalide" if (cle or illisible) else "absente"
 		# Pas encore constatée (avant la première tâche quotidienne) : la grâce commence aujourd'hui.
 		echeance = getdate(premiere_absence) if premiere_absence else aujourdhui
 		modules = list(TOUS)
@@ -141,7 +218,8 @@ def calculer(aujourdhui=None, cle=None, premiere_absence=None, lire_site=True):
 		jours_restants=(echeance - aujourdhui).days if echeance else None,
 		modules=modules,
 		client=(donnees or {}).get("client"),
-		numero=(donnees or {}).get("numero"),
+		numero=(donnees or {}).get("numero") or (revoquee.numero if revoquee else None),
+		revoquee_le=revoquee.revoquee_le.isoformat() if revoquee else None,
 		type=(donnees or {}).get("type"),
 		domaines=(donnees or {}).get("domaines") or [],
 		sans_filigrane=bool((donnees or {}).get("sans_filigrane")) and statut != "lecture_seule",
@@ -162,6 +240,10 @@ def message(e):
 				f"{'s' if e.jours_restants > 1 else ''}). Pensez à la renouveler.")
 	if e.cause == "expiree":
 		debut = f"La licence d'Udshed a expiré le {echeance}."
+	elif e.cause == "revoquee":
+		le = f" le {formatdate(e.revoquee_le)}" if e.get("revoquee_le") else ""
+		debut = (f"La licence d'Udshed de ce site a été révoquée{le} par le centre de licences : "
+				 "une nouvelle licence valide est nécessaire.")
 	elif e.cause == "invalide":
 		debut = "La licence d'Udshed n'est pas valide sur ce site" + (f" ({e.raison})." if e.raison else ".")
 	else:
@@ -245,9 +327,9 @@ def assurer_premiere_absence():
 		return
 	e = calculer()
 	actuelle = premiere_absence_enregistree()
-	if e.cause in ("absente", "invalide") and not actuelle:
+	if e.cause in CAUSES_SANS_LICENCE and not actuelle:
 		frappe.db.set_single_value(DOCTYPE, "premiere_absence", e.date)
 		invalider()
-	elif e.cause not in ("absente", "invalide") and actuelle:
+	elif e.cause not in CAUSES_SANS_LICENCE and actuelle:
 		frappe.db.set_single_value(DOCTYPE, "premiere_absence", None)
 		invalider()

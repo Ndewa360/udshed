@@ -6,6 +6,7 @@
 import frappe
 
 import udshed.licence as licence
+from udshed.licence import verification
 from udshed.licence.verification import CleInvalide
 from udshed.modules import MODULES, nom
 
@@ -47,6 +48,8 @@ def _detail(e):
 	return {
 		**e,
 		"centre": centre(),
+		"revocations": [{"numero": n, "revoquee_le": d.isoformat()}
+						for n, d in sorted(licence.revocations().items(), key=lambda x: x[1])],
 		"modules_detail": [{"code": c, "nom": nom(c), "actif": c in e.modules,
 							"prerequis": [nom(p) for p in MODULES[c]["prerequis"]]} for c in MODULES],
 	}
@@ -60,7 +63,16 @@ def detail():
 
 @frappe.whitelist(methods=["POST"])
 def installer(cle):
+	"""Clé de licence, ou avis de révocation transmis par Udshed (site hors ligne)."""
 	frappe.only_for("System Manager")
+	texte = "".join(str(cle or "").split())
+	if texte.startswith(verification.PREFIXE_REVOCATION + "."):
+		from udshed.licence.livraison import appliquer_revocation
+
+		enregistre, motif = appliquer_revocation(texte)
+		if not enregistre:
+			frappe.throw(f"Avis refusé : {motif.removeprefix('avis refusé : ')}.", title="Licence")
+		return {**_detail(licence.etat()), "avis": motif}
 	try:
 		e = licence.installer(cle)
 	except CleInvalide as ex:

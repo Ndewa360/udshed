@@ -138,6 +138,39 @@ Une clé reçue n'est installée que si elle est valable pour ce site **et plus 
 place : renvoyer une ancienne clé (moins de modules) ne fait rien. La relève fonctionne aussi en
 lecture seule : c'est elle qui la lève quand le client a renouvelé.
 
+## Étape 5 ter — Révocation d'une licence ✅ (19 décembre 2026)
+
+Un site dont la licence est révoquée doit fonctionner avec une nouvelle licence valide : il suit le
+**même calendrier que sans clé**.
+
+| Élément | Où |
+|---|---|
+| Avis de révocation « UDSHEDREV1.<contenu>.<signature> » : `numeros` (la licence et celles qu'elle remplaçait), `revoquee_le`, type ; signé par la même clé que les licences | `verification.lire_revocation` (compilé), `signature.signer_revocation` |
+| Registre des avis sur le site (champ caché `revocations` de `Licence Udshed`), re-vérifiés à chaque calcul de l'état | `udshed/licence/__init__.py` (`enregistrer_revocation`, `revocations`) |
+| Réception : envoi du centre `udshed.licence.livraison.recevoir_revocation` (public, limité en débit, l'avis est signé), relève de nuit (`actualiser`), ou saisie à la main dans « Saisir une clé » (site hors ligne) | `udshed/licence/livraison.py`, `api.installer` |
+| Tests | `udshed/udshed/tests/test_revocation.py` |
+
+Effets sur le site :
+
+- cause `revoquee` ; message « La licence d'Udshed de ce site a été révoquée le … par le centre de
+  licences : une nouvelle licence valide est nécessaire », dans le bandeau du desk, les pages publiques
+  et l'écran « Licence Udshed » (avec la liste des licences révoquées) ;
+- 30 jours de grâce à partir du jour où le site **apprend** la révocation (tous les modules restent
+  actifs, comme sans clé), puis lecture seule ; les administrateurs système sont prévenus aussitôt
+  (« Licence Udshed révoquée : délai de grâce en cours »), puis aux jalons habituels ;
+- la clé révoquée ne peut plus être installée, même après l'avoir retirée : la grâce ne repart pas ;
+- une nouvelle licence (émise par le centre après la révocation) rétablit tout immédiatement ; la
+  relève de nuit la livre au site qui a encore la clé révoquée ;
+- un avis non signé par Udshed, ou signé par la clé de développement sur un site qui n'est pas local,
+  est refusé ; une ligne ajoutée à la main dans la base ne révoque rien.
+
+Les champs techniques de « Licence Udshed » (clé, première absence, révocations, centre) ne changent
+plus jamais par l'enregistrement du formulaire : ils sont relus dans la base (auparavant, `is_new()`
+restant vrai pour un DocType unique, la protection ne jouait pas).
+
+**Limite** : un site hors ligne n'apprend la révocation que si l'avis y est saisi ; sinon sa clé reste
+valable jusqu'à son échéance. Pour ces sites, émettre des licences courtes et les renouveler.
+
 ## Étape 6 — Tests
 
 1. **Test d'architecture** : la cartographie du document 1, rejouée à chaque fois. *En partie fait* :
