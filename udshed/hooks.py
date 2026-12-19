@@ -311,6 +311,14 @@ standard_navbar_items = [
 		"condition": "!!(frappe.boot.udshed_session)",
 		"is_standard": 1,
 	},
+	# Écran de la licence (clé, modules, échéance, centre de licences) : administrateurs système.
+	{
+		"item_label": "Licence Udshed",
+		"item_type": "Route",
+		"route": "/app/licence-udshed",
+		"condition": "!!(frappe.boot.udshed_licence && frappe.boot.udshed_licence.gestionnaire)",
+		"is_standard": 1,
+	},
 ]
 
 # Navigation du desk (Frappe 16.6x) : barres latérales udshed/udshed/sidebar/ et dock

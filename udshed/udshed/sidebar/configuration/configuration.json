@@ -57,6 +57,23 @@
    "idx": 3
   },
   {
+   "type": "Link",
+   "label": "Licence Udshed",
+   "link_type": "DocType",
+   "icon": "key-round",
+   "child": 1,
+   "indent": 0,
+   "collapsible": 1,
+   "keep_closed": 0,
+   "show_arrow": 0,
+   "hidden": 0,
+   "added": 0,
+   "is_default_module": 0,
+   "open_in_new_tab": 0,
+   "link_to": "Licence Udshed",
+   "idx": 4
+  },
+  {
    "type": "Section Break",
    "label": "Offre de formation",
    "icon": "book",
@@ -70,7 +87,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 4
+   "idx": 5
   },
   {
    "type": "Link",
@@ -87,7 +104,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Faculty",
-   "idx": 5
+   "idx": 6
   },
   {
    "type": "Link",
@@ -104,7 +121,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Field of study",
-   "idx": 6
+   "idx": 7
   },
   {
    "type": "Link",
@@ -121,7 +138,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "gestion-des-niveaux",
-   "idx": 7
+   "idx": 8
   },
   {
    "type": "Link",
@@ -138,7 +155,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Teaching Unit Value",
-   "idx": 8
+   "idx": 9
   },
   {
    "type": "Section Break",
@@ -154,7 +171,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 9
+   "idx": 10
   },
   {
    "type": "Link",
@@ -171,7 +188,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Grade Formula",
-   "idx": 10
+   "idx": 11
   },
   {
    "type": "Section Break",
@@ -187,7 +204,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 11
+   "idx": 12
   },
   {
    "type": "Link",
@@ -204,7 +221,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Modele Acte",
-   "idx": 12
+   "idx": 13
   },
   {
    "type": "Link",
@@ -221,7 +238,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "editeur-modele-acte",
-   "idx": 13
+   "idx": 14
   },
   {
    "type": "Section Break",
@@ -237,7 +254,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_type": "DocType",
-   "idx": 14
+   "idx": 15
   },
   {
    "type": "Link",
@@ -254,7 +271,7 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Regle Notification",
-   "idx": 15
+   "idx": 16
   },
   {
    "type": "Link",
@@ -271,10 +288,10 @@
    "is_default_module": 0,
    "open_in_new_tab": 0,
    "link_to": "Journal Notification",
-   "idx": 16
+   "idx": 17
   }
  ],
- "modified": "2026-11-30 23:00:00.000000",
+ "modified": "2026-12-19 12:21:09.146032",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Configuration",

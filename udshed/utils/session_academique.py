@@ -60,15 +60,20 @@ def choisir_annee(annee):
 
 
 def assurer_menu(*args, **kwargs):
-	"""Hooks after_install / after_migrate : ajoute « Changer d'année académique » au menu du profil.
+	"""Hooks after_install / after_migrate : ajoute les entrées d'Udshed au menu du profil (« Changer
+	d'année académique », « Licence Udshed »).
 
 	Frappe ne recopie `standard_navbar_items` que sur un site dont le menu est vide : sur un site qui a déjà
-	des entrées, l'action n'apparaîtrait jamais sans cet ajout."""
+	des entrées, elles n'apparaîtraient jamais sans cet ajout. Une entrée est reconnue par son action ou sa
+	route."""
 	from udshed.hooks import standard_navbar_items
 
+	def cle(i):
+		return i.get("action") or i.get("route")
+
 	navbar = frappe.get_single("Navbar Settings")
-	presentes = {r.action for r in navbar.settings_dropdown or []}
-	manquantes = [i for i in standard_navbar_items if i["action"] not in presentes]
+	presentes = {cle(r) for r in navbar.settings_dropdown or []}
+	manquantes = [i for i in standard_navbar_items if cle(i) not in presentes]
 	if not manquantes:
 		return
 	for item in manquantes:
