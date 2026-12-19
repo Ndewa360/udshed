@@ -76,7 +76,7 @@ activité, échéance, sites muets depuis plus de 7 jours.
 4. Relevé des indicateurs et « Tableau du centre » (alertes : sans licence, échéance sous 60 jours,
    aucun relevé depuis 7 jours). ✅
 5. Procédure de création d'un site hébergé. ✅
-6. (Plus tard) page publique, contact, demande de démo.
+6. Site public : présentation, offres, sécurité, FAQ, démo, contact, pages légales. ✅ (19 décembre)
 
 ## Réalisé (18 décembre 2026)
 
@@ -100,3 +100,32 @@ le rôle « Administrateur Udshed ».
 **Révocation** : la vérification des clés se fait hors ligne. Révoquer empêche seulement le centre de
 livrer la clé ; un site qui l'a déjà la garde jusqu'à son échéance. Pour couper plus tôt, émettre des
 licences courtes (un an) et les renouveler.
+
+## Site public (19 décembre 2026)
+
+Servi par `udshed_admin` à la racine du site d'administration (`home_page = "index"`) ; le site vitrine
+d'Udshed a été retiré de l'application cliente.
+
+**Décisions** : adresse de réception des formulaires réglable (écran « Site public »,
+`contact@ndewa-360.com` par défaut) ; mentions légales à remplir, rien n'est inventé et une ligne vide
+n'est pas affichée ; adresse canonique et plan du site suivent `host_name` (domaine non encore choisi) ;
+tarifs « sur devis, par modules », aucun prix affiché.
+
+| Élément | Où (`apps/udshed_admin/udshed_admin/`) |
+|---|---|
+| Pages : `/`, `/fonctionnalites`, `/offres`, `/securite`, `/faq`, `/demo`, `/contact`, `/mentions-legales`, `/politique-de-confidentialite`, `/conditions-utilisation` | `www/` |
+| Gabarit commun (meta, Open Graph, JSON-LD Organization/WebSite/BreadcrumbList), macros (formulaire, figures, icônes) | `templates/site_public/` |
+| Feuille de style (préfixe `sp-`, police Inter, adaptée au mobile) | `public/css/site_public.css` |
+| Visuels (aperçus composés avec des données fictives), image Open Graph, logos, favicon | `public/images/site/` |
+| Plan du site (`/sitemap.xml`, seules les pages publiques) et `robots.txt` (bloque `/desk`, `/app`, `/api/`…) | `www/sitemap.py`, `www/robots.py` |
+| Formulaires : enregistrés (« Demande Contact ») puis envoyés à l'adresse de réception, accusé de réception, champ piège, 5 envois/h/IP | `site_public.py` |
+| Réglages (coordonnées, réseaux, mentions légales, vérification Google/Bing) | DocType unique `Site Public` |
+| Demandes reçues : répondre, créer le prospect, marquer ; tuile « Demandes à traiter » | DocType `Demande Contact`, tableau du centre |
+| Langue `fr`, inscription publique fermée | `install.py`, correctif `reglages_site_public` |
+| Tests | `tests/test_site_public.py` |
+
+**Avant la mise en ligne** : configurer un compte e-mail sortant sur le site d'administration (sans
+lui, les demandes sont enregistrées mais `erreur_envoi` est renseigné) ; remplir les informations
+légales ; fixer `host_name` sur le domaine choisi ; ajouter le code Search Console ; relire les textes
+commerciaux et juridiques.
+
