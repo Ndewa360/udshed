@@ -110,6 +110,41 @@ class TestDroitsRoles(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		self.assertTrue(saisie_notes.portee_saisie(self.annee.name)["libre"])
 
+	def test_saisie_par_matiere_regroupe_tronc_commun_et_cours_lies(self):
+		from udshed.utils import inscriptions_annuelles as annuel
+
+		autre = make_field_of_study(self.faculte)
+		l2 = make_level(autre, "Licence 2", 1)
+		# Tronc commun : une matière, deux classes.
+		tronc = self._matiere(self.a)
+		tronc.append("course_levels", {"filiere": autre.name, "niveau": l2.name})
+		tronc.save(ignore_permissions=True)
+		# Cours liés, même enseignant : deux matières d'un même groupe, une par classe.
+		lie_a = self._matiere(self.a)
+		lie_b = make_teaching_unit(make_course(), self.annee, autre, l2)
+		lie_b.append("table_enseignant", {"enseignant": self.a.name, "type_de_cours": "Cours Magistral (CM)"})
+		lie_b.save(ignore_permissions=True)
+		for tu in (lie_a, lie_b):
+			frappe.db.set_value("Teaching Unit", tu.name, "groupe_cours_commun", "GRP-TEST-SAISIE")
+		annuel.inscrire_annee(self.student.name, self.annee.name, self.fos.name, "Licence 1", annuel.INSCRIPTION)
+		autre_etudiant = make_student(autre, l2)
+		annuel.inscrire_annee(autre_etudiant.name, self.annee.name, autre.name, "Licence 2", annuel.INSCRIPTION)
+		make_session_examen_note(self.session, self.student, tronc, note_examen=12, statut="Saisi")
+
+		self._en(self.a)
+		groupes = {g["cle"]: g for g in saisie_notes.matieres_de_saisie(self.annee.name, "Semestre 1")}
+		self.assertEqual(set(groupes), {self.m1.name, tronc.name, "GRP-TEST-SAISIE"}, "pas la matière de l'enseignant B")
+		self.assertEqual({(c["filiere"], c["niveau_label"]) for c in groupes[tronc.name]["classes"]},
+						 {(self.fos.name, "Licence 1"), (autre.name, "Licence 2")})
+		self.assertEqual({c["teaching_unit"] for c in groupes["GRP-TEST-SAISIE"]["classes"]}, {lie_a.name, lie_b.name})
+
+		# Raccourci entre classes : avancement de chaque classe pour le type d'évaluation.
+		(g,) = saisie_notes.matieres_de_saisie(self.annee.name, "Semestre 1", "Examen normal", tronc.name)
+		avancement = {c["filiere"]: (c["saisies"], c["effectif"]) for c in g["classes"]}
+		self.assertEqual(avancement, {self.fos.name: (1, 1), autre.name: (0, 1)})
+		(g,) = saisie_notes.matieres_de_saisie(self.annee.name, "Semestre 1", "Examen normal", lie_b.name)
+		self.assertEqual(g["cle"], "GRP-TEST-SAISIE")
+
 	def test_pages_et_rapports_retires_a_l_enseignant(self):
 		self._en(self.a)
 		# Insight : conservé (vue « enseignant » limitée à ses propres cours et à sa rémunération).

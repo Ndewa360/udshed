@@ -272,6 +272,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 
 	const content = $('<div class="sn-page"></div>').appendTo(page.body);
 	const banner = $('<div class="sn-banner"></div>').css("display", "none").appendTo(content);
+	const classesBar = $('<div class="sn-classes"></div>').css("display", "none").appendTo(content);
 	const infoBar = $('<div class="sn-info"></div>').css("display", "none").appendTo(content);
 	const formuleBar = $('<div class="sn-ue-formule sn-formule-bar"></div>').css("display", "none").appendTo(content);
 	const toolbar = $('<div class="sn-toolbar"></div>').css("display", "none").appendTo(content);
@@ -283,6 +284,18 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		.sn-saisie .sn-saisie-msg { font-size: 14px; }
 		.sn-saisie .sn-saisie-msg.ferme b { color: var(--red-600, #b42318); }
 		.sn-saisie .sn-saisie-actions { display: flex; gap: 8px; align-items: center; }
+	</style>`).appendTo(content);
+	$(`<style>
+		.sn-classes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; margin-bottom: 10px;
+			border: 1px solid var(--border-color); border-radius: 8px; background: var(--card-bg); }
+		.sn-classes .sn-classes-titre { font-size: 12px; color: var(--text-muted); margin-right: 4px; }
+		.sn-classes .sn-classe { border: 1px solid var(--border-color); background: var(--control-bg); border-radius: 16px;
+			padding: 3px 10px; font-size: 12px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+		.sn-classes .sn-classe:hover { border-color: var(--primary); }
+		.sn-classes .sn-classe.active { border-color: var(--primary); background: var(--primary); color: #fff; }
+		.sn-classes .sn-classe .sn-av { font-weight: 600; padding: 0 6px; border-radius: 10px; background: var(--gray-200, #eee); color: var(--gray-800, #333); }
+		.sn-classes .sn-classe .sn-av.complet { background: var(--green-100, #dcfce7); color: var(--green-800, #166534); }
+		.sn-classes .sn-classe .sn-av.partiel { background: var(--orange-100, #ffedd5); color: var(--orange-800, #9a3412); }
 	</style>`).appendTo(content);
 	const anonBar = $('<div class="sn-anonbar"></div>').css("display", "none").appendTo(content);
 	const tableWrap = $('<div class="sn-table-wrap"></div>').css("display", "none").appendTo(content);
@@ -301,7 +314,29 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		change: () => {
 			reset_downstream("academic_year");
 			charger_portee();
+			charger_matieres();
 		},
+	});
+	// Saisie par matière : on choisit la matière (tronc commun et cours liés = une entrée), puis on passe d'une
+	// classe à l'autre par la barre des classes. Par classe : filière, niveau puis matière (comme avant).
+	fld.mode_saisie = page.add_field({
+		fieldname: "mode_saisie",
+		label: __("Saisie"),
+		fieldtype: "Select",
+		options: [{ value: "matiere", label: __("Par matière") }, { value: "classe", label: __("Par classe") }],
+		change: () => {
+			const mode = fld.mode_saisie.get_value() || "classe";
+			try { localStorage.setItem(CLE_MODE_SAISIE, mode); } catch (e) { /* ignore */ }
+			appliquer_mode();
+			if (mode === "matiere") charger_matieres();
+		},
+	});
+	fld.matiere = page.add_field({
+		fieldname: "matiere",
+		label: __("Matière"),
+		fieldtype: "Select",
+		options: [""],
+		change: () => choisir_matiere(),
 	});
 	fld.faculty = page.add_field({
 		fieldname: "faculty",
@@ -343,7 +378,8 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		reqd: 1,
 		change: () => {
 			reset_downstream("semestre");
-			maybe_load_cours();
+			if (mode_saisie() === "matiere") charger_matieres();
+			else maybe_load_cours();
 		},
 	});
 	fld.cours = page.add_field({
@@ -377,6 +413,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 
 	fld.semestre.set_input("Semestre 1");
 	fld.session.set_input(TYPE_EXAMEN_EVAL);
+	appliquer_mode();  // avant le contexte utilisateur : filtres « par classe », champ Matière masqué
 
 	// Sélecteur de session d'examen. Une UE peut avoir plusieurs sessions
 	// (rattrapages successifs, sessions crées à des dates différentes) : sans
@@ -450,6 +487,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 
 	function clear_data() {
 		flush_autosave();
+		classesBar.hide();
 		state.data = null;
 		state.data_ctx = null;
 		state.cur = {};
@@ -541,6 +579,12 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		read_filters();
 		if (ctx.filieres.length === 1) load_levels();
 		charger_portee();
+		if (!state.mode_initialise) {
+			state.mode_initialise = true;
+			fld.mode_saisie.set_input(mode_par_defaut());
+		}
+		appliquer_mode();
+		charger_matieres();
 		// Année de la session, filtres à valeur unique choisis et verrouillés.
 		if (Udshed.Filtres && !state.filtres_verrouilles) {
 			state.filtres_verrouilles = true;
@@ -582,6 +626,156 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 			update_filiere_query();
 			if (state.filters.filiere) load_levels();
 		});
+	}
+
+	// ------------------------------------------------------------------
+	// saisie par matière & raccourci entre classes (udshed.api.saisie_notes.matieres_de_saisie)
+	// ------------------------------------------------------------------
+	const CLE_MODE_SAISIE = "udshed_saisie_notes_mode";
+
+	function mode_saisie() {
+		return fld.mode_saisie.get_value() || "classe";
+	}
+
+	function appliquer_mode() {
+		const par_matiere = mode_saisie() === "matiere";
+		["faculty", "filiere", "niveau", "cours"].forEach((f) => $(fld[f].$wrapper).toggle(!par_matiere));
+		$(fld.matiere.$wrapper).toggle(par_matiere);
+	}
+
+	function mode_par_defaut() {
+		let mode = null;
+		try { mode = localStorage.getItem(CLE_MODE_SAISIE); } catch (e) { /* ignore */ }
+		if (mode === "matiere" || mode === "classe") return mode;
+		const ctx = state.ctx;
+		// L'enseignant pense « ma matière » ; la scolarité et le coordonnateur, « une classe ».
+		return ctx && ctx.is_teacher && !ctx.is_admin && !ctx.is_coordinator ? "matiere" : "classe";
+	}
+
+	function libelle_classe(c, groupe) {
+		const plusieurs = groupe && new Set(groupe.classes.map((x) => x.intitule)).size > 1;
+		return c.filiere_label + " — " + c.niveau_label + (plusieurs ? " · " + c.intitule : "");
+	}
+
+	function charger_matieres() {
+		if (mode_saisie() !== "matiere") return;
+		read_filters();
+		if (!state.filters.academic_year) return;
+		const seq = (state.matieres_seq = (state.matieres_seq || 0) + 1);
+		frappe.xcall(API + "matieres_de_saisie", {
+			academic_year: state.filters.academic_year, semestre: state.filters.semestre,
+		}).then((groupes) => {
+			if (seq !== state.matieres_seq) return;
+			state.matieres = groupes || [];
+			const avant = fld.matiere.get_value();
+			fld.matiere.df.options = [""].concat(state.matieres.map((g) => ({
+				value: g.cle,
+				label: g.libelle + (g.classes.length > 1 ? " — " + __("{0} classes", [g.classes.length]) : " — " + libelle_classe(g.classes[0])),
+			})));
+			fld.matiere.refresh();
+			const garde = avant && state.matieres.some((g) => g.cle === avant);
+			fld.matiere.set_input(garde ? avant : "");
+			if (!state.matieres.length) {
+				clear_data();
+				classesBar.hide();
+				show_banner(__("Aucune matière à saisir pour {0} ({1}).", [state.filters.academic_year, state.filters.semestre]));
+				return;
+			}
+			hide_banner();
+			if (state.matieres.length === 1 && !garde) fld.matiere.set_input(state.matieres[0].cle);
+			if (!garde) choisir_matiere();
+		});
+	}
+
+	function choisir_matiere() {
+		const g = (state.matieres || []).find((x) => x.cle === fld.matiere.get_value());
+		if (!g) {
+			flush_autosave();
+			fld.cours.set_input("");
+			read_filters();
+			clear_data();
+			classesBar.hide();
+			return;
+		}
+		read_filters();
+		// La classe affichée fait partie de la matière : on la garde, sinon la première classe.
+		const actuelle = g.classes.find((c) => c.teaching_unit === state.filters.cours && c.filiere === state.filters.filiere
+			&& c.niveau_label === state.filters.niveau);
+		aller_a_classe(actuelle || g.classes[0]);
+	}
+
+	function ajouter_option(champ, option) {
+		const valeur = typeof option === "string" ? option : option.value;
+		const options = (champ.df.options || []).slice();
+		if (!options.some((o) => (typeof o === "string" ? o : o.value) === valeur)) {
+			options.push(option);
+			champ.df.options = options;
+			champ.refresh();
+		}
+	}
+
+	function aller_a_classe(c) {
+		flush_autosave();  // les notes en cours partent dans la classe affichée (contexte figé au chargement)
+		if (c.faculte) fld.faculty.set_input(c.faculte);
+		fld.filiere.set_input(c.filiere);
+		ajouter_option(fld.niveau, c.niveau_label);
+		fld.niveau.set_input(c.niveau_label);
+		ajouter_option(fld.cours, { value: c.teaching_unit, label: c.intitule });
+		fld.cours.set_input(c.teaching_unit);
+		if (c.semestre && c.semestre !== fld.semestre.get_value()) fld.semestre.set_input(c.semestre);
+		fld.session_cible.set_input("");
+		update_filiere_query();
+		read_filters();
+		state.filters.session_examen = null;
+		load_data();
+	}
+
+	let classes_timer = null;
+	function rafraichir_classes_bientot() {
+		clearTimeout(classes_timer);
+		classes_timer = setTimeout(rafraichir_classes, 1500);
+	}
+
+	function rafraichir_classes() {
+		read_filters();
+		const f = state.filters;
+		if (!f.cours || !f.academic_year) {
+			classesBar.hide();
+			return;
+		}
+		const seq = (state.classes_seq = (state.classes_seq || 0) + 1);
+		frappe.xcall(API + "matieres_de_saisie", {
+			academic_year: f.academic_year, semestre: f.semestre, type_dexamen: f.session, teaching_unit: f.cours,
+		}).then((groupes) => {
+			if (seq !== state.classes_seq) return;
+			const g = (groupes || [])[0];
+			// En mode par classe, la barre n'apparaît que si la matière est suivie par plusieurs classes.
+			if (!g || (g.classes.length < 2 && mode_saisie() !== "matiere")) {
+				classesBar.hide();
+				return;
+			}
+			if (mode_saisie() === "matiere" && fld.matiere.get_value() !== g.cle) {
+				ajouter_option(fld.matiere, { value: g.cle, label: g.libelle });
+				fld.matiere.set_input(g.cle);
+			}
+			const cur = state.filters;
+			const total = g.classes.reduce((a, c) => a + (c.effectif || 0), 0);
+			const faites = g.classes.reduce((a, c) => a + (c.saisies || 0), 0);
+			const html = g.classes.map((c, i) => {
+				const active = c.teaching_unit === cur.cours && c.filiere === cur.filiere && c.niveau_label === cur.niveau;
+				const etat = c.effectif && c.saisies >= c.effectif ? "complet" : (c.saisies ? "partiel" : "");
+				return `<button type="button" class="sn-classe${active ? " active" : ""}" data-i="${i}"
+					title="${esc(__("{0} note(s) saisie(s) sur {1} étudiant(s)", [c.saisies || 0, c.effectif || 0]))}">
+					${esc(libelle_classe(c, g))}<span class="sn-av ${etat}">${c.saisies || 0}/${c.effectif || 0}</span></button>`;
+			}).join("");
+			classesBar.html(`<span class="sn-classes-titre">${esc(g.classes.length > 1
+				? __("Classes de « {0} » ({1}/{2} saisies) :", [g.libelle, faites, total])
+				: __("Classe de « {0} » :", [g.libelle]))}</span>${html}`).show();
+			classesBar.find(".sn-classe").on("click", function () {
+				const c = g.classes[Number($(this).data("i"))];
+				if (!$(this).hasClass("active")) aller_a_classe(c);
+			});
+		}).catch(() => classesBar.hide());
 	}
 
 	function load_context() {
@@ -732,6 +926,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 				state.data_ctx.session_examen = session_cible();
 				render();
 				proposer_restauration();
+				rafraichir_classes();
 			},
 			error: (e) => {
 				console.error("[note-udshed] charger_data ERROR =", e);
@@ -1530,6 +1725,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 					}
 				});
 				ecrire_secours();
+				rafraichir_classes_bientot();
 				if (pending_autosave_rows(is_rt).length) schedule_autosave();
 			},
 			error: (r) => {

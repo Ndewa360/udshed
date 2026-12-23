@@ -1405,6 +1405,95 @@ def definir_colonnes_cc(teaching_unit, colonnes):
     return [dict(c) for c in cc.definir(teaching_unit, colonnes)]
 
 
+# ---------------------------------------------------------------------- #
+#  Saisie par matière : tronc commun et cours liés regroupés, raccourci entre classes
+# ---------------------------------------------------------------------- #
+CHAMP_SAISI_PAR_MODE = {"cc": "cc_saisi", "examen": "examen_saisi", "rattrapage": "rattrapage_saisi"}
+
+
+def _classes_de(teaching_unit, filtre_filiere):
+    lignes = frappe.db.sql("""
+        select l.filiere, l.niveau, fl.level, f.name_of_field, f.faculte
+        from `tabCourse Field of study level item` l
+        join `tabField of study Level` fl on fl.name = l.niveau
+        join `tabField of study` f on f.name = l.filiere
+        where l.parent = %s and l.parenttype = 'Teaching Unit'
+        order by f.name_of_field, fl.idx""", teaching_unit, as_dict=True)
+    return [l for l in lignes if filtre_filiere(l.filiere)]
+
+
+def _avancement(academic_year, semestre, teaching_unit, filiere, niveau_label, mode):
+    """(effectif, saisies) de la classe pour le type d'évaluation : étudiants attendus sur la feuille, et ceux dont
+    la note de ce type est saisie. Au rattrapage, l'effectif est celui des admissibles."""
+    etudiants = [e["student"] for e in _get_etudiants(academic_year, filiere, niveau_label, teaching_unit)]
+    if mode == "rattrapage" and etudiants:
+        from udshed.utils import rattrapage as regle
+
+        try:
+            ok = regle.eligibles(etudiants, teaching_unit, academic_year, semestre, filiere, niveau_label)
+            etudiants = [e for e in etudiants if ok.get(e)]
+        except Exception:
+            frappe.log_error(frappe.get_traceback(), "Saisie par matière : admissibles au rattrapage")
+    if not etudiants:
+        return 0, 0
+    saisis = frappe.db.sql(f"""
+        select count(distinct n.student) from `tabSession Examen Note` n
+        where n.teaching_unit = %s and n.student in %s and n.{CHAMP_SAISI_PAR_MODE[mode]} = 1""",
+                           (teaching_unit, tuple(etudiants)))[0][0]
+    return len(etudiants), saisis
+
+
+@frappe.whitelist()
+def matieres_de_saisie(academic_year, semestre=None, type_dexamen=None, teaching_unit=None):
+    """Matières de l'utilisateur pour la saisie « par matière » : un tronc commun (une matière, plusieurs classes)
+    ou des cours liés (même groupe de cours commun, souvent le même enseignant) forment UNE entrée, avec ses
+    classes. Avec `teaching_unit` : seulement l'entrée qui contient ce cours, avec l'avancement de chaque classe
+    (raccourci entre classes de la page de saisie).
+
+    [{cle, libelle, classes: [{teaching_unit, intitule, filiere, filiere_label, faculte, niveau, niveau_label,
+      effectif?, saisies?}]}] — chaque classe reste saisie dans son propre contexte (session, période, formule)."""
+    from udshed.utils import acces, perimetre
+
+    lisibles = acces.matieres_lisibles()
+    filtre_filiere = (lambda f: True) if lisibles is not None else (lambda f: perimetre.autorisee(f))
+    tu_dt = frappe.qb.DocType("Teaching Unit")
+    champs = [tu_dt.name, tu_dt.intitule_cours, tu_dt.course, tu_dt.semestre, tu_dt.groupe_cours_commun]
+    q = frappe.qb.from_(tu_dt).select(*champs).where(tu_dt.academic_year == academic_year)
+    if teaching_unit:
+        groupe = frappe.db.get_value("Teaching Unit", teaching_unit, "groupe_cours_commun")
+        q = q.where((tu_dt.groupe_cours_commun == groupe) if groupe else (tu_dt.name == teaching_unit))
+    elif semestre:
+        q = q.where(tu_dt.semestre == semestre)
+    cours = [c for c in q.run(as_dict=True) if lisibles is None or c.name in lisibles]
+
+    groupes = {}
+    for c in cours:
+        classes = _classes_de(c.name, filtre_filiere)
+        if not classes:
+            continue
+        g = groupes.setdefault(c.groupe_cours_commun or c.name, {"cle": c.groupe_cours_commun or c.name,
+                                                                "intitules": [], "classes": []})
+        intitule = c.intitule_cours or c.course or c.name
+        if intitule not in g["intitules"]:
+            g["intitules"].append(intitule)
+        for l in classes:
+            g["classes"].append({"teaching_unit": c.name, "intitule": intitule, "semestre": c.semestre,
+                                 "filiere": l.filiere,
+                                 "filiere_label": l.name_of_field or l.filiere, "faculte": l.faculte,
+                                 "niveau": str(l.niveau), "niveau_label": l.level})
+
+    mode = _mode_saisie(type_dexamen)
+    resultat = []
+    for g in groupes.values():
+        if teaching_unit:
+            for cl in g["classes"]:
+                cl["effectif"], cl["saisies"] = _avancement(academic_year, cl["semestre"] or semestre, cl["teaching_unit"],
+                                                            cl["filiere"], cl["niveau_label"], mode)
+        resultat.append({"cle": g["cle"], "libelle": " / ".join(g["intitules"]), "classes": g["classes"]})
+    resultat.sort(key=lambda g: g["libelle"].lower())
+    return resultat
+
+
 @frappe.whitelist()
 def portee_saisie(academic_year):
     """Filtres de la page de saisie limités aux matières de l'utilisateur pour l'année (comme le planning) :
