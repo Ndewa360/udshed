@@ -93,6 +93,23 @@ class TestDroitsRoles(IntegrationTestCase):
 		self.assertFalse(frappe.has_permission("Teaching Unit", "write", doc=self.m1), "fiche non modifiable")
 		self.assertFalse(frappe.has_permission("Course", "write"), "catalogue en lecture seule")
 
+	def test_filtres_de_saisie_limites_aux_matieres_assignees(self):
+		autre = make_field_of_study(self.faculte)
+		l2 = make_level(autre, "Licence 2", 1)
+		tu = make_teaching_unit(make_course(), self.annee, autre, l2)
+		tu.append("table_enseignant", {"enseignant": self.b.name, "type_de_cours": "Cours Magistral (CM)"})
+		tu.save(ignore_permissions=True)
+		self._en(self.a)
+		portee = saisie_notes.portee_saisie(self.annee.name)
+		self.assertFalse(portee["libre"])
+		self.assertEqual(portee["filieres"], [self.fos.name], "la filière d'une matière d'un autre enseignant n'est pas proposée")
+		self.assertEqual(portee["facultes"], [self.faculte.name])
+		self.assertEqual([n["name"] for n in portee["niveaux"][self.fos.name]], [str(self.l1.name)])
+		self.assertEqual(saisie_notes.portee_saisie(make_academic_year("2030", "2031").name)["filieres"], [],
+						 "aucune matière cette année-là")
+		frappe.set_user("Administrator")
+		self.assertTrue(saisie_notes.portee_saisie(self.annee.name)["libre"])
+
 	def test_pages_et_rapports_retires_a_l_enseignant(self):
 		self._en(self.a)
 		# Insight : conservé (vue « enseignant » limitée à ses propres cours et à sa rémunération).

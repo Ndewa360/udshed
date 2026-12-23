@@ -1406,6 +1406,35 @@ def definir_colonnes_cc(teaching_unit, colonnes):
 
 
 @frappe.whitelist()
+def portee_saisie(academic_year):
+    """Filtres de la page de saisie limités aux matières de l'utilisateur pour l'année (comme le planning) :
+    facultés, filières et niveaux où il a une matière assignée (enseignant, cours liés compris ; coordonnateur :
+    ses classes). {"libre": True} pour les rôles qui lisent toutes les notes de leur périmètre."""
+    from udshed.utils import acces
+
+    lisibles = acces.matieres_lisibles()
+    if lisibles is None:
+        return {"libre": True}
+    lignes = frappe.db.sql("""
+        select distinct l.filiere, l.niveau, fl.level, f.faculte
+        from `tabCourse Field of study level item` l
+        join `tabTeaching Unit` tu on tu.name = l.parent
+        join `tabField of study Level` fl on fl.name = l.niveau
+        join `tabField of study` f on f.name = l.filiere
+        where l.parenttype = 'Teaching Unit' and tu.academic_year = %s and tu.name in %s""",
+                           (academic_year, tuple(lisibles) or ("",)), as_dict=True) if lisibles else []
+    niveaux = {}
+    for l in lignes:
+        niveaux.setdefault(l.filiere, []).append({"name": str(l.niveau), "level": l.level})
+    return {
+        "libre": False,
+        "facultes": sorted({l.faculte for l in lignes if l.faculte}),
+        "filieres": sorted(niveaux),
+        "niveaux": niveaux,
+    }
+
+
+@frappe.whitelist()
 def get_ues(academic_year, filiere, niveau, semestre=None, teacher=None):
     """Retourne les UE d'un (année, filière, niveau, semestre) pour les filtres de la page."""
     from frappe.query_builder import DocType

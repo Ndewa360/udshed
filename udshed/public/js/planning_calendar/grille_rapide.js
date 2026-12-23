@@ -100,7 +100,8 @@ window.Udshed.GrilleRapide = {
             const $c = caseDe(jour, half);
             const seance = item || seancesDe($c)[0];
             if (seance) {
-                Udshed.Dialogs.openEditPlanningDialog(p.filters(), dateDe(jour), half, libelleDe(half), { item: seance }, p.userContext, apresAction);
+                Udshed.Dialogs.openEditPlanningDialog(p.filters(), dateDe(jour), half, libelleDe(half), { item: seance }, p.userContext, apresAction,
+                    { pinceau: lancerPinceau });
                 return;
             }
             if ($c.hasClass("occupe-evenement")) {
@@ -180,20 +181,36 @@ window.Udshed.GrilleRapide = {
                 <button class="btn btn-xs btn-default planning-pinceau-stop">${__("Arrêter")} <kbd>Échap</kbd></button>`).show();
             $bande.find(".planning-pinceau-stop").on("click", () => pinceau(null));
         };
+        // Pinceau chargé avec une séance : nouvelle (fenêtre) ou existante (touche P sur sa case, Alt + clic,
+        // bouton « Pinceau » de sa fenêtre). Classe de la séance gardée pour poser hors d'un filtre de classe.
+        const lancerPinceau = (v) => {
+            if (!peutModifier()) return Udshed.Messages.warning(__("Vous n'avez pas le droit de modifier le planning de cette classe."));
+            if (v.libelle) return pinceau(v);
+            return frappe.db.get_value("Teaching Unit", v.cours, "intitule_cours")
+                .then((r) => pinceau({ ...v, libelle: (r.message || {}).intitule_cours }));
+        };
+        const valeursDe = (item) => ({
+            cours: item.cours, course_type: item.type, mode: item.mode || "En présentiel",
+            enseignant: item.enseignant_seance || null, batiment: item.batiment_name || null,
+            salle: item.salle_name || null, pendant_stage: item.pendant_stage ? 1 : 0,
+            filiere: item.filiere, niveau: item.niveau,
+            libelle: item.intitule_label || item.course_label || item.cours,
+        });
         const basculerPinceau = () => {
             if (etat.pinceau) return pinceau(null);
             if (!peutModifier()) return Udshed.Messages.warning(__("Vous n'avez pas le droit de modifier le planning de cette classe."));
-            Udshed.Dialogs.openCreatePlanningDialog(p.filters(), null, null, null, p.userContext, null, {
-                pinceau: (v) => frappe.db.get_value("Teaching Unit", v.cours, "intitule_cours")
-                    .then((r) => pinceau({ ...v, libelle: (r.message || {}).intitule_cours })),
-            });
+            // Case active avec une séance : le pinceau part de cette séance.
+            const seances = etat.active ? seancesDe(caseDe(etat.active.jour, etat.active.half)) : [];
+            if (seances.length === 1) return lancerPinceau(valeursDe(seances[0]));
+            if (seances.length > 1) return Udshed.Messages.info(__("Plusieurs séances dans cette case : ouvrez celle à reproduire et utilisez son bouton « Pinceau » (ou Alt + clic sur la séance)."));
+            Udshed.Dialogs.openCreatePlanningDialog(p.filters(), null, null, null, p.userContext, null, { pinceau: lancerPinceau });
         };
         const poser = (jour, half) => {
-            const { libelle, ...v } = etat.pinceau;
+            const { libelle, filiere, niveau, ...v } = etat.pinceau;
             const f = p.filters();
             return frappe.xcall("udshed.api.planning_calendar.create_planning", {
                 academic_year: f.academic_year, ...v, day_of_week: frappe.datetime.obj_to_str(dateDe(jour)),
-                half_day: half, filiere: f.filiere, niveau: f.niveau, materiels: "[]",
+                half_day: half, filiere: f.filiere || filiere, niveau: f.niveau || niveau, materiels: "[]",
             }).then((r) => {
                 activer(jour, half);
                 return apresAction({ type: "creation", name: r && r.data && r.data.name });
@@ -211,6 +228,12 @@ window.Udshed.GrilleRapide = {
                 return;
             }
             const $carte = $(event.target).closest(".planning-item[data-course]");
+            // Alt + clic sur une séance : le pinceau prend cette séance.
+            if (event.altKey && $carte.length) {
+                const d = $carte.data("course");
+                if (d && d.item && d.item.name) lancerPinceau(valeursDe(d.item));
+                return;
+            }
             if ($c.hasClass("hors-planning") && !$carte.length) {
                 refuserHorsPlanning();
                 return;
@@ -323,7 +346,8 @@ window.Udshed.GrilleRapide = {
                     ${ligne(kbd("Ctrl", "S"), __("Valider la fenêtre ouverte"))}
                     ${ligne(kbd("Échap"), __("Fermer la fenêtre, arrêter le pinceau, vider le presse-papier"))}
                     ${ligne(__("« Créer et continuer »"), __("Crée la séance et ouvre la case libre suivante avec les mêmes choix"))}
-                    ${ligne(kbd("P"), __("Mode pinceau : choisir une séance, puis cliquer les cases vides où la poser"))}
+                    ${ligne(kbd("P"), __("Mode pinceau : sur une case qui contient une séance, le pinceau prend cette séance ; sinon choisir la séance à poser. Puis cliquer les cases vides"))}
+                    ${ligne(`${kbd("Alt")} + ${__("clic sur une séance")}`, __("Pinceau avec cette séance (aussi : bouton « Pinceau » de sa fenêtre)"))}
                     <tr><th colspan="2">${__("Modifier")}</th></tr>
                     ${ligne(__("Glisser une séance"), __("La déplacer (cahier de texte, pointage et matériel conservés)"))}
                     ${ligne(`${__("Glisser")} + ${kbd("Ctrl")}`, __("La copier"))}

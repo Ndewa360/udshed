@@ -107,6 +107,18 @@ class TestPlanningSaisie(IntegrationTestCase):
 		self.assertEqual([n for n, _d in lignes], [self.autre.name, self.algo.name], "les cours terminés en dernier")
 		self.assertIn("terminé", lignes[1][1])
 
+	def test_le_cours_de_la_seance_ouverte_reste_propose(self):
+		# Cours d'une autre classe (séance vue par enseignant, ou cours lié) : la fenêtre ne doit pas le perdre.
+		autre_classe = make_field_of_study(make_faculty(), self.cal, self.coord)
+		ailleurs = make_teaching_unit(make_course(intitule="Réseaux"), self.annee, autre_classe, make_level(autre_classe))
+		noms = lambda f: [n for n, _d in ps.cours_query("Teaching Unit", "", "name", 0, 20, f)]  # noqa: E731
+		self.assertNotIn(ailleurs.name, noms(self.ctx()))
+		self.assertIn(ailleurs.name, noms(self.ctx(courant=ailleurs.name)))
+		# Validation du champ par Frappe : recherche du nom exact, sans filtre de classe (vue par enseignant).
+		self.assertEqual(noms({"academic_year": self.annee.name, "courant": ailleurs.name}), [ailleurs.name])
+		lignes = ps.cours_query("Teaching Unit", self.algo.name, "name", 0, 20, self.ctx(courant=ailleurs.name))
+		self.assertEqual([n for n, _d in lignes], [self.algo.name])
+
 	# ------------------------------------------------------------------ contrôle avant enregistrement
 	def test_verifier_annonce_les_memes_refus_que_l_enregistrement(self):
 		args = dict(cours=self.algo.name, course_type=CM, day_of_week=LUNDI, half_day=self.matin, salle=self.s1, **self.ctx())

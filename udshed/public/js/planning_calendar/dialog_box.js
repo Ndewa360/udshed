@@ -139,7 +139,8 @@ window.Udshed.Dialogs = {
                 fieldname: "cours",
                 options: "Teaching Unit",
                 get_query() {
-                    return { query: "udshed.api.planning_saisie.cours_query", filters: { ...filter } };
+                    // Le cours de la séance ouverte reste proposé (cours lié, vue par enseignant…).
+                    return { query: "udshed.api.planning_saisie.cours_query", filters: { ...filter, courant: (item && item.cours) || v.cours || null } };
                 },
                 // Un cours marqué « Est un stage » impose le type « Stage ».
                 change() { if (cur_dialog) Udshed.Dialogs._apply_stage_type(cur_dialog); },
@@ -271,7 +272,11 @@ window.Udshed.Dialogs = {
         this._apply_stage_type(dialog);
     },
 
-    openEditPlanningDialog(filter, day, half_day, halfLibelle, course, userContext, callback) {
+    /**
+     * Modifier une séance. options.pinceau(valeurs) : bouton « Pinceau » — poser cette séance (telle qu'affichée
+     * dans la fenêtre) sur d'autres cases.
+     */
+    openEditPlanningDialog(filter, day, half_day, halfLibelle, course, userContext, callback, options = {}) {
         if (!this._check_edit(filter, userContext)) {
             Udshed.Messages.warning(__("Vous n'avez pas le droit de modifier ce créneau."));
             return;
@@ -350,6 +355,16 @@ window.Udshed.Dialogs = {
                 }, filter);
             });
         });
+        if (typeof options.pinceau === "function") {
+            dialog.$wrapper.find(".modal-footer").prepend(`<button class="btn btn-default btn-pinceau" title="${__("Poser cette séance sur d'autres cases vides, un clic par case")}">🖌 ${__("Pinceau")}</button>`);
+            dialog.$wrapper.find(".btn-pinceau").on("click", () => {
+                const v = Udshed.Dialogs._valeurs_seance(dialog.get_values(true) || {});
+                if (!v.cours) return Udshed.Messages.info(__("Choisissez d'abord le cours."));
+                dialog.hide();
+                options.pinceau({ ...v, filiere: item.filiere, niveau: item.niveau,
+                    libelle: v.cours === item.cours ? (item.intitule_label || item.course_label) : null });
+            });
+        }
         // Même séance chaque semaine jusqu'à une date (udshed/api/planning_saisie.py : repeter).
         if (window.Udshed.PlanningSaisie) {
             dialog.$wrapper.find(".modal-footer").prepend(`<button class="btn btn-default btn-repeter"><i class="fa fa-repeat"></i> ${__("Répéter chaque semaine")}</button>`);

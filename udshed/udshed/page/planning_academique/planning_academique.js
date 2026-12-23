@@ -285,7 +285,7 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             .prependTo(page.page_actions).on("click", () => rapide && rapide.aide());
 
         if (canPlan) {
-            $(`<button class="btn btn-default btn-sm" title="${__("Choisir une séance puis la poser d'un clic dans plusieurs cases")}">🖌 ${__("Pinceau")} <kbd>P</kbd></button>`)
+            $(`<button class="btn btn-default btn-sm" title="${__("Poser une séance d'un clic dans plusieurs cases : la séance de la case sélectionnée, sinon une séance à choisir")}">🖌 ${__("Pinceau")} <kbd>P</kbd></button>`)
                 .prependTo(page.page_actions).on("click", () => rapide && rapide.basculerPinceau());
             const btnDupliquer = $(`
                 <button class="btn btn-default btn-sm" id="duplicate-week" title="${__("Copier le planning d'une semaine vers la semaine affichée")}">

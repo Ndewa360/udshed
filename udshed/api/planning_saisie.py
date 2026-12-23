@@ -107,14 +107,26 @@ def _enseignants_par_type(teaching_unit):
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def cours_query(doctype, txt, searchfield, start, page_len, filters):
-	"""Cours de la classe, avec les heures restantes et les enseignants ; ceux qui restent à programmer d'abord."""
+	"""Cours proposables pour une séance de la classe, avec les heures restantes et les enseignants ; ceux qui
+	restent à programmer d'abord. Comprend les cours liés (cours commun planifié via une autre grille) et le cours
+	de la séance ouverte (`courant`) : une séance affichée dans la grille garde toujours son cours, même vue par
+	enseignant ou depuis une classe qui n'est pas celle de son cours."""
 	filters = filters or {}
-	_lecture(filters.get("academic_year"), filters.get("filiere"), filters.get("niveau"))
-	tu, lien = frappe.qb.DocType("Teaching Unit"), frappe.qb.DocType("Course Field of study level item")
-	q = (frappe.qb.from_(tu).join(lien).on(lien.parent == tu.name)
-		 .select(tu.name, tu.intitule_cours, tu.course)
-		 .where((lien.filiere == filters.get("filiere")) & (lien.niveau == filters.get("niveau"))
-				& (tu.academic_year == filters.get("academic_year"))))
+	annee, filiere, niveau = filters.get("academic_year"), filters.get("filiere"), filters.get("niveau")
+	_lecture(annee, filiere, niveau)
+	noms = set()
+	if filiere and niveau:
+		noms.update(frappe.get_all("Course Field of study level item", filters={
+			"parenttype": "Teaching Unit", "filiere": filiere, "niveau": niveau}, pluck="parent"))
+		noms.update(pc._cours_lies_a_la_classe(annee, filiere, niveau))
+	courant = filters.get("courant")
+	if courant:
+		noms.add(courant)
+	if not noms:
+		return []
+	tu = frappe.qb.DocType("Teaching Unit")
+	q = (frappe.qb.from_(tu).select(tu.name, tu.intitule_cours, tu.course)
+		 .where(tu.name.isin(list(noms)) & (tu.academic_year == annee)))
 	if txt:
 		q = q.where(tu.intitule_cours.like(f"%{txt}%") | tu.name.like(f"%{txt}%") | tu.course.like(f"%{txt}%"))
 	cache, lignes = {}, []

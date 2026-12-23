@@ -298,7 +298,10 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		fieldtype: "Link",
 		options: "Academic Year",
 		reqd: 1,
-		change: () => reset_downstream("academic_year"),
+		change: () => {
+			reset_downstream("academic_year");
+			charger_portee();
+		},
 	});
 	fld.faculty = page.add_field({
 		fieldname: "faculty",
@@ -412,7 +415,9 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		const ctx = state.ctx;
 		let filters = {};
 		if (state.filters.faculty) filters.faculte = state.filters.faculty;
-		if (ctx && !ctx.is_admin && ctx.filieres.length) filters.name = ["in", ctx.filieres];
+		const portee = state.portee;
+		if (portee && !portee.libre) filters.name = ["in", portee.filieres.length ? portee.filieres : [""]];
+		else if (ctx && !ctx.is_admin && ctx.filieres.length) filters.name = ["in", ctx.filieres];
 		fld.filiere.df.get_query = () => ({ filters });
 		fld.filiere.refresh();
 	}
@@ -535,11 +540,48 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		update_filiere_query();
 		read_filters();
 		if (ctx.filieres.length === 1) load_levels();
+		charger_portee();
 		// Année de la session, filtres à valeur unique choisis et verrouillés.
 		if (Udshed.Filtres && !state.filtres_verrouilles) {
 			state.filtres_verrouilles = true;
 			Udshed.Filtres.verrouiller(page).then(() => read_filters());
 		}
+	}
+
+	// Filtres limités aux matières assignées à l'utilisateur pour l'année (udshed.api.saisie_notes.portee_saisie) :
+	// facultés, filières et niveaux sans matière à lui ne sont pas proposés ; une seule valeur possible est choisie.
+	function charger_portee() {
+		read_filters();
+		const annee = state.filters.academic_year;
+		if (!annee) return;
+		const seq = (state.portee_seq = (state.portee_seq || 0) + 1);
+		frappe.xcall(API + "portee_saisie", { academic_year: annee }).then((portee) => {
+			if (seq !== state.portee_seq) return;
+			state.portee = portee || { libre: true };
+			if (state.portee.libre) {
+				update_filiere_query();
+				return;
+			}
+			const p = state.portee;
+			fld.faculty.df.get_query = () => ({ filters: { name: ["in", p.facultes.length ? p.facultes : [""]] } });
+			fld.faculty.refresh();
+			update_filiere_query();
+			if (!p.filieres.length) {
+				show_banner(__("Aucune matière ne vous est assignée pour l'année {0}.", [annee]));
+				return;
+			}
+			read_filters();
+			if (state.filters.faculty && !p.facultes.includes(state.filters.faculty)) fld.faculty.set_input("");
+			if (state.filters.filiere && !p.filieres.includes(state.filters.filiere)) {
+				fld.filiere.set_input("");
+				reset_downstream("filiere");
+			}
+			if (p.facultes.length === 1 && !state.filters.faculty) fld.faculty.set_input(p.facultes[0]);
+			if (p.filieres.length === 1 && !state.filters.filiere) fld.filiere.set_input(p.filieres[0]);
+			read_filters();
+			update_filiere_query();
+			if (state.filters.filiere) load_levels();
+		});
 	}
 
 	function load_context() {
@@ -577,7 +619,11 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 				const levels = r.message || [];
 				const ctx = state.ctx;
 				let allowed = levels;
-				if (ctx && !ctx.is_admin && ctx.niveaux.length) {
+				const portee = state.portee;
+				if (portee && !portee.libre) {
+					const miens = (portee.niveaux[state.filters.filiere] || []).map((n) => String(n.name));
+					allowed = levels.filter((l) => miens.includes(String(l.name)));
+				} else if (ctx && !ctx.is_admin && ctx.niveaux.length) {
 					allowed = levels.filter((l) => ctx.niveaux.includes(l.name));
 				}
 				fld.niveau.df.options = [""].concat(allowed.map((l) => l.level));
