@@ -1,3 +1,13 @@
+// Dialogue « Changer de classe » (public/js/udshed/changer_classe.js, dans udshed.bundle.js) : chargé à la demande
+// si le bundle du navigateur est antérieur (cache, bench build pas encore relancé).
+// Scripts de formulaire exécutés dans la portée globale : définitions partagées via window (pas de const).
+window.udshed_changer_classe = window.udshed_changer_classe || function (args) {
+	const pret = window.Udshed && Udshed.changerClasse ? Promise.resolve()
+		: frappe.require("/assets/udshed/js/udshed/changer_classe.js");
+	return Promise.resolve(pret).then(() => Udshed.changerClasse(args));
+};
+window.UDSHED_ROLES_CLASSE = window.UDSHED_ROLES_CLASSE || ["System Manager", "Registration Manager", "Agent de scolarité"];
+
 frappe.ui.form.on("Academic Reregistration", {
 
 	// =============================================
@@ -6,9 +16,9 @@ frappe.ui.form.on("Academic Reregistration", {
 	refresh(frm) {
 		if (!frm.is_new()) {
 			frm.set_intro("Réinscription validée — fiche disponible au téléchargement", "green");
-			if (window.Udshed && Udshed.changerClasse && Udshed.peutChangerClasse())
+			if (frappe.session.user === "Administrator" || frappe.user.has_role(window.UDSHED_ROLES_CLASSE))
 				frm.add_custom_button(__("Changer de classe"), () =>
-					Udshed.changerClasse({ reinscription: frm.doc.name, onDone: () => frm.reload_doc() }));
+					window.udshed_changer_classe({ reinscription: frm.doc.name, onDone: () => frm.reload_doc() }));
 		}
 
 		// Charger les niveaux si la filière est déjà définie

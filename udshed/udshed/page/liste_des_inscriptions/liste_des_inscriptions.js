@@ -1,3 +1,13 @@
+// Dialogue « Changer de classe » (public/js/udshed/changer_classe.js, dans udshed.bundle.js) : chargé à la demande
+// si le bundle du navigateur est antérieur (cache, bench build pas encore relancé).
+// Scripts de formulaire exécutés dans la portée globale : définitions partagées via window (pas de const).
+window.udshed_changer_classe = window.udshed_changer_classe || function (args) {
+	const pret = window.Udshed && Udshed.changerClasse ? Promise.resolve()
+		: frappe.require("/assets/udshed/js/udshed/changer_classe.js");
+	return Promise.resolve(pret).then(() => Udshed.changerClasse(args));
+};
+window.UDSHED_ROLES_CLASSE = window.UDSHED_ROLES_CLASSE || ["System Manager", "Registration Manager", "Agent de scolarité"];
+
 // Liste des inscriptions de l'année : tous les étudiants actifs avec l'état de leur inscription annuelle
 // (nouvel inscrit, réinscrit, à compléter, non inscrit) et les nouvelles inscriptions en attente de matricule.
 // L'étudiant est permanent ; il s'inscrit une fois par année académique (réinscription).
@@ -563,7 +573,7 @@ frappe.pages["liste-des-inscriptions"].on_page_load = function (wrapper) {
 			<div class="li-actions">${actions.join("")}</div>`);
 
 		$d.find(".li-reinscrire").on("click", () => dialogue_reinscrire(r));
-		$d.find(".li-changer").on("click", () => Udshed.changerClasse({ reinscription: r.reinscription, onDone: () => load_data() }));
+		$d.find(".li-changer").on("click", () => window.udshed_changer_classe({ reinscription: r.reinscription, onDone: () => load_data() }));
 		$d.find(".li-reverifier").on("click", () => frappe.call({
 			method: `${API_ANNUEL}.reverifier`, args: { reinscription: r.reinscription }, freeze: true,
 		}).then((x) => {

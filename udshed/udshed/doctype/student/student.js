@@ -1,3 +1,13 @@
+// Dialogue « Changer de classe » (public/js/udshed/changer_classe.js, dans udshed.bundle.js) : chargé à la demande
+// si le bundle du navigateur est antérieur (cache, bench build pas encore relancé).
+// Scripts de formulaire exécutés dans la portée globale : définitions partagées via window (pas de const).
+window.udshed_changer_classe = window.udshed_changer_classe || function (args) {
+	const pret = window.Udshed && Udshed.changerClasse ? Promise.resolve()
+		: frappe.require("/assets/udshed/js/udshed/changer_classe.js");
+	return Promise.resolve(pret).then(() => Udshed.changerClasse(args));
+};
+window.UDSHED_ROLES_CLASSE = window.UDSHED_ROLES_CLASSE || ["System Manager", "Registration Manager", "Agent de scolarité"];
+
 frappe.ui.form.on("Student", {
 
 	refresh(frm) {
@@ -9,9 +19,9 @@ frappe.ui.form.on("Student", {
 			frm.add_custom_button(__("Nouvelle mesure disciplinaire"), () =>
 				frappe.new_doc("Mesure Disciplinaire", { student: frm.doc.name }), __("Documents"));
 			// Mauvaise classe à l'inscription : correction directe (dernière inscription annuelle).
-			if (window.Udshed && Udshed.changerClasse && Udshed.peutChangerClasse())
+			if (frappe.session.user === "Administrator" || frappe.user.has_role(window.UDSHED_ROLES_CLASSE))
 				frm.add_custom_button(__("Changer de classe"), () =>
-					Udshed.changerClasse({ student: frm.doc.name, onDone: () => frm.reload_doc() }));
+					window.udshed_changer_classe({ student: frm.doc.name, onDone: () => frm.reload_doc() }));
 		}
 		frm.set_df_property("cycle", "read_only", 1);
 		frm.set_df_property("nom_complet", "read_only", 1);
