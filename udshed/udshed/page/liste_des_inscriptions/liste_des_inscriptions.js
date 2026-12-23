@@ -522,7 +522,7 @@ frappe.pages["liste-des-inscriptions"].on_page_load = function (wrapper) {
 			actions.push(`<button class="btn btn-default btn-sm li-reverifier">${__("Revérifier les informations")}</button>`);
 			actions.push(`<button class="btn btn-default btn-sm li-complete">${__("Confirmer l'inscription (marquer complète)")}</button>`);
 		}
-		if (gerer && r.reinscription && r.etat !== ETAT.NOUVEAU)
+		if (gerer && r.reinscription)
 			actions.push(`<button class="btn btn-default btn-sm li-changer">${__("Changer de classe")}</button>`);
 		if (r.reinscription)
 			actions.push(`<button class="btn btn-default btn-sm li-ouvrir-reinscription">${__("Ouvrir l'inscription de l'année")}</button>`);
@@ -562,7 +562,8 @@ frappe.pages["liste-des-inscriptions"].on_page_load = function (wrapper) {
 			${parents ? `<h6>${__("Parents / tuteur")}</h6><dl class="li-dl">${parents}</dl>` : ""}
 			<div class="li-actions">${actions.join("")}</div>`);
 
-		$d.find(".li-reinscrire, .li-changer").on("click", () => dialogue_reinscrire(r));
+		$d.find(".li-reinscrire").on("click", () => dialogue_reinscrire(r));
+		$d.find(".li-changer").on("click", () => Udshed.changerClasse({ reinscription: r.reinscription, onDone: () => load_data() }));
 		$d.find(".li-reverifier").on("click", () => frappe.call({
 			method: `${API_ANNUEL}.reverifier`, args: { reinscription: r.reinscription }, freeze: true,
 		}).then((x) => {

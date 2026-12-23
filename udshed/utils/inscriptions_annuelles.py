@@ -95,19 +95,10 @@ def inscrire_annee(student, annee, filiere, niveau_label, origine, elements_a_co
 			if elements_a_completer is not None and origine == IMPORT and cint(doc.a_completer) != a_completer:
 				doc.db_set({"a_completer": a_completer, "elements_a_completer": texte_manques})
 			return doc.name, "inchangee"
-		ligne = _("{0} — {1} {2} → {3} {4} ({5})").format(
-			frappe.utils.format_datetime(now_datetime(), "dd/MM/yyyy"), doc.filiere, doc.niveau, filiere, niveau_label,
-			origine)
-		doc.filiere, doc.niveau = filiere, niveau_label
-		doc.set("cours_inscrits", _lignes_cours(ues))
-		doc.historique_classes = "\n".join(x for x in [doc.historique_classes, ligne] if x)
-		doc.origine_inscription = doc.origine_inscription if doc.origine_inscription == INSCRIPTION else origine
 		if elements_a_completer is not None:
 			doc.a_completer, doc.elements_a_completer = a_completer, texte_manques
-		doc.flags.ignore_validate = True  # inscription administrative : hors règles du portail de réinscription
-		doc.flags.ignore_mandatory = True
-		doc.save(ignore_permissions=True)
-		_ajuster_frais(student, annee, filiere, niveau_label)
+		_deplacer(doc, filiere, niveau_label, ues, origine,
+				  doc.origine_inscription if doc.origine_inscription == INSCRIPTION else origine)
 		action = "deplacee"
 	else:
 		s = frappe.db.get_value("Student", student, ["nom", "prenom", "email", "birth_date", "birth_place", "phone"],
@@ -128,6 +119,114 @@ def inscrire_annee(student, annee, filiere, niveau_label, origine, elements_a_co
 		action = "creee"
 	synchroniser_etudiant(student)
 	return doc.name, action
+
+
+CHAMPS_LIGNE_COURS = ("teaching_unit", "intitule", "semestre", "statut", "inscrire", "est_obligatoire", "motif",
+					  "credits", "source", "verrouille")
+
+
+def _deplacer(doc, filiere, niveau_label, ues, libelle, origine):
+	"""Déplace l'inscription annuelle `doc` dans une autre classe de la même année (un seul enregistrement : jamais
+	de doublon). Matières = celles de la nouvelle classe. Les dettes (unités non validées d'une année antérieure,
+	verrouillées) sont gardées si la filière ne change pas ; dans une autre filière elles ne s'appliquent plus et sont
+	retirées. Frais ajustés, fiche étudiant et Inscription Academique de l'année alignées.
+	Retourne la liste des intitulés des dettes retirées."""
+	ancienne_filiere, ancien_niveau = doc.filiere, doc.niveau
+	tus = {u.name for u in ues}
+	dettes = [c for c in doc.get("cours_inscrits") or [] if c.source == "dette" and cint(c.verrouille)]
+	gardees = [c for c in dettes if ancienne_filiere == filiere and c.teaching_unit not in tus]
+	retirees = [c.intitule or c.teaching_unit for c in dettes if ancienne_filiere != filiere]
+	ligne = _("{0} — {1} {2} → {3} {4} ({5})").format(
+		frappe.utils.format_datetime(now_datetime(), "dd/MM/yyyy"), ancienne_filiere, ancien_niveau, filiere,
+		niveau_label, libelle)
+	doc.filiere, doc.niveau = filiere, niveau_label
+	doc.set("cours_inscrits", [{k: c.get(k) for k in CHAMPS_LIGNE_COURS} for c in gardees] + _lignes_cours(ues))
+	doc.historique_classes = "\n".join(x for x in [doc.historique_classes, ligne] if x)
+	doc.origine_inscription = origine
+	doc.flags.ignore_validate = True  # inscription administrative : hors règles du portail de réinscription
+	doc.flags.ignore_mandatory = True
+	doc.save(ignore_permissions=True)
+	_ajuster_frais(doc.student, doc.academic_year, filiere, niveau_label)
+	_aligner_inscription_academique(doc.student, doc.academic_year, filiere, niveau_label)
+	return retirees
+
+
+def _aligner_inscription_academique(student, annee, filiere, niveau_label):
+	"""L'Inscription Academique de l'année (figée une fois le matricule créé) suit la classe de l'inscription
+	annuelle : c'est un changement de classe décidé par la scolarité, pas une modification du dossier."""
+	matricule = frappe.db.get_value("Student", student, "matricule")
+	if not matricule:
+		return
+	for nom in frappe.get_all("Inscription Academique", filters={"matricule": matricule, "annee_academique": annee},
+							  pluck="name"):
+		frappe.db.set_value("Inscription Academique", nom, {"filiere": filiere, "classe": niveau_label})
+
+
+def _notes_de_l_annee(student, annee, filiere):
+	"""Notes déjà saisies pour l'étudiant cette année dans la filière `filiere` (restent attachées à cette classe)."""
+	return frappe.db.sql("""select count(*) from `tabSession Examen Note` n
+		join `tabSession Examen` s on s.name = n.session_examen
+		where n.student = %s and s.academic_year = %s and ifnull(n.filiere, '') = %s""",
+						 (student, annee, filiere or ""))[0][0]
+
+
+def _inscription_cible(reinscription=None, student=None):
+	"""Inscription annuelle visée : celle donnée, sinon la plus récente de l'étudiant."""
+	if not reinscription and student:
+		reinscription = frappe.db.get_value("Academic Reregistration", {"student": student}, "name",
+											order_by="academic_year desc")
+	if not reinscription:
+		frappe.throw(_("Aucune inscription annuelle pour cet étudiant."))
+	return _reinscription_du_perimetre(reinscription)
+
+
+@frappe.whitelist()
+def apercu_changement_classe(reinscription=None, student=None):
+	"""Ce que la scolarité doit savoir avant de changer la classe d'une inscription annuelle."""
+	_exiger_gestion()
+	doc = _inscription_cible(reinscription, student)
+	dettes = [c.intitule or c.teaching_unit for c in doc.cours_inscrits if c.source == "dette" and cint(c.verrouille)]
+	return {
+		"reinscription": doc.name, "student": doc.student, "nom": doc.nom_prenom or doc.student,
+		"academic_year": doc.academic_year, "filiere": doc.filiere, "niveau": doc.niveau,
+		"origine": doc.origine_inscription, "niveaux": niveaux_filiere(doc.filiere) if doc.filiere else [],
+		"notes": _notes_de_l_annee(doc.student, doc.academic_year, doc.filiere), "dettes": dettes,
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def changer_classe(reinscription, filiere, niveau, motif=None):
+	"""Change la classe (filière et/ou niveau) d'une inscription annuelle — nouvel inscrit comme réinscrit —
+	sans réimport : l'inscription est déplacée, pas recréée. Les notes déjà saisies ne sont pas modifiées."""
+	_exiger_gestion()
+	from udshed.api.inscription import _resolve_niveau_grid
+	from udshed.utils import perimetre
+
+	doc = _inscription_cible(reinscription)
+	perimetre.exiger_filiere(filiere)
+	if not _resolve_niveau_grid(filiere, niveau):
+		frappe.throw(_("Niveau « {0} » inconnu pour la filière {1}.").format(niveau, filiere))
+	if doc.filiere == filiere and (doc.niveau or "").lower() == (niveau or "").lower():
+		frappe.throw(_("L'étudiant est déjà inscrit dans cette classe."))
+	ancienne = f"{doc.filiere} {doc.niveau}"
+	notes = _notes_de_l_annee(doc.student, doc.academic_year, doc.filiere)
+	retirees = _deplacer(doc, filiere, niveau, ues_de_la_classe(filiere, niveau, doc.academic_year),
+						 _("changement de classe"), doc.origine_inscription)
+	manques = []
+	if doc.origine_inscription != INSCRIPTION:
+		# Réinscrit : la classe choisie est comparée à celle de ses résultats. Un nouvel inscrit n'a pas d'année
+		# précédente : rien à compléter du fait du changement.
+		manques = elements_manquants(doc.student, doc.academic_year, filiere, niveau)
+		doc.db_set({"a_completer": 1 if manques else 0, "elements_a_completer": "\n".join(manques)})
+	synchroniser_etudiant(doc.student)
+	message = _("Classe changée par {0} : {1} → {2} {3}{4}").format(
+		frappe.utils.get_fullname(), ancienne, filiere, niveau, f". Motif : {motif}" if motif else "")
+	if retirees:
+		message += ". " + _("Dettes de l'ancienne filière retirées : {0}").format(", ".join(retirees))
+	doc.add_comment("Comment", message)
+	frappe.get_doc("Student", doc.student).add_comment("Comment", message)
+	return {"name": doc.name, "filiere": filiere, "niveau": niveau, "a_completer": manques,
+			"dettes_retirees": retirees, "notes_ancienne_classe": notes}
 
 
 # ---------------------------------------------------------------------- #

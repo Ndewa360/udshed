@@ -8,6 +8,10 @@ frappe.ui.form.on("Student", {
 				__("Documents"));
 			frm.add_custom_button(__("Nouvelle mesure disciplinaire"), () =>
 				frappe.new_doc("Mesure Disciplinaire", { student: frm.doc.name }), __("Documents"));
+			// Mauvaise classe à l'inscription : correction directe (dernière inscription annuelle).
+			if (window.Udshed && Udshed.changerClasse && Udshed.peutChangerClasse())
+				frm.add_custom_button(__("Changer de classe"), () =>
+					Udshed.changerClasse({ student: frm.doc.name, onDone: () => frm.reload_doc() }));
 		}
 		frm.set_df_property("cycle", "read_only", 1);
 		frm.set_df_property("nom_complet", "read_only", 1);

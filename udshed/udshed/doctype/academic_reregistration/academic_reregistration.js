@@ -6,6 +6,9 @@ frappe.ui.form.on("Academic Reregistration", {
 	refresh(frm) {
 		if (!frm.is_new()) {
 			frm.set_intro("Réinscription validée — fiche disponible au téléchargement", "green");
+			if (window.Udshed && Udshed.changerClasse && Udshed.peutChangerClasse())
+				frm.add_custom_button(__("Changer de classe"), () =>
+					Udshed.changerClasse({ reinscription: frm.doc.name, onDone: () => frm.reload_doc() }));
 		}
 
 		// Charger les niveaux si la filière est déjà définie

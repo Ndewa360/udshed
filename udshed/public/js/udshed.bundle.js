@@ -3,6 +3,7 @@ import "./udshed/envois.js";
 import "./udshed/notes.js";
 import "./udshed/evenements.js";
 import "./udshed/licence.js";
+import "./udshed/changer_classe.js";
 
 window.Udshed = window.Udshed || {};
 

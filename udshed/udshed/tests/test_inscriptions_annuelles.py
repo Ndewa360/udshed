@@ -148,3 +148,100 @@ class TestInscriptionsAnnuelles(IntegrationTestCase):
                       lambda: annuel.proposition_reinscription(student.name, self.annee.name)):
             with self.assertRaises(frappe.PermissionError):
                 appel()
+
+
+class TestChangementDeClasse(IntegrationTestCase):
+    """Bouton « Changer de classe » : mauvaise filière (ou mauvais niveau) corrigée sans réimport."""
+
+    def setUp(self):
+        frappe.set_user("Administrator")
+        self.annee = make_academic_year("2026", "2027")
+        make_academic_year("2025", "2026")
+        frappe.db.set_single_value("Udshed Setting", "current_year", self.annee.name)
+        fac = make_faculty()
+        self.fos = make_field_of_study(fac)
+        make_level(self.fos, level="Licence 1")
+        self.l2 = make_level(self.fos, level="Licence 2", order=2)
+        self.autre = make_field_of_study(fac)
+        self.autre_l1 = make_level(self.autre, level="Licence 1")
+        self.tu = make_teaching_unit(make_course(), self.annee, self.fos, self.fos.field_of_study_level[0])
+        self.tu_autre = make_teaching_unit(make_course(), self.annee, self.autre, self.autre_l1)
+        self.tu_l2 = make_teaching_unit(make_course(), self.annee, self.fos, self.l2)
+        self.student = make_student(self.fos, self.fos.field_of_study_level[0])
+        self.reg, _a = annuel.inscrire_annee(self.student.name, self.annee.name, self.fos.name, "Licence 1",
+                                             annuel.INSCRIPTION)
+        _COMPTEUR["n"] += 1
+        self.ia = frappe.get_doc({
+            "doctype": "Inscription Academique", "nom_prenom": f"CLASSE{_COMPTEUR['n']} Paul",
+            "email": f"classe{_COMPTEUR['n']}@udshed.test", "date_naissance": "2003-05-02",
+            "lieu_naissance": "Douala", "telephone": "+237677000000", "sexe": "Masculin",
+            "annee_academique": self.annee.name, "filiere": self.fos.name, "classe": "Licence 1",
+        }).insert()
+        frappe.db.set_value("Inscription Academique", self.ia.name, "matricule", self.student.matricule)
+
+    def tearDown(self):
+        frappe.set_user("Administrator")
+
+    def _cours(self):
+        return {c.teaching_unit: c.source for c in frappe.get_doc("Academic Reregistration", self.reg).cours_inscrits}
+
+    def test_nouvel_inscrit_change_de_filiere(self):
+        apercu = annuel.apercu_changement_classe(student=self.student.name)
+        self.assertEqual((apercu["reinscription"], apercu["filiere"], apercu["niveau"]),
+                         (self.reg, self.fos.name, "Licence 1"))
+        res = annuel.changer_classe(self.reg, self.autre.name, "Licence 1", motif="Erreur de saisie")
+        self.assertEqual(res["a_completer"], [], "nouvel inscrit : rien à compléter du fait du changement")
+        reg = frappe.get_doc("Academic Reregistration", self.reg)
+        self.assertEqual((reg.filiere, reg.niveau, reg.origine_inscription),
+                         (self.autre.name, "Licence 1", annuel.INSCRIPTION))
+        self.assertEqual(self._cours(), {self.tu_autre.name: "niveau_actuel"})
+        self.assertEqual(frappe.db.count("Academic Reregistration", {"student": self.student.name}), 1)
+        self.assertIn(self.fos.name, reg.historique_classes)
+        self.assertEqual(frappe.db.get_value("Student", self.student.name, "filiere"), self.autre.name)
+        self.assertEqual(frappe.db.get_value("Inscription Academique", self.ia.name, ["filiere", "classe"]),
+                         (self.autre.name, "Licence 1"))
+        self.assertTrue(frappe.db.exists("Comment", {"reference_doctype": "Academic Reregistration",
+                                                     "reference_name": self.reg,
+                                                     "content": ["like", "%Erreur de saisie%"]}))
+        from udshed.api import inscription_import_export as liste
+
+        rows = liste.lister_inscriptions(filiere=self.autre.name, annee_academique=self.annee.name)["rows"]
+        self.assertEqual(next(r["etat"] for r in rows if r["student"] == self.student.name), liste.ETAT_NOUVEAU)
+
+    def test_refus(self):
+        with self.assertRaises(frappe.ValidationError):
+            annuel.changer_classe(self.reg, self.fos.name, "Licence 1")
+        with self.assertRaises(frappe.ValidationError):
+            annuel.changer_classe(self.reg, self.autre.name, "Licence 9")
+        frappe.set_user(make_user_with_role("Teacher").name)
+        with self.assertRaises(frappe.PermissionError):
+            annuel.changer_classe(self.reg, self.autre.name, "Licence 1")
+        with self.assertRaises(frappe.PermissionError):
+            annuel.apercu_changement_classe(self.reg)
+
+    def test_dettes_gardees_dans_la_filiere_retirees_sinon(self):
+        dette = make_teaching_unit(make_course(), self.annee, self.fos, self.fos.field_of_study_level[0])
+        reg = frappe.get_doc("Academic Reregistration", self.reg)
+        reg.append("cours_inscrits", {"teaching_unit": dette.name, "intitule": "Dette X", "inscrire": 1,
+                                      "source": "dette", "verrouille": 1, "statut": "Inscrit"})
+        reg.flags.ignore_validate = reg.flags.ignore_mandatory = True
+        reg.save(ignore_permissions=True)
+        libelles = annuel.apercu_changement_classe(self.reg)["dettes"]
+        self.assertEqual(len(libelles), 1)
+
+        annuel.changer_classe(self.reg, self.fos.name, "Licence 2")
+        self.assertEqual(self._cours(), {dette.name: "dette", self.tu_l2.name: "niveau_actuel"})
+
+        res = annuel.changer_classe(self.reg, self.autre.name, "Licence 1")
+        self.assertEqual(res["dettes_retirees"], libelles)
+        self.assertEqual(self._cours(), {self.tu_autre.name: "niveau_actuel"})
+
+    def test_import_dans_une_autre_classe_garde_les_dettes(self):
+        dette = make_teaching_unit(make_course(), self.annee, self.fos, self.fos.field_of_study_level[0])
+        reg = frappe.get_doc("Academic Reregistration", self.reg)
+        reg.append("cours_inscrits", {"teaching_unit": dette.name, "inscrire": 1, "source": "dette",
+                                      "verrouille": 1, "statut": "Inscrit"})
+        reg.flags.ignore_validate = reg.flags.ignore_mandatory = True
+        reg.save(ignore_permissions=True)
+        annuel.inscrire_annee(self.student.name, self.annee.name, self.fos.name, "Licence 2", annuel.IMPORT)
+        self.assertEqual(self._cours(), {dette.name: "dette", self.tu_l2.name: "niveau_actuel"})
