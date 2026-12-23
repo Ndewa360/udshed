@@ -1,4 +1,5 @@
 import frappe
+from frappe.utils import cint
 from frappe.model.document import Document
 
 from udshed.utils.niveaux import niveau_precedent, cycle_niveau
@@ -287,53 +288,18 @@ class AcademicReregistration(Document):
 			})
 
 	def calculer_cours_inscrits(self):
-		"""Construit la grille dynamique :
-		- Dettes du niveau précédent (source=dette) : cochées et verrouillées.
-		- Matières du niveau admis (source=niveau_actuel) : laissées décochées
-		  (sauf redoublement : tout le programme est repris, cochable verrouillé).
-		"""
+		"""Matières de l'inscription : règle unique (udshed/utils/grille_inscription.py). Les choix de l'étudiant
+		(matières non verrouillées cochées ou décochées) sont conservés."""
 		if not self.niveau or not self.academic_year or not self.filiere:
 			return
+		from udshed.utils import grille_inscription
 
-		niveau_cible = self.niveau
-		redoublement = self._est_redoublement()
-
-		# Choix de l'étudiant (cases cochées reçues du formulaire) — à préserver
-		selections = {
-			c.teaching_unit for c in self.get("cours_inscrits") or []
-			if c.teaching_unit and c.inscrire
-		}
-		self.set("cours_inscrits", [])
-
-		# 1. Dettes (source=dette, verrouillées) — les 2 semestres sont repris
-		# En redoublement, les dettes proviennent du niveau repris lui-même.
-		from udshed.api.reregistration import _dettes_reportees
-		from udshed.utils.acquis import est_acquise, matieres_acquises
-
-		niveau_dettes_label = self.niveau if redoublement else self.niveau_precedent
-		niveau_dettes_name = _resolve_level_name(self.filiere, niveau_dettes_label) if niveau_dettes_label else None
-		dettes, sans_equivalent = [], []
-		if niveau_dettes_name:
-			annee_dettes = _annee_resultats_etudiant(self.student, niveau_dettes_label)
-			# Unités non validées reprises entièrement, sur la matière équivalente
-			# de l'année de réinscription (notée dans la classe d'origine).
-			dettes = _dettes_reportees(
-				self.student, self.filiere, niveau_dettes_label, niveau_dettes_name,
-				annee_dettes or self.academic_year, self.academic_year, sans_equivalent,
-			)
-			for dette in dettes:
-				self.append("cours_inscrits", {
-					"teaching_unit": dette["teaching_unit"],
-					"intitule": dette["intitule"],
-					"semestre": dette["semestre"],
-					"statut": "Inscrit",
-					"inscrire": 1,
-					"est_obligatoire": 1,
-					"source": "dette",
-					"verrouille": 1,
-					"motif": dette["motif"],
-					"credits": dette["credits"],
-				})
+		choix = {c.teaching_unit: cint(c.inscrire) for c in self.get("cours_inscrits") or []
+				 if c.teaching_unit and c.source != "dette"}
+		lignes, sans_equivalent, _r = grille_inscription.calculer(
+			self.student, self.filiere, self.niveau, self.academic_year, choix=choix,
+			semestre=self.semestre if self.semestre != "Les deux" else None)
+		self.set("cours_inscrits", lignes)
 		if sans_equivalent:
 			frappe.msgprint(
 				"Dettes sans matière équivalente dans la grille {0} : {1}. "
@@ -342,41 +308,6 @@ class AcademicReregistration(Document):
 				),
 				indicator="orange",
 			)
-		acquises = matieres_acquises(self.student) if redoublement else set()
-
-		# 2. Matières du niveau admis (source=niveau_actuel) — à cocher par l'étudiant
-		niveau_name = _resolve_level_name(self.filiere, niveau_cible)
-		if niveau_name:
-			tu_niveau = _teaching_units_niveau_year(self.filiere, niveau_name, self.academic_year)
-			deja_ajoutes = {c["teaching_unit"] for c in dettes} if niveau_dettes_name else set()
-			for tu in tu_niveau:
-				if tu in deja_ajoutes:
-					continue
-				# Redoublant : ses unités validées restent acquises.
-				if redoublement and est_acquise(tu, acquises):
-					continue
-				if self.semestre and self.semestre != "Les deux":
-					semestre_tu = frappe.db.get_value("Teaching Unit", tu, "semestre") or ""
-					if semestre_tu != self.semestre:
-						continue
-				credits = _credit_from_grid(self.filiere, niveau_name, tu)
-				intitule = frappe.db.get_value("Teaching Unit", tu, "intitule_cours") or tu
-				semestre_tu = frappe.db.get_value("Teaching Unit", tu, "semestre") or ""
-				self.append("cours_inscrits", {
-					"teaching_unit": tu,
-					"intitule": intitule,
-					"semestre": semestre_tu,
-					"statut": "Inscrit",
-					"inscrire": 1 if (redoublement or tu in selections) else 0,
-					"est_obligatoire": 1 if redoublement else 0,
-					"source": "niveau_actuel",
-					"verrouille": 1 if redoublement else 0,
-					"motif": "Matière du niveau {0}{1}".format(
-						niveau_cible,
-						" — redoublement : unité non acquise à reprendre" if redoublement else " — à cocher"
-					),
-					"credits": credits,
-				})
 
 	def _est_redoublement(self):
 		"""True si l'étudiant se réinscrit dans le niveau qu'il vient de suivre."""

@@ -1056,19 +1056,19 @@ def _student_de_l_inscription(ia):
 def completer_ue(reinscription):
     """Ajoute à une inscription annuelle sans UE les UE de sa classe (grille saisie après l'inscription).
     Retourne le nombre d'UE ajoutées (0 si elle en a déjà, ou si la grille est toujours vide)."""
-    from udshed.utils.inscriptions_annuelles import _lignes_cours, ues_de_la_classe
+    from udshed.utils.inscriptions_annuelles import lignes_cours
 
     doc = frappe.get_doc("Academic Reregistration", reinscription)
     if doc.get("cours_inscrits"):
         return 0
-    ues = ues_de_la_classe(doc.filiere, doc.niveau, doc.academic_year)
-    if not ues:
+    lignes = lignes_cours(doc.student, doc.filiere, doc.niveau, doc.academic_year)
+    if not lignes:
         return 0
-    doc.set("cours_inscrits", _lignes_cours(ues))
+    doc.set("cours_inscrits", lignes)
     doc.flags.ignore_validate = True  # mise à jour administrative de l'inscription
     doc.flags.ignore_mandatory = True
     doc.save(ignore_permissions=True)
-    return len(ues)
+    return len(lignes)
 
 
 def _inscrire_aux_ue(ia):

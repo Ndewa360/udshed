@@ -40,23 +40,12 @@ def inscription_de_l_annee(student, annee):
 							   ["name", "filiere", "niveau", "origine_inscription", "a_completer"], as_dict=True)
 
 
-def ues_de_la_classe(filiere, niveau_label, annee):
-	"""UE (Teaching Unit) de la classe pour l'année (même règle que l'inscription automatique)."""
-	from udshed.api.inscription import _resolve_niveau_grid
+def lignes_cours(student, filiere, niveau_label, annee):
+	"""Matières de l'inscription annuelle : règle unique (udshed/utils/grille_inscription.py) — dettes de l'année
+	précédente, matières de la classe, acquis du redoublant."""
+	from udshed.utils import grille_inscription
 
-	niveau = _resolve_niveau_grid(filiere, niveau_label)
-	if not niveau:
-		return []
-	return frappe.db.sql("""
-		select distinct tu.name, tu.optionnelle from `tabTeaching Unit` tu
-		inner join `tabCourse Field of study level item` c on c.parent = tu.name
-		where tu.academic_year = %s and c.filiere = %s and c.niveau = %s""", (annee, filiere, niveau), as_dict=True)
-
-
-def _lignes_cours(ues):
-	# Source explicite : matière de la classe (une dette porte « dette » et est verrouillée).
-	return [{"teaching_unit": u.name, "inscrire": 1, "est_obligatoire": 0 if cint(u.optionnelle) else 1,
-			 "source": "niveau_actuel"} for u in ues]
+	return grille_inscription.calculer(student, filiere, niveau_label, annee)[0]
 
 
 @si_module("finances")
@@ -85,7 +74,6 @@ def inscrire_annee(student, annee, filiere, niveau_label, origine, elements_a_co
 
 	if not _resolve_niveau_grid(filiere, niveau_label):
 		frappe.throw(_("Niveau « {0} » inconnu pour la filière {1}.").format(niveau_label, filiere))
-	ues = ues_de_la_classe(filiere, niveau_label, annee)
 	a_completer = 1 if elements_a_completer else 0
 	texte_manques = "\n".join(elements_a_completer or [])
 	existant = inscription_de_l_annee(student, annee)
@@ -97,7 +85,7 @@ def inscrire_annee(student, annee, filiere, niveau_label, origine, elements_a_co
 			return doc.name, "inchangee"
 		if elements_a_completer is not None:
 			doc.a_completer, doc.elements_a_completer = a_completer, texte_manques
-		_deplacer(doc, filiere, niveau_label, ues, origine,
+		_deplacer(doc, filiere, niveau_label, origine,
 				  doc.origine_inscription if doc.origine_inscription == INSCRIPTION else origine)
 		action = "deplacee"
 	else:
@@ -111,7 +99,7 @@ def inscrire_annee(student, annee, filiere, niveau_label, origine, elements_a_co
 			"nom_prenom": " ".join(x for x in [s.get("nom"), s.get("prenom")] if x), "email": s.get("email"),
 			"date_naissance": s.get("birth_date"), "lieu_naissance": s.get("birth_place"), "telephone": s.get("phone"),
 			"a_completer": a_completer, "elements_a_completer": texte_manques,
-			"cours_inscrits": _lignes_cours(ues),
+			"cours_inscrits": lignes_cours(student, filiere, niveau_label, annee),
 		})
 		doc.flags.ignore_validate = True
 		doc.flags.ignore_mandatory = True
@@ -121,18 +109,18 @@ def inscrire_annee(student, annee, filiere, niveau_label, origine, elements_a_co
 	return doc.name, action
 
 
-CHAMPS_LIGNE_COURS = ("teaching_unit", "intitule", "semestre", "statut", "inscrire", "est_obligatoire", "motif",
-					  "credits", "source", "verrouille")
+from udshed.utils.grille_inscription import CHAMPS_LIGNE as CHAMPS_LIGNE_COURS  # noqa: E402
 
 
-def _deplacer(doc, filiere, niveau_label, ues, libelle, origine):
+def _deplacer(doc, filiere, niveau_label, libelle, origine):
 	"""Déplace l'inscription annuelle `doc` dans une autre classe de la même année (un seul enregistrement : jamais
-	de doublon). Matières = celles de la nouvelle classe. Les dettes (unités non validées d'une année antérieure,
-	verrouillées) sont gardées si la filière ne change pas ; dans une autre filière elles ne s'appliquent plus et sont
-	retirées. Frais ajustés, fiche étudiant et Inscription Academique de l'année alignées.
+	de doublon). Matières recalculées pour la nouvelle classe (règle unique). Les dettes déjà portées (unités non
+	validées d'une année antérieure, verrouillées) sont gardées si la filière ne change pas ; dans une autre filière
+	elles ne s'appliquent plus et sont retirées. Frais ajustés, fiche étudiant et Inscription Academique alignées.
 	Retourne la liste des intitulés des dettes retirées."""
 	ancienne_filiere, ancien_niveau = doc.filiere, doc.niveau
-	tus = {u.name for u in ues}
+	nouvelles = lignes_cours(doc.student, filiere, niveau_label, doc.academic_year)
+	tus = {l["teaching_unit"] for l in nouvelles}
 	dettes = [c for c in doc.get("cours_inscrits") or [] if c.source == "dette" and cint(c.verrouille)]
 	gardees = [c for c in dettes if ancienne_filiere == filiere and c.teaching_unit not in tus]
 	retirees = [c.intitule or c.teaching_unit for c in dettes if ancienne_filiere != filiere]
@@ -140,7 +128,7 @@ def _deplacer(doc, filiere, niveau_label, ues, libelle, origine):
 		frappe.utils.format_datetime(now_datetime(), "dd/MM/yyyy"), ancienne_filiere, ancien_niveau, filiere,
 		niveau_label, libelle)
 	doc.filiere, doc.niveau = filiere, niveau_label
-	doc.set("cours_inscrits", [{k: c.get(k) for k in CHAMPS_LIGNE_COURS} for c in gardees] + _lignes_cours(ues))
+	doc.set("cours_inscrits", [{k: c.get(k) for k in CHAMPS_LIGNE_COURS} for c in gardees] + nouvelles)
 	doc.historique_classes = "\n".join(x for x in [doc.historique_classes, ligne] if x)
 	doc.origine_inscription = origine
 	doc.flags.ignore_validate = True  # inscription administrative : hors règles du portail de réinscription
@@ -210,8 +198,7 @@ def changer_classe(reinscription, filiere, niveau, motif=None):
 		frappe.throw(_("L'étudiant est déjà inscrit dans cette classe."))
 	ancienne = f"{doc.filiere} {doc.niveau}"
 	notes = _notes_de_l_annee(doc.student, doc.academic_year, doc.filiere)
-	retirees = _deplacer(doc, filiere, niveau, ues_de_la_classe(filiere, niveau, doc.academic_year),
-						 _("changement de classe"), doc.origine_inscription)
+	retirees = _deplacer(doc, filiere, niveau, _("changement de classe"), doc.origine_inscription)
 	manques = []
 	if doc.origine_inscription != INSCRIPTION:
 		# Réinscrit : la classe choisie est comparée à celle de ses résultats. Un nouvel inscrit n'a pas d'année

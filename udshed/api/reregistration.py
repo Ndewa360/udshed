@@ -1311,12 +1311,12 @@ def submit_reinscription(matricule, reinscription_session, semestre, niveau=None
 		"lieu_naissance": student.birth_place,
 		# Dossier : téléphone, études antérieures, famille, activités
 		**dossier,
-		# Matières cochées par l'étudiant (les dettes verrouillées sont reprises
+		# Choix de l'étudiant (matières cochées ET décochées ; les dettes verrouillées sont reprises
 		# automatiquement ; le validate() recalcule la grille en conservant ces choix).
 		"cours_inscrits": [
-			{"teaching_unit": c["teaching_unit"], "inscrire": 1}
-			for c in (cours or []) if c.get("inscrire") and c.get("teaching_unit")
-		] if cours else [],
+			{"teaching_unit": c["teaching_unit"], "inscrire": 1 if c.get("inscrire") else 0, "source": "niveau_actuel"}
+			for c in (cours or []) if c.get("teaching_unit")
+		],
 	})
 	doc.insert(ignore_permissions=True)
 	frappe.db.commit()
@@ -1493,7 +1493,7 @@ def get_reregistration_grid(matricule, reinscription_session, semestre=None, niv
 
 	Retourne la grille interactive composée de :
 	- dettes du niveau précédent (cochées, verrouillées, obligatoires) ;
-	- matières du nouveau niveau (décochées, l'étudiant les coche lui-même).
+	- matières du nouveau niveau (cochées par défaut ; l'étudiant décoche celles qu'il ne prend pas).
 
 	Chaque ligne porte ses crédits, sa source (dette/niveau_actuel) et
 	l'état de la checkbox (verrouille ou non).
@@ -1570,59 +1570,14 @@ def get_reregistration_grid(matricule, reinscription_session, semestre=None, niv
 				"statut": "Validé" if valide else "Non Validé",
 			})
 
-	# --- Grille dynamique : dettes (verrouillées) + matières du niveau (à cocher) ---
-	from udshed.utils.acquis import est_acquise, matieres_acquises
+	# --- Grille : dettes (verrouillées) + matières du niveau (cochées par défaut) — règle unique ---
+	from udshed.utils import grille_inscription
 
-	cours = []
-	dettes_sans_equivalent = []
-	acquises_redoublant = matieres_acquises(matricule) if redoublement else set()
 	limite = 30  # crédits max par semestre
+	cours, dettes_sans_equivalent = [], []
 	if niveau_final_name:
-		# 1) Dettes du niveau précédent (unités non validées, reprises entièrement)
-		#    → reportées sur la matière ÉQUIVALENTE de la nouvelle année.
-		if niveau_prec_name and annee_resultats:
-			for d in _dettes_reportees(matricule, student.filiere, niveau_prec_label, niveau_prec_name,
-									   annee_resultats, academic_year, dettes_sans_equivalent):
-				cours.append({**d, "source": "dette", "verrouille": 1, "inscrire": 1})
-
-		# 1 bis) Transfert avec reconnaissance partielle : les UE non reconnues d'un niveau antérieur, pas
-		#        encore validées, restent des dettes à reprendre (grille de la nouvelle année).
-		from udshed.utils.acquis_anterieurs import MARQUE_DETTE, dettes_de_reconnaissance
-
-		deja_en_dette = {c["teaching_unit"] for c in cours}
-		for m in dettes_de_reconnaissance(matricule, student.filiere, academic_year):
-			if m["teaching_unit"] in deja_en_dette:
-				continue
-			deja_en_dette.add(m["teaching_unit"])
-			cours.append({"teaching_unit": m["teaching_unit"], "intitule": m.get("intitule") or m["teaching_unit"],
-						  "semestre": m.get("semestre") or "", "credits": m.get("credits") or 0, "source": "dette",
-						  "verrouille": 1, "inscrire": 1, "motif": MARQUE_DETTE.format(m["niveau"])})
-
-		# 2) Matières du nouveau niveau → décochées, l'étudiant coche lui-même
-		tu_niveau = _teaching_units_niveau_year(student.filiere, niveau_final_name, academic_year)
-		dettes_tu = {c["teaching_unit"] for c in cours}  # déjà en dette
-		for tu in tu_niveau:
-			if tu in dettes_tu:
-				continue
-			# Redoublant : les unités déjà validées restent acquises, non reprises.
-			if redoublement and est_acquise(tu, acquises_redoublant):
-				continue
-			intitule = frappe.db.get_value("Teaching Unit", tu, "intitule_cours") or tu
-			semestre_tu = frappe.db.get_value("Teaching Unit", tu, "semestre") or ""
-			credits = _credit_from_grid(student.filiere, niveau_final_name, tu)
-			cours.append({
-				"teaching_unit": tu,
-				"intitule": intitule,
-				"semestre": semestre_tu,
-				"credits": credits,
-				"source": "niveau_actuel",
-				"verrouille": 1 if redoublement else 0,
-				"inscrire": 1 if redoublement else 0,
-				"motif": "Matière du niveau {0}{1}".format(
-					niveau_final,
-					" — redoublement : unité non acquise à reprendre" if redoublement else " — à cocher"
-				),
-			})
+		cours, dettes_sans_equivalent, _r = grille_inscription.calculer(
+			matricule, progression.filiere_cible or student.filiere, niveau_final, academic_year)
 
 	# --- Statistiques par semestre (crédits) ---
 	credits_s1 = {"dettes": 0, "niveau": 0}

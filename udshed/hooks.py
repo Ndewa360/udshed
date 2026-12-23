@@ -364,7 +364,9 @@ doc_events = {
 		"after_delete": "udshed.utils.inscriptions_annuelles.reinscription_modifiee",
 	},
 	# Lot UdM : un vacataire sans dossier renouvelé ne reçoit pas de cours ; matériel réservé au planning.
-	"Teaching Unit": {"on_update": "udshed.notifications.evenements.teaching_unit_modifie",
+	# Grille d'une classe modifiée : la matière suit dans les inscriptions de l'année (utils/grille_inscription.py).
+	"Teaching Unit": {"on_update": ["udshed.notifications.evenements.teaching_unit_modifie",
+								   "udshed.utils.grille_inscription.propager_grille"],
 					  "validate": "udshed.utils.dossier_enseignant.controler_affectations"},
 	"Planning Item": {"on_update": "udshed.notifications.evenements.seance_modifiee",
 					  "validate": "udshed.utils.materiel.controler_seance"},

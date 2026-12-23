@@ -698,7 +698,7 @@ window.udshed_reinscription = function(opts) {
 		if (data.redoublement) {
 			html += '<div class="wz-info"><i class="fa fa-info-circle" style="margin-right: 8px;"></i> Décision Ajourné : le programme complet du niveau « ' + esc(data.niveau || '') + ' » est repris. Toutes les matières sont cochées et verrouillées.</div>';
 		} else {
-			html += '<div class="wz-info"><i class="fa fa-info-circle" style="margin-right: 8px;"></i> Les dettes du niveau « ' + esc(data.niveau_precedent || '—') + ' » sont obligatoires et verrouillées. Cochez les autres matières de votre choix : la limite de ' + limit + ' crédits par semestre ne peut pas être dépassée.</div>';
+			html += '<div class="wz-info"><i class="fa fa-info-circle" style="margin-right: 8px;"></i> Les dettes du niveau « ' + esc(data.niveau_precedent || '—') + ' » sont obligatoires et verrouillées. Les matières de votre niveau sont cochées : décochez celles que vous ne suivez pas cette année. La limite de ' + limit + ' crédits par semestre ne peut pas être dépassée.</div>';
 		}
 
 		var semesters_to_show = ['Semestre 1', 'Semestre 2'].filter(function(s) {

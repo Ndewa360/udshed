@@ -566,16 +566,11 @@ def _auto_enroll_student_bulk(student_name, filiere, niveau, academic_year=None)
         )
         return []
 
-    # UNE SEULE requête : récupérer les TU qui matchent filière+niveau via Course Field of study level item
-    tus_eligibles = frappe.db.sql("""
-        SELECT DISTINCT tu.name
-        FROM `tabTeaching Unit` tu
-        INNER JOIN `tabCourse Field of study level item` cfsli ON cfsli.parent = tu.name
-        WHERE tu.academic_year = %s
-          AND cfsli.filiere = %s
-          AND cfsli.niveau = %s
-    """, (academic_year, filiere, niveau_grid), pluck=True)
+    # Matières de la classe (règle unique : udshed/utils/grille_inscription.py).
+    from udshed.utils.inscriptions_annuelles import lignes_cours
 
+    lignes = lignes_cours(student_name, filiere, niveau, academic_year)
+    tus_eligibles = [l["teaching_unit"] for l in lignes]
     if not tus_eligibles:
         return []
 
@@ -596,12 +591,7 @@ def _auto_enroll_student_bulk(student_name, filiere, niveau, academic_year=None)
         "semestre": "Les deux",
         "statut": "Validée",
         "origine_inscription": "Inscription",  # 1re année : l'inscription dans la classe d'entrée
-        "cours_inscrits": [
-            # Matière de la classe (et non une dette) : sans source explicite, Frappe prenait la première
-            # option de la liste (« dette ») et l'étudiant apparaissait dans toutes les classes de la matière.
-            {"teaching_unit": tu_name, "inscrire": 1, "est_obligatoire": 1, "source": "niveau_actuel"}
-            for tu_name in tus_eligibles
-        ],
+        "cours_inscrits": lignes,
     })
     reregistration.flags.ignore_validate = True
     reregistration.flags.ignore_mandatory = True
