@@ -15,6 +15,10 @@ def daily():
 	from udshed.notifications.taches import quotidien
 
 	quotidien()
+	# Séances restées sur les créneaux d'un ancien planning horaire (udshed/utils/realignement.py).
+	from udshed.utils.realignement import tache_quotidienne
+
+	tache_quotidienne()
 
 
 def rappeler_saisie_notes():

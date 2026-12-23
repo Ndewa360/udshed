@@ -57,15 +57,17 @@ MODULES = {
 		python=(
 			"udshed.api.evenements", "udshed.api.evenements_gestion", "udshed.api.planning_calendar",
 			"udshed.api.planning_calendar_email", "udshed.api.planning_calendar_pdf", "udshed.api.planning_duplication",
-			"udshed.api.planning_period", "udshed.api.planning_saisie", "udshed.udshed.page.appel_en_seance",
+			"udshed.api.planning_period", "udshed.api.planning_realignement", "udshed.api.planning_saisie",
+			"udshed.udshed.page.appel_en_seance",
 			"udshed.udshed.page.evenements", "udshed.udshed.page.planning_academique", "udshed.utils.assiduite",
 			"udshed.utils.cahier_texte", "udshed.utils.evenements", "udshed.utils.materiel", "udshed.utils.pointage",
+			"udshed.utils.realignement",
 			# Planning de l'étudiant (espace étudiant).
 			"udshed.api.consultation.mon_planning", "udshed.api.consultation.telecharger_mon_planning",
 		),
 		pages=("appel-en-seance", "evenements", "planning-academique"),
 		web=("planning_pdf",),
-		notifications=("absences_seuil", "cahier_texte_manquant", "seance_modifiee"),
+		notifications=("absences_seuil", "cahier_texte_manquant", "seance_modifiee", "seances_hors_planning"),
 		reglages=("section_planning_affichage", "envoi_planning_automatique", "seuil_absences", "rappel_cahier_texte_jours"),
 	),
 	"finances": dict(

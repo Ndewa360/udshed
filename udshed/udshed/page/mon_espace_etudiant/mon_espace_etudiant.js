@@ -151,8 +151,10 @@ frappe.pages["mon-espace-etudiant"].on_page_load = function (wrapper) {
 					$zone.find(".mee-classe-planning").html(`${esc(classe.filiere_label || "")} — ${esc(classe.niveau_label || "")} · ${esc(classe.annee || "")}
 						${p.type === "Examen" ? ` <span class="indicator-pill orange">${__("Session d'examen")}</span>` : ""}`);
 					const zone = $cal.find(".planning-grid");
-					Udshed.UI.show_calendar(zone, Udshed.UI.get_grid_calendar_item(p.items || [], { niveau: classe.niveau }, p.periodes || []),
-						p.periodes || [], false, null, null, p.evenements || []);
+					// Créneaux complétés comme dans la page Planning : aucune séance n'est invisible.
+					const creneaux = Udshed.UI.creneaux_affiches(p.items || [], p.periodes || [], false);
+					Udshed.UI.show_calendar(zone, Udshed.UI.get_grid_calendar_item(p.items || [], { niveau: classe.niveau }, creneaux),
+						creneaux, false, null, null, p.evenements || []);
 				});
 			};
 			const aller = (date) => { semaine = mois_annee.length ? DU.clampWeekStart(date, mois_annee) : date; charger(); };

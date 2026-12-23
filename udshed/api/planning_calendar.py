@@ -35,6 +35,16 @@ def _cause(exc):
 	return frappe.utils.strip_html(str(exc)) or exc.__class__.__name__
 
 
+def _heure_texte(valeur):
+	"""« HH:MM:SS » d'une heure Frappe (timedelta, time ou texte) ; None si vide."""
+	if valeur in (None, ""):
+		return None
+	from udshed.utils.planning_conflits import _minutes_heure
+
+	m = _minutes_heure(valeur)
+	return f"{m // 60:02d}:{m % 60:02d}:00"
+
+
 def _resolve_period(half_day):
 	if not half_day:
 		_throw("Aucun créneau horaire sélectionné.")
@@ -232,6 +242,7 @@ def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teach
 		CourseNiveauFiliere = DocType("Course Field of study level item")
 		CourseEnseignant = DocType("Course Teacher Item")
 		FieldOfStudy = DocType("Field of study")
+		Creneau = DocType("Planning Period")
 		date_week_start = parse_date(week_start)
 
 		query = (
@@ -246,6 +257,10 @@ def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teach
 			.on(FieldOfStudy.name == CourseNiveauFiliere.filiere)
 			.left_join(CourseEnseignant)
 			.on(CourseEnseignant.parent == TeachingUnit.name)
+			# Heures et planning du créneau : la grille sait placer une séance dont le créneau n'est pas
+			# dans le planning affiché (ancien planning, autre classe d'un enseignant).
+			.left_join(Creneau)
+			.on(Creneau.name == PlanningItem.period)
 			.select(
 				TeachingUnit.course,
 				Course.intitule.as_("course_label"),
@@ -266,6 +281,10 @@ def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teach
 				FieldOfStudy.faculte.as_("faculty"),
 				CourseEnseignant.enseignant,
 				PlanningItem.enseignant.as_("enseignant_seance"),
+				Creneau.libelle.as_("periode_libelle"),
+				Creneau.heure_de_debut.as_("periode_debut"),
+				Creneau.heure_de_fin.as_("periode_fin"),
+				Creneau.parent.as_("periode_calendrier"),
 			)
 			.where(
 				(PlanningItem.academic_year == academic_year)
@@ -329,6 +348,8 @@ def semaine_planning(academic_year, week_start, filiere=None, niveau=None, teach
 			# Toutes les classes qui suivent la séance (tronc commun, cours
 			# liés) : une ligne par séance ne porte qu'UNE classe dans `niveau`.
 			doc["classes"] = _classes_label(doc.cours, classes_cache)
+			for champ in ("periode_debut", "periode_fin"):
+				doc[champ] = _heure_texte(doc.get(champ))
 		rows = list(seen.values())
 		# Statut fixé à la main (pointage) : affiché et repris dans la fenêtre de modification.
 		if rows and frappe.db.has_column("Planning Item", "pointage_manuel"):

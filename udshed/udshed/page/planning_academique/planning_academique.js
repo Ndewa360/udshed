@@ -77,6 +77,8 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
         let filterRequest = 0;
         const defaultPeriods = await Udshed.PlanningQueries.loadCourseDefaultPeriod();
         let periods = [...defaultPeriods];
+        // Créneaux réellement affichés (planning de la classe + créneaux d'autres plannings encore utilisés).
+        let periodsAffiches = [...defaultPeriods];
 
         const grid_wrapper = $('<div id="planning-grid-wrapper"></div>');
         $(wrapper).append(grid_wrapper);
@@ -134,7 +136,7 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
                 Udshed.PlanningQueries.fetchEvenements(filters, currentWeekStart),
             ]);
             if (request !== filterRequest) return;
-            Udshed.UI.show_calendar(calendar_zone, Udshed.UI.get_grid_calendar_item(items, filters, periods), periods, Boolean(filters.teacher), filters, userContext, evenements);
+            periodsAffiches = Udshed.UI.afficher_semaine(calendar_zone, items, periods, Boolean(filters.teacher), filters, userContext, evenements);
             if (rapide) rapide.apresRendu();
             retenirPosition();
             afficherStages(request);
@@ -159,7 +161,7 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             }
             if (request !== filterRequest) return;
             const defilement = window.scrollY;
-            Udshed.UI.show_calendar(calendar_zone, Udshed.UI.get_grid_calendar_item(items || [], filters, periods), periods, Boolean(filters.teacher), filters, userContext, evenements || []);
+            periodsAffiches = Udshed.UI.afficher_semaine(calendar_zone, items || [], periods, Boolean(filters.teacher), filters, userContext, evenements || []);
             window.scrollTo(0, defilement);
             rapide.apresRendu();
             afficherStages(request);
@@ -435,7 +437,7 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             userContext,
             filters: () => filters,
             semaine: () => currentWeekStart,
-            periodes: () => periods,
+            periodes: () => periodsAffiches,
             recharger,
             semainePrecedente: () => grid_wrapper.find("#prev-week").trigger("click"),
             semaineSuivante: () => grid_wrapper.find("#next-week").trigger("click"),

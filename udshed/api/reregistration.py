@@ -955,14 +955,25 @@ def update_level(filiere, level_row_name, cycle=None, coordonateur=None, calendr
 		row.cycle = cycle
 	if coordonateur is not None:
 		row.coordonateur = coordonateur
+	ancien_calendrier = row.calendrier
 	if calendrier is not None:
 		row.calendrier = calendrier
 	if gestionnaire_de_planning is not None:
 		row.gestionnaire_de_planning = gestionnaire_de_planning
 
+	# La page propose elle-même le réalignement (réponse ci-dessous) : pas de message en double.
+	doc.flags.sans_message_realignement = True
 	doc.save(ignore_permissions=True)
 	planning_permission.ensure_planning_manager_role(gestionnaire_de_planning)
-	return {"status": True, "message": f"Niveau {row.level} mis à jour dans {filiere}"}
+	reponse = {"status": True, "message": f"Niveau {row.level} mis à jour dans {filiere}"}
+	if calendrier and calendrier != ancien_calendrier:
+		# Les séances déjà planifiées gardent les créneaux de l'ancien planning : on dit combien sont à
+		# réaligner (la page propose aussitôt le réalignement).
+		from udshed.utils import realignement
+
+		analyse = realignement.analyser(row.name)
+		reponse.update(a_realigner=analyse["a_venir"], hors_planning_passees=analyse["passees"])
+	return reponse
 
 
 @frappe.whitelist()

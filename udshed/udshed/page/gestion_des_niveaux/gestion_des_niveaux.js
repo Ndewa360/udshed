@@ -18,6 +18,8 @@ frappe.pages["gestion-des-niveaux"].on_page_load = function (wrapper) {
 	let cycle_levels_map = {};
 	let cycle_map = {};
 	let cycle_options = [];
+	// Séances hors du planning horaire de leur niveau : { niveau: {a_venir, passees, calendrier} }.
+	let hors_planning = {};
 
 	page.body.html(`
 		<div class="gn-layout">
@@ -202,6 +204,7 @@ frappe.pages["gestion-des-niveaux"].on_page_load = function (wrapper) {
 				build_cycle_maps(all_data);
 				$(document).trigger("gn:cycle-maps-updated");
 				apply_filters();
+				charger_hors_planning();
 			},
 			error(err) {
 				console.error("Erreur get_all_levels:", err);
@@ -527,9 +530,10 @@ frappe.pages["gestion-des-niveaux"].on_page_load = function (wrapper) {
 							<td class="gn-col-num">${idx + 1}</td>
 							<td><strong>${esc(short_label(l.level))}</strong></td>
 							<td>${l.coordonateur ? esc(l.coordonateur) : `<span class="gn-a-designer">${__("À désigner")}</span>`}</td>
-							<td>${esc(l.calendrier || "—")}</td>
+							<td>${esc(l.calendrier || "—")}${badge_hors_planning(l.name)}</td>
 							<td>${esc(l.gestionnaire_de_planning || "—")}</td>
 							<td class="gn-col-actions">
+								${(hors_planning[l.name] || {}).a_venir ? `<button class="gn-op gn-btn-realigner" data-level-name="${esc(l.name)}" style="color:#b45309;border-color:#f59e0b" title="${__("Donner aux séances à venir les créneaux du planning actuel")}">${__("Réaligner")}</button>` : ""}
 								<button class="gn-op gn-btn-edit" data-level-name="${esc(l.name)}" data-filiere="${esc(fos.filiere_name)}" title="${__("Modifier ce niveau")}">${__("Modifier")}</button>
 								<button class="gn-op gn-op-danger gn-btn-delete" data-level-name="${esc(l.name)}" data-level-label="${esc(short_label(l.level))}" data-filiere="${esc(fos.filiere_name)}" title="${__("Supprimer ce niveau")}">${__("Supprimer")}</button>
 							</td>
@@ -572,6 +576,11 @@ frappe.pages["gestion-des-niveaux"].on_page_load = function (wrapper) {
 		$(".gn-btn-edit").click(function (e) {
 			e.stopPropagation();
 			show_edit_dialog($(this).data("filiere"), $(this).data("level-name"));
+		});
+
+		$(".gn-btn-realigner").click(function (e) {
+			e.stopPropagation();
+			show_realign_dialog($(this).data("level-name"));
 		});
 
 		$(".gn-btn-delete").click(function (e) {
@@ -627,6 +636,10 @@ frappe.pages["gestion-des-niveaux"].on_page_load = function (wrapper) {
 					+ row(__("Coordonnateur"), esc(info.coordonateur || "—"))
 					+ row(__("Calendrier"), esc(info.calendrier || "—"))
 					+ row(__("Gest. planning"), esc(info.gestionnaire_de_planning || "—"));
+				const hp = hors_planning[selected_level];
+				if (hp && (hp.a_venir || hp.passees)) {
+					html += row(__("Séances hors planning"), `${hp.a_venir} ${__("à venir")} · ${hp.passees} ${__("passée(s)")}`);
+				}
 			}
 		} else if (selected_filiere) {
 			let fos = all_data.find((f) => f.filiere_name === selected_filiere);
@@ -854,6 +867,12 @@ frappe.pages["gestion-des-niveaux"].on_page_load = function (wrapper) {
 							selected_level = level_row_name;
 							frappe.show_alert({ message: r2.message.message, indicator: "green" });
 							load_data();
+							// Planning horaire changé : les séances déjà planifiées gardent les anciens créneaux.
+							if (r2.message.a_realigner) {
+								show_realign_dialog(level_row_name, true);
+							} else if (r2.message.hors_planning_passees) {
+								frappe.show_alert({ message: __("Les séances passées gardent les horaires de l'ancien planning."), indicator: "blue" }, 7);
+							}
 						}
 					},
 					error(err) {
@@ -864,6 +883,95 @@ frappe.pages["gestion-des-niveaux"].on_page_load = function (wrapper) {
 			},
 		});
 		d.show();
+	}
+
+	// ── Séances hors planning ──
+	function charger_hors_planning() {
+		frappe.call({ method: "udshed.api.planning_realignement.diagnostic", type: "GET" }).then((r) => {
+			hors_planning = {};
+			(r.message || []).forEach((l) => { hors_planning[l.niveau] = l; });
+			render_main();
+			render_actions_panel();
+		}).catch(() => { /* sans droit sur le planning : rien à signaler */ });
+	}
+
+	function badge_hors_planning(niveau) {
+		const hp = hors_planning[niveau];
+		if (!hp || !hp.a_venir) return "";
+		return ` <span class="gn-hors-planning" style="display:inline-block;margin-left:6px;padding:0 7px;border-radius:9px;background:#fef3c7;color:#b45309;font-size:11px;font-weight:600;cursor:help" title="${esc(__("{0} séance(s) à venir utilisent les créneaux d'un autre planning horaire : elles n'apparaissent pas aux horaires du planning actuel.", [hp.a_venir]))}">⚠ ${hp.a_venir}</span>`;
+	}
+
+	function show_realign_dialog(niveau, apres_changement = false) {
+		frappe.call({ method: "udshed.api.planning_realignement.analyser", args: { niveau }, freeze: true,
+			freeze_message: __("Recherche des séances…") }).then((r) => {
+			const a = r.message || {};
+			if (!a.a_venir) {
+				frappe.msgprint({ title: __("Réalignement"), indicator: "green",
+					message: a.passees
+						? __("Aucune séance à venir à réaligner. {0} séance(s) passée(s) gardent les horaires de l'ancien planning (historique, pointage, heures faites).", [a.passees])
+						: __("Toutes les séances de {0} sont sur le planning « {1} ».", [esc(a.classe), esc(a.calendrier)]) });
+				return;
+			}
+			const options = (selection) => [`<option value="">${__("— laisser tel quel —")}</option>`]
+				.concat((a.creneaux || []).map((c) => `<option value="${esc(c.name)}"${c.name === selection ? " selected" : ""}>${esc(c.heures)}${c.libelle ? " — " + esc(c.libelle) : ""}</option>`))
+				.join("");
+			const lignes = (a.groupes || []).map((g) => `
+				<tr>
+					<td><strong>${esc(g.heures)}</strong>${g.libelle ? `<div class="small text-muted">${esc(g.libelle)}</div>` : ""}
+						<div class="small text-muted">${g.introuvable ? __("créneau supprimé") : __("planning « {0} »", [esc(g.calendrier)])}</div></td>
+					<td class="text-center">${g.a_venir}${g.communes ? `<div class="small text-muted">${__("dont {0} commune(s)", [g.communes])}</div>` : ""}</td>
+					<td class="text-center text-muted">${g.passees}</td>
+					<td>${g.a_venir ? `<select class="form-control input-sm gn-correspondance" data-ancien="${esc(g.period)}">${options(g.propose)}</select>
+						${g.propose ? "" : `<div class="small" style="color:#b45309">${__("Aucun créneau équivalent : choisissez-en un, ou laissez tel quel.")}</div>`}` : `<span class="text-muted small">${__("rien à venir")}</span>`}</td>
+				</tr>`).join("");
+			const d = new frappe.ui.Dialog({
+				title: __("Réaligner les séances — {0}", [a.classe]),
+				size: "large",
+				fields: [{ fieldtype: "HTML", fieldname: "contenu" }],
+				primary_action_label: __("Réaligner les séances à venir"),
+				primary_action() {
+					const correspondance = {};
+					d.$wrapper.find(".gn-correspondance").each(function () {
+						if ($(this).val()) correspondance[$(this).data("ancien")] = $(this).val();
+					});
+					if (!Object.keys(correspondance).length) {
+						frappe.msgprint(__("Choisissez au moins un nouveau créneau."));
+						return;
+					}
+					frappe.call({ method: "udshed.api.planning_realignement.appliquer",
+						args: { niveau, correspondance: JSON.stringify(correspondance) }, freeze: true,
+						freeze_message: __("Réalignement…") }).then((r2) => {
+						d.hide();
+						afficher_bilan(r2.message || {});
+						charger_hors_planning();
+					});
+				},
+			});
+			d.fields_dict.contenu.$wrapper.html(`
+				<p>${apres_changement
+					? __("Le planning horaire de {0} est maintenant « {1} ». Ces séances utilisent encore les créneaux de l'ancien planning et n'apparaissent pas aux bons horaires.", [`<strong>${esc(a.classe)}</strong>`, esc(a.calendrier)])
+					: __("Ces séances de {0} utilisent des créneaux qui ne font pas partie du planning « {1} ».", [`<strong>${esc(a.classe)}</strong>`, esc(a.calendrier)])}</p>
+				<p class="small text-muted">${__("Seules les séances à venir (non pointées « Fait ») changent de créneau ; les séances passées gardent leurs heures réelles. Les conflits (classe, enseignant, salle, événements) sont contrôlés séance par séance. Une séance commune à plusieurs classes change pour toutes.")}</p>
+				<table class="table table-bordered table-sm small">
+					<thead><tr><th>${__("Ancien créneau")}</th><th class="text-center">${__("À venir")}</th><th class="text-center">${__("Passées")}</th><th>${__("Nouveau créneau")}</th></tr></thead>
+					<tbody>${lignes}</tbody>
+				</table>`);
+			d.show();
+		});
+	}
+
+	function afficher_bilan(b) {
+		const echecs = (b.echecs || []).map((e) => `<tr><td>${esc(frappe.datetime.str_to_user(e.date))}</td><td>${esc(e.cours)}</td><td>${esc(e.motif)}</td></tr>`).join("");
+		frappe.msgprint({
+			title: __("Réalignement terminé"),
+			indicator: (b.echecs || []).length ? "orange" : "green",
+			wide: true,
+			message: `<p>${__("{0} séance(s) réalignée(s).", [b.realignees || 0])}
+				${b.ignorees ? " " + __("{0} laissée(s) telle(s) quelle(s).", [b.ignorees]) : ""}</p>
+				${echecs ? `<p>${__("Séances non déplacées (à reprogrammer à la main dans le planning) :")}</p>
+				<table class="table table-bordered table-sm small"><thead><tr><th>${__("Date")}</th><th>${__("Cours")}</th><th>${__("Motif")}</th></tr></thead><tbody>${echecs}</tbody></table>` : ""}
+				${b.restantes ? `<p class="small text-muted">${__("Encore {0} séance(s) à venir hors planning : elles restent visibles dans le planning, sur une ligne « Autre planning ».", [b.restantes])}</p>` : ""}`,
+		});
 	}
 
 	function show_delete_confirm(filiere, level_name, label) {

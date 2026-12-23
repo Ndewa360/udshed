@@ -299,6 +299,14 @@ def _completer_creneaux(period, items):
 	"""Ajoute aux créneaux affichés ceux utilisés par les séances et absents,
 	puis trie par heure de début."""
 	connus = {p.get("name") for p in period}
+	# Même règle que la grille à l'écran : une séance dont le créneau (autre planning) a les mêmes heures
+	# qu'un créneau affiché va dans cette ligne, au lieu d'en ajouter une en double.
+	par_heures = {(_hhmm(p.get("heure_de_debut")), _hhmm(p.get("heure_de_fin"))): p.get("name") for p in period}
+	for i in items:
+		if i.get("period") and i.get("period") not in connus:
+			meme = par_heures.get((_hhmm(i.get("periode_debut")), _hhmm(i.get("periode_fin"))))
+			if meme and i.get("periode_debut"):
+				i["period"] = meme
 	manquants = sorted({i.get("period") for i in items if i.get("period") and i.get("period") not in connus})
 	if not manquants:
 		return period

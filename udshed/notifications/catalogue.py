@@ -70,6 +70,9 @@ CATALOGUE = {
 	# ------------------------------------------------------------ Enseignement
 	"affectation_cours": dict(libelle="Affectation à un cours", categorie="Enseignement", canaux=(A, E),
 							  destinataires="Enseignant"),
+	"seances_hors_planning": dict(libelle="Séances hors du planning horaire de la classe", categorie="Enseignement",
+								  canaux=(A, E), destinataires="Coordonnateur et gestionnaire de planning du niveau ; "
+															   "à défaut, gestionnaires de planning"),
 	"seance_modifiee": dict(libelle="Séance modifiée ou annulée à moins de 72 h", categorie="Enseignement",
 							canaux=(A, E, S), obligatoire=1, destinataires="Enseignant, étudiants de la classe"),
 	"convention_disponible": dict(libelle="Convention ou document de vacation disponible", categorie="Enseignement",

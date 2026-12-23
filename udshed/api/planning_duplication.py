@@ -20,6 +20,7 @@ from frappe import _
 
 from udshed.api import planning_calendar
 from udshed.api.planning_period import _get_period_impl
+from udshed.utils import realignement
 from udshed.utils import evenements, jours_planning, planning_conflits
 from udshed.utils.types_seance import TYPES_COURS
 
@@ -53,6 +54,8 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 
 	periodes = _get_period_impl(niveau, cible, academic_year) or []
 	ordre_periodes = {p["name"]: i for i, p in enumerate(periodes)}
+	creneaux_cible = [realignement._creneau(p) for p in periodes]
+	heures = {p["name"]: realignement._creneau(p)["heures"] for p in periodes}
 
 	seances = []
 	# Les séances annulées de la semaine source ne sont pas recopiées.
@@ -77,6 +80,17 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 			"pendant_stage": bool(s.get("pendant_stage")),
 			"motif": "",
 		}
+		if periodes and s["period"] not in ordre_periodes:
+			# Créneau d'un autre planning (ancien planning de la classe) : la copie prend le créneau
+			# correspondant du planning de la semaine cible, sinon elle serait invisible.
+			equivalent = realignement.correspondant_parmi(s["period"], creneaux_cible)
+			if not equivalent:
+				element["action"] = "conflit"
+				element["motif"] = _("Créneau absent du planning horaire de la classe : à programmer à la main.")
+				seances.append(element)
+				continue
+			element["period"] = equivalent
+			element["motif"] = _("Créneau adapté au planning horaire de la classe ({0}).").format(heures[equivalent])
 		if not inclure_evaluations and s["type"] not in TYPES_COURS:
 			element["action"] = "ignoree"
 			element["motif"] = _("Évaluation (non dupliquée par défaut).")
@@ -85,7 +99,7 @@ def _analyser(academic_year, filiere, niveau, semaine_source, semaine_cible, inc
 
 		salle = element["salle"] if element["mode"] != "En ligne" else None
 		liste = planning_conflits.conflits(
-			s["cours"], jour, s["period"], salle=salle, type_seance=s["type"],
+			s["cours"], jour, element["period"], salle=salle, type_seance=s["type"],
 			enseignant=element["enseignant"], pendant_stage=element["pendant_stage"],
 		)
 		groupe = planning_conflits.cours_lies(s["cours"]) | {s["cours"]}

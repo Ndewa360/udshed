@@ -229,4 +229,30 @@ def indicateurs(cle_secrete, url, site):
 	click.echo(json.dumps(r.json().get("message"), ensure_ascii=False, indent=2))
 
 
-commands = [licence_dev, licence_installer, licence_etat, licence_generer_cles, licence_signer, indicateurs]
+@click.command("udshed-planning-hors-planning")
+@pass_context
+def planning_hors_planning(context):
+	"""Séances hors du planning horaire de leur classe (après un changement de planning d'un niveau), par
+	classe. Lecture seule : le réalignement se fait dans Gestion des niveaux (bouton « Réaligner »)."""
+	import frappe
+
+	_connecter(context)
+	try:
+		from udshed.utils import realignement
+
+		lignes = realignement.diagnostic()
+		if not lignes:
+			click.secho("Aucune séance hors planning.", fg="green")
+			return
+		for ligne in lignes:
+			click.echo(f"{ligne['classe']} (planning « {ligne['calendrier']} ») : {ligne['a_venir']} à venir, "
+					   f"{ligne['passees']} passée(s)")
+		total = sum(ligne["a_venir"] for ligne in lignes)
+		click.secho(f"{total} séance(s) à venir à réaligner (Gestion des niveaux > Réaligner).",
+					fg="yellow" if total else "green")
+	finally:
+		frappe.destroy()
+
+
+commands = [licence_dev, licence_installer, licence_etat, licence_generer_cles, licence_signer, indicateurs,
+			planning_hors_planning]

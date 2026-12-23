@@ -14,6 +14,26 @@ class Fieldofstudy(Document):
 		self.normaliser_cycles()
 		self.gerer_coordonateurs()
 
+	def signaler_seances_hors_planning(self):
+		"""Planning horaire d'un niveau changé depuis ce formulaire : ses séances déjà planifiées gardent
+		les créneaux de l'ancien planning. On dit combien sont à réaligner (Gestion des niveaux le
+		propose directement, voir udshed/utils/realignement.py)."""
+		avant = self.get_doc_before_save()
+		if not avant or self.flags.sans_message_realignement or frappe.flags.in_import or frappe.flags.in_migrate:
+			return
+		anciens = {r.name: r.calendrier for r in avant.get("field_of_study_level") or []}
+		from udshed.utils import realignement
+
+		for row in self.get("field_of_study_level") or []:
+			if row.name in anciens and row.calendrier and row.calendrier != anciens[row.name]:
+				a_venir = realignement.analyser(row.name)["a_venir"]
+				if a_venir:
+					frappe.msgprint(
+						frappe._("{0} : {1} séance(s) à venir utilisent encore les créneaux de l'ancien planning « {2} ». "
+								 "Réalignez-les depuis Gestion des niveaux (bouton « Réaligner »).")
+						.format(row.level, a_venir, anciens[row.name] or "?"),
+						title=frappe._("Séances à réaligner"), indicator="orange")
+
 	def normaliser_ordres_niveaux(self):
 		"""L'ordre de chaque niveau = sa position dans le tableau.
 
@@ -77,3 +97,4 @@ class Fieldofstudy(Document):
 		from udshed.utils.acces import synchroniser_coordonnateurs
 
 		synchroniser_coordonnateurs()
+		self.signaler_seances_hors_planning()

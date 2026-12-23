@@ -32,14 +32,58 @@ window.Udshed.UI = {
             </div>`;
     },
 
+    // Créneaux à afficher : ceux du planning de la classe, plus ceux des séances qui n'en font pas partie.
+    // Une séance dont le créneau (autre planning) a les mêmes heures qu'un créneau affiché va dans cette
+    // ligne (item._case) ; sinon une ligne est ajoutée, marquée « hors planning » dans la vue d'une classe
+    // (ancien planning horaire : à réaligner), neutre dans la vue d'un enseignant (classes aux plannings
+    // différents). Ainsi aucune séance n'est jamais invisible.
+    creneaux_affiches(items, periods, horsPlanning) {
+        const minutes = (v) => {
+            const p = String(v || "").split(":");
+            return p.length >= 2 && p[0] !== "" ? Number(p[0]) * 60 + Number(p[1]) : null;
+        };
+        const cleHeures = (debut, fin) => `${minutes(debut)}-${minutes(fin)}`;
+        const liste = (periods || []).map((p) => ({ ...p }));
+        const connus = new Set(liste.map((p) => String(p.name)));
+        const parHeures = new Map(liste.map((p) => [cleHeures(p.heure_de_debut, p.heure_de_fin), p.name]));
+        const fuseau = liste.length ? liste[0].fuseau_horaire : "";
+        (items || []).forEach((item) => {
+            item._case = item.period;
+            if (!item.period || connus.has(String(item.period))) return;
+            const cle = cleHeures(item.periode_debut, item.periode_fin);
+            if (item.periode_debut && parHeures.has(cle)) {
+                item._case = parHeures.get(cle);
+                return;
+            }
+            liste.push({
+                name: item.period, libelle: item.periode_libelle || "", heure_de_debut: item.periode_debut || "",
+                heure_de_fin: item.periode_fin || "", fuseau_horaire: fuseau, hors_planning: Boolean(horsPlanning),
+                calendrier: item.periode_calendrier || "",
+            });
+            connus.add(String(item.period));
+            if (item.periode_debut) parHeures.set(cle, item.period);
+        });
+        const rang = (v) => { const m = minutes(v); return m === null ? 9999 : m; };
+        return liste.sort((a, b) => rang(a.heure_de_debut) - rang(b.heure_de_debut) || rang(a.heure_de_fin) - rang(b.heure_de_fin));
+    },
+
+    // Affiche la semaine (grille + créneaux complétés) ; renvoie les créneaux affichés.
+    afficher_semaine(zone, items, periods, forTeacher, filter, userContext, evenements) {
+        const horsPlanning = !forTeacher && Boolean(filter && filter.niveau);
+        const creneaux = this.creneaux_affiches(items || [], periods || [], horsPlanning);
+        this.show_calendar(zone, this.get_grid_calendar_item(items || [], filter, creneaux), creneaux, forTeacher, filter, userContext, evenements || []);
+        return creneaux;
+    },
+
     get_grid_calendar_item(items, filter, coursePeriod) {
         const grid = Udshed.Utils.initDataPeriodForUi(coursePeriod);
         items.forEach((item) => {
             const dayOfWeek = Udshed.DateUtils.dayNameFromServerDate(item.date);
             if (!grid[dayOfWeek]) return;
-            const cell = grid[dayOfWeek].get(item.period);
+            const caseItem = item._case || item.period;
+            const cell = grid[dayOfWeek].get(caseItem);
             if (!cell) {
-                grid[dayOfWeek].set(item.period, {
+                grid[dayOfWeek].set(caseItem, {
                     level: item.niveau_label || (filter && filter.niveau) || "",
                     items: [item],
                     teachers: [...(item.teachers || [])]
@@ -118,7 +162,9 @@ window.Udshed.UI = {
                 items: [],
                 fuseau_horaire: period.fuseau_horaire,
                 heure_de_debut: period.heure_de_debut,
-                heure_de_fin: period.heure_de_fin
+                heure_de_fin: period.heure_de_fin,
+                hors_planning: Boolean(period.hors_planning),
+                calendrier: period.calendrier || ""
             });
         });
 
@@ -147,7 +193,7 @@ window.Udshed.UI = {
                 const evHtml = evs.map((ev) => this._evenement_html(ev, forTeacher)).join("");
                 const bloquant = evs.find((ev) => ev.bloque);
                 // Case occupée : aucune séance ne peut y être ajoutée (le serveur refuse aussi).
-                const occupe = bloquant ? " occupe-evenement" : "";
+                const occupe = (bloquant ? " occupe-evenement" : "") + (period.hors_planning ? " hors-planning" : "");
                 const occupeData = bloquant ? ` data-occupe="${this._escape(bloquant.titre)}"` : "";
                 let periodCell = "";
                 if (periodItem && periodItem.items && periodItem.items.length) {
@@ -200,6 +246,10 @@ window.Udshed.UI = {
                         <div class="planning-cell ${canEdit ? "" : "readonly"}${occupe}"${occupeData} data-day="${day}" data-half-libelle="${this._escape(period.libelle)}" data-half="${this._escape(period.name)}">
                             ${evHtml}
                         </div>`;
+                } else if (period.hors_planning) {
+                    // Créneau d'un autre planning : on n'y programme pas de nouvelle séance.
+                    periodCell = `
+                        <div class="planning-cell readonly empty hors-planning" data-day="${day}" data-half="${this._escape(period.name)}" data-half-libelle="${this._escape(period.libelle)}"></div>`;
                 } else {
                     periodCell = `
                         <div class="planning-cell ${canEdit ? "" : "readonly"} empty" data-day="${day}" data-half="${this._escape(period.name)}" data-half-libelle="${this._escape(period.libelle)}"${canEdit ? ` title="${this._escape(__("Cliquer (ou Entrée) pour programmer une séance"))}"` : ""}>
@@ -217,8 +267,12 @@ window.Udshed.UI = {
             const info = plan.get(period);
             const start = String(info.heure_de_debut || "").split(":");
             const end = String(info.heure_de_fin || "").split(":");
+            const horsPlanning = info.hors_planning
+                ? `<span class="planning-hors-planning" title="${this._escape(__("Créneau du planning « {0} », qui n'est pas celui de la classe. Ses séances n'apparaissent pas aux horaires du planning actuel : réalignez-les (Gestion des niveaux > Réaligner).", [info.calendrier || "?"]))}">${__("Autre planning")}</span>`
+                : "";
             calendarHTML += `
-                <div class="planning-time-label">
+                <div class="planning-time-label${info.hors_planning ? " hors-planning" : ""}">
+                    ${horsPlanning}
                     ${info.libelle ? `<span>${this._escape(info.libelle)}</span>` : ""}
                     <div class="planning-time-range">${start[0] || ""}:${start[1] || ""} - ${end[0] || ""}:${end[1] || ""}</div>
                     <div class="planning-time-fuseau">${this._escape(info.fuseau_horaire)}</div>

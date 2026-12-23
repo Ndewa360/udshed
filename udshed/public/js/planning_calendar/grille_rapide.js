@@ -32,7 +32,8 @@ window.Udshed.GrilleRapide = {
             const d = $(this).data("course");
             return d && d.item && d.item.name ? d.item : null;
         }).get().filter(Boolean);
-        const estLibre = ($c) => $c.length && !$c.hasClass("occupe-evenement") && !seancesDe($c).length;
+        const estLibre = ($c) => $c.length && !$c.hasClass("occupe-evenement") && !$c.hasClass("hors-planning") && !seancesDe($c).length;
+        const refuserHorsPlanning = () => Udshed.Messages.info(__("Ce créneau appartient à un autre planning horaire que celui de la classe : programmez la séance sur un créneau du planning actuel. Les séances déjà placées ici se réalignent depuis Gestion des niveaux."));
 
         const activer = (jour, half) => {
             etat.active = jour && half ? { jour, half: String(half) } : null;
@@ -77,6 +78,7 @@ window.Udshed.GrilleRapide = {
 
         // ------------------------------------------------------------------ ouvrir une case
         const ouvrirCreation = (jour, half, valeurs = null) => {
+            if (caseDe(jour, half).hasClass("hors-planning")) return refuserHorsPlanning();
             const f = p.filters();
             Udshed.Dialogs.openCreatePlanningDialog(f, dateDe(jour), half, libelleDe(half), p.userContext, apresAction, {
                 valeurs,
@@ -209,6 +211,10 @@ window.Udshed.GrilleRapide = {
                 return;
             }
             const $carte = $(event.target).closest(".planning-item[data-course]");
+            if ($c.hasClass("hors-planning") && !$carte.length) {
+                refuserHorsPlanning();
+                return;
+            }
             if (etat.pinceau) {
                 if ($carte.length || !estLibre($c)) {
                     Udshed.Messages.info(__("Case déjà occupée : le pinceau ne pose que dans les cases vides."));
@@ -244,7 +250,7 @@ window.Udshed.GrilleRapide = {
             etat.glisse = null;
         });
         p.wrapper.on("dragover", ".planning-cell", function (e) {
-            if (!etat.glisse || $(this).hasClass("occupe-evenement")) return;
+            if (!etat.glisse || $(this).hasClass("occupe-evenement") || $(this).hasClass("hors-planning")) return;
             e.preventDefault();
             e.originalEvent.dataTransfer.dropEffect = (e.ctrlKey || e.altKey) ? "copy" : "move";
             $(this).addClass("cible-depot");
@@ -255,6 +261,7 @@ window.Udshed.GrilleRapide = {
             const item = etat.glisse;
             $(this).removeClass("cible-depot");
             if (!item) return;
+            if ($(this).hasClass("hors-planning")) return refuserHorsPlanning();
             const jour = $(this).data("day"), half = String($(this).data("half"));
             const copie = e.ctrlKey || e.altKey;
             if (!copie && String(item.period) === half && Udshed.DateUtils.dayNameFromServerDate(item.date) === jour) return;
