@@ -373,11 +373,10 @@ def pdf(type_acte, ctx):
 
 def _vers_pdf(html):
 	"""HTML → PDF (point unique, remplaçable dans les tests pour lire le HTML produit)."""
-	from weasyprint import HTML
-
+	from udshed.utils.actes import pdf_depuis_html
 	from udshed.utils.licence import avec_filigrane
 
-	return HTML(string=avec_filigrane(html), base_url=frappe.utils.get_url()).write_pdf()
+	return pdf_depuis_html(avec_filigrane(html))
 
 
 # ---------------------------------------------------------------------- #

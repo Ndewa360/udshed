@@ -632,12 +632,19 @@ def _html_flux(modele, ctx, layout, largeur, hauteur, signer):
 
 	if not licence.filigrane_retire():
 		pied = "{0} · {1}".format(pied, licence.MENTION)
+	# Pied : en bas des pages pleines ; sur la dernière, juste sous le contenu (au plus ~10 px), au lieu d'un grand
+	# blanc jusqu'au bas de la feuille (voir pdf_depuis_html, qui masque le pied de marge de la dernière page).
+	pied_html = (f"{MARQUE_PIED_FLUX}<div class='pied-flux'>{escape_html(str(pied))} — page "
+				 f"{JETON_PAGES} / {JETON_PAGES}</div>")
+	morceaux.append(pied_html)
 	pied = str(pied).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
 	morceaux.insert(0, licence.marques_html())
 	return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 @page {{ size: {largeur}mm {hauteur}mm; margin: 10mm 0 10mm 0;
 	@bottom-center {{ content: "{pied} — page " counter(page) " / " counter(pages); font-size: 6.5pt; color: #667085; }} }}
 @page :first {{ margin-top: 0; }}
+.pied-flux {{ margin-top: 2mm; text-align: center; font-size: 6.5pt; color: #667085; page-break-inside: avoid;
+	page-break-before: avoid; position: relative; z-index: 1; }}
 html, body {{ margin: 0; padding: 0; }}
 body {{ width: {largeur}mm; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 11pt; color: #1b1f2a; }}
 .fond-page {{ position: fixed; left: 0; top: 0; width: {largeur}mm; height: {hauteur}mm; object-fit: cover; z-index: -1; }}
@@ -684,10 +691,27 @@ body {{ width: {largeur}mm; height: {hauteur}mm; position: relative; overflow: h
 </style></head><body>{''.join(morceaux)}</body></html>"""
 
 
-def pdf(modele, student, acte=None, signer=None, params=None):
+MARQUE_PIED_FLUX = "<!--udshed-pied-flux-->"
+# Nombre de pages, de la largeur d'un nombre courant : remplacé après le premier rendu sans changer la mise en page.
+JETON_PAGES = "<span class='nb-pages'>99</span>"
+
+
+def pdf_depuis_html(document):
+	"""HTML du moteur → PDF. Document de liste (pied « en flux ») : un premier rendu compte les pages ; le pied de
+	marge de la dernière est alors masqué, et le pied placé juste sous le contenu porte « page n / n »."""
 	from weasyprint import HTML
 
-	return HTML(string=html(modele, student, acte, signer, params), base_url=frappe.utils.get_url()).write_pdf()
+	base = frappe.utils.get_url()
+	if MARQUE_PIED_FLUX not in document:
+		return HTML(string=document, base_url=base).write_pdf()
+	n = len(HTML(string=document, base_url=base).render().pages)
+	document = document.replace(JETON_PAGES, f"<span class='nb-pages'>{n}</span>")
+	regle = f"@page :nth({n}) {{ @bottom-center {{ content: none; }} }}"
+	return HTML(string=document.replace("</style>", regle + "\n</style>", 1), base_url=base).write_pdf()
+
+
+def pdf(modele, student, acte=None, signer=None, params=None):
+	return pdf_depuis_html(html(modele, student, acte, signer, params))
 
 
 def modele_par_defaut(type_acte):

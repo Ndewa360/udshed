@@ -150,6 +150,36 @@ class TestDocumentsListe(IntegrationTestCase):
 		self.assertIn("empty-cell", html)  # cases sans cours hachurées
 		self.assertIn("tpe-cell", html)  # cases TPE hachurées de leur couleur
 
+	def test_pied_de_page_juste_sous_le_contenu_sur_la_derniere_page(self):
+		"""Planning d'une page : plus de grand blanc entre le tableau et la mention de bas de page (au plus ~10 px)."""
+		from pypdf import PdfReader
+		from weasyprint import HTML
+
+		ctx = documents.exemple("Planning hebdomadaire")
+		html = moteur.html(documents.modele_actif("Planning hebdomadaire"), None, None, params={"contexte": ctx})
+		self.assertIn(moteur.MARQUE_PIED_FLUX, html)
+		rendu = HTML(string=html.replace(moteur.JETON_PAGES, "1")).render()
+		px = 96 / 25.4
+
+		def boites(b):
+			yield b
+			for c in getattr(b, "children", None) or []:
+				yield from boites(c)
+
+		par_classe = {}
+		for b in boites(rendu.pages[-1]._page_box):
+			el = getattr(b, "element", None)
+			cls = el.get("class") if el is not None else None
+			if cls in ("flux", "pied-flux") and cls not in par_classe:
+				par_classe[cls] = b
+		ecart = par_classe["pied-flux"].position_y - (par_classe["flux"].position_y + par_classe["flux"].margin_height())
+		self.assertLessEqual(ecart, 10.5)
+		self.assertLess(par_classe["pied-flux"].position_y / px, 180)  # pas collé au bas de la feuille (210 mm)
+
+		texte = PdfReader(io.BytesIO(documents.pdf("Planning hebdomadaire", ctx))).pages[-1].extract_text()
+		self.assertIn("page 1 / 1", texte)
+		self.assertEqual(texte.count("— page "), 1)  # pied de marge masqué sur la dernière page : pas de doublon
+
 	def test_carte_bati_et_salle_sur_leur_ligne_seulement_si_renseignes(self):
 		carte = documents.carte_seance({"type": "CM", "css": "cm", "subject": "Algo", "batiment": "Bloc A", "salle": "",
 										"teachers": ["Dr X"]})

@@ -218,6 +218,8 @@ window.Udshed.GrilleRapide = {
         };
 
         // ------------------------------------------------------------------ souris
+        // Un clic sélectionne la case (pour copier, couper, supprimer, pinceau…) ; un double-clic l'ouvre.
+        // Exceptions au simple clic : événement (sa fiche), Alt + clic (pinceau), mode pinceau (pose).
         p.wrapper.on("click", ".planning-cell", function (event) {
             const $c = $(this);
             const jour = $c.data("day"), half = String($c.data("half"));
@@ -234,16 +236,25 @@ window.Udshed.GrilleRapide = {
                 if (d && d.item && d.item.name) lancerPinceau(valeursDe(d.item));
                 return;
             }
-            if ($c.hasClass("hors-planning") && !$carte.length) {
-                refuserHorsPlanning();
-                return;
-            }
             if (etat.pinceau) {
+                if ($c.hasClass("hors-planning") && !$carte.length) return refuserHorsPlanning();
                 if ($carte.length || !estLibre($c)) {
                     Udshed.Messages.info(__("Case déjà occupée : le pinceau ne pose que dans les cases vides."));
                     return;
                 }
                 poser(jour, half);
+            }
+        });
+        p.wrapper.on("dblclick", ".planning-cell", function (event) {
+            if (etat.pinceau || event.altKey) return;
+            if ($(event.target).closest("[data-evenement]").length) return;
+            window.getSelection && window.getSelection().removeAllRanges();
+            const $c = $(this);
+            const jour = $c.data("day"), half = String($c.data("half"));
+            const $carte = $(event.target).closest(".planning-item[data-course]");
+            activer(jour, half);
+            if ($c.hasClass("hors-planning") && !$carte.length) {
+                refuserHorsPlanning();
                 return;
             }
             if ($c.data("occupe") && !$carte.length) {
@@ -340,9 +351,9 @@ window.Udshed.GrilleRapide = {
                     <tr><th colspan="2">${__("Se déplacer")}</th></tr>
                     ${ligne(`${kbd("Page préc.")} / ${kbd("Page suiv.")} · ${kbd("Alt", "←")} / ${kbd("Alt", "→")}`, __("Semaine précédente / suivante"))}
                     ${ligne(kbd("T"), __("Revenir à la semaine actuelle"))}
-                    ${ligne(`${kbd("←")} ${kbd("→")} ${kbd("↑")} ${kbd("↓")}`, __("Choisir une case de la grille"))}
+                    ${ligne(`${__("Clic")} · ${kbd("←")} ${kbd("→")} ${kbd("↑")} ${kbd("↓")}`, __("Sélectionner une case de la grille"))}
                     <tr><th colspan="2">${__("Saisir")}</th></tr>
-                    ${ligne(kbd("Entrée"), __("Ouvrir la case : modifier sa séance, ou en créer une"))}
+                    ${ligne(`${__("Double-clic")} · ${kbd("Entrée")}`, __("Ouvrir la case : modifier sa séance, ou en créer une"))}
                     ${ligne(kbd("Ctrl", "S"), __("Valider la fenêtre ouverte"))}
                     ${ligne(kbd("Échap"), __("Fermer la fenêtre, arrêter le pinceau, vider le presse-papier"))}
                     ${ligne(__("« Créer et continuer »"), __("Crée la séance et ouvre la case libre suivante avec les mêmes choix"))}
