@@ -230,7 +230,7 @@ def docx(modele, sujet, acte=None, signer=None, params=None):
 	if modele.get("modele_word"):
 		chemin = moteur.chemin_fichier(modele.modele_word)
 		if chemin:
-			from docxtpl import DocxTemplate
+			from docform import DocxTemplate
 
 			gabarit = DocxTemplate(chemin)
 			gabarit.render(_en_dict(ctx), autoescape=True)
