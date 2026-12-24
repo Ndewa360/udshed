@@ -226,6 +226,36 @@ def _attach_progress(rows):
 
 
 @frappe.whitelist()
+def classes_du_planning():
+	"""Classes proposées dans le filtre « Classe » du planning (filière + niveau en un seul champ) :
+	toutes pour l'administrateur ; celles dont l'utilisateur est coordonnateur ou gestionnaire de planning ;
+	celles de son périmètre pour le personnel en consultation. Un simple enseignant consulte son propre planning
+	(filtre Enseignant) : liste vide.
+
+	[{value: ligne de niveau, label: « Filière — Niveau », description, filiere, faculty}]"""
+	scope = planning_permission.get_scope()
+	condition, params = "", {}
+	if not scope["is_admin"]:
+		if not ((scope["can_plan"] or scope.get("lecteur")) and scope["niveaux"]):
+			return []
+		condition, params = "and fsl.name in %(niveaux)s", {"niveaux": tuple(scope["niveaux"])}
+	lignes = frappe.db.sql(f"""
+		select fsl.name as value, fsl.level, fs.name as filiere, fs.name_of_field, fs.field_of_study_code as code,
+			fs.faculte as faculty
+		from `tabField of study Level` fsl
+		join `tabField of study` fs on fs.name = fsl.parent
+		where fsl.parenttype = 'Field of study' {condition}
+		order by fs.name_of_field, fsl.idx""", params, as_dict=True)
+	return [{
+		"value": l.value,
+		"label": "{0} — {1}".format(l.name_of_field or l.filiere, l.level or ""),
+		"description": " · ".join(x for x in [l.code, l.faculty] if x),
+		"filiere": l.filiere,
+		"faculty": l.faculty,
+	} for l in lignes]
+
+
+@frappe.whitelist()
 def get_week_planning(academic_year, week_start, filiere=None, niveau=None, teacher=None, faculty=None):
 	scope = planning_permission.assert_can_view_planning(academic_year, faculty, filiere, niveau, teacher)
 	f = scope["filters"]

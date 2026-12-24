@@ -24,7 +24,8 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
         });
 
         let filters = {
-            academic_year: defaultScope.academic_year || null,
+            // Année de travail choisie dans le menu du profil (changer d'année recharge la page).
+            academic_year: (Udshed.Session && Udshed.Session.annee()) || defaultScope.academic_year || null,
             faculty: defaultScope.faculty || null,
             filiere: defaultScope.filiere || null,
             niveau: defaultScope.niveau || null,
@@ -42,19 +43,25 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             }
             try { return JSON.parse(localStorage.getItem(MEMOIRE) || "null") || {}; } catch (e) { return {}; }
         })();
-        const autorise = (cle, valeur) => {
-            if (!valeur) return false;
-            if (Udshed.Perms.is_admin(userContext)) return true;
-            if (cle === "teacher") return canPlan || (userContext.roles || []).includes("Lecture");
-            const liste = { faculty: userContext.faculty, filiere: userContext.filiere, niveau: userContext.niveau }[cle] || [];
-            return !liste.length || liste.includes(String(valeur));
-        };
-        if (autorise("filiere", memoire.filiere)) {
-            Object.assign(filters, { faculty: autorise("faculty", memoire.faculty) ? memoire.faculty : filters.faculty,
-                                     filiere: memoire.filiere, niveau: autorise("niveau", memoire.niveau) ? memoire.niveau : null,
-                                     teacher: null });
-        } else if (autorise("teacher", memoire.teacher)) {
+        const enseignantAutorise = (valeur) => Boolean(valeur) && (Udshed.Perms.is_admin(userContext) || canPlan
+            || (userContext.roles || []).includes("Lecture"));
+        // Filtre « Classe » (filière + niveau en un seul champ) : classes du coordonnateur / gestionnaire de planning,
+        // du périmètre en consultation, toutes pour l'administrateur (serveur : classes_du_planning).
+        const classes = await frappe.xcall("udshed.api.planning_calendar.classes_du_planning").catch(() => []) || [];
+        const classeDe = (niveau) => classes.find((c) => String(c.value) === String(niveau || "")) || null;
+        const choisirClasse = (c) => Object.assign(filters, {
+            niveau: c ? c.value : null, filiere: c ? c.filiere : null, faculty: c ? c.faculty : null,
+        });
+        if (!classeDe(filters.niveau)) choisirClasse(null);
+        if (classeDe(memoire.niveau)) {
+            choisirClasse(classeDe(memoire.niveau));
+            filters.teacher = null;
+        } else if (enseignantAutorise(memoire.teacher)) {
             filters.teacher = memoire.teacher;
+        }
+        // Valeur par défaut d'un planificateur : sa première classe.
+        if (!filters.niveau && !filters.teacher && canPlan && classes.length && !Udshed.Perms.is_admin(userContext)) {
+            choisirClasse(classes[0]);
         }
         if (memoire.semaine && !isNaN(new Date(memoire.semaine))) currentWeekStart = Udshed.DateUtils.getMonday(new Date(memoire.semaine));
 
@@ -71,7 +78,6 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
         }
 
         let rapide = null;
-        let levelMap = {};
         let academicYearMonths = [];
         let initializing = true;
         let filterRequest = 0;
@@ -88,33 +94,6 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
         const calendar_zone = grid_wrapper.find("#planning_calendar .planning-grid");
         const monthPicker = grid_wrapper.find("#month-picker")[0];
         const weekSelect = grid_wrapper.find("#week-select")[0];
-
-        function clear_control_options(name) {
-            const control = page.fields_dict[name];
-            if (!control || !control.df) return;
-            control.df.options = [];
-            if (control.refresh) control.refresh();
-        }
-
-        function apply_level_options(levels) {
-            const allowed = canPlan
-                ? Udshed.Perms.allowed_levels_for_filiere(userContext, filters.filiere)
-                : userContext.niveau;
-            const visible = allowed.length
-                ? (levels || []).filter((level) => allowed.includes(String(level.name)))
-                : (levels || []);
-            levelMap = visible.reduce((acc, curr) => {
-                acc[curr.level] = curr.name;
-                return acc;
-            }, {});
-            clear_control_options("niveau");
-            page.fields_dict.niveau.df.options = visible.map((level) => ({ value: level.name, label: level.level }));
-            if (filters.niveau && !visible.some((level) => String(level.name) === String(filters.niveau))) {
-                filters.niveau = null;
-            }
-            page.fields_dict.niveau.refresh();
-            if (filters.niveau) page.fields_dict.niveau.set_value(filters.niveau);
-        }
 
         async function resolvePeriods() {
             if (filters.niveau && filters.academic_year) {
@@ -213,7 +192,7 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             }
             const lecteur = (userContext.roles || []).includes("Lecture");
             const message = (canPlan || lecteur)
-                ? "Sélectionnez un enseignant, ou une filière et un niveau, pour afficher le planning."
+                ? "Sélectionnez une classe ou un enseignant pour afficher le planning."
                 : "Sélectionnez un enseignant pour afficher votre planning.";
             filterHint.html(`<div class="planning-filter-hint-text">${message}</div>`);
         }
@@ -236,21 +215,6 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
 
         function applyUserRestrictions() {
             if (Udshed.Perms.is_admin(userContext)) return;
-            const academicYearQuery = userContext.academic_year.length
-                ? () => ({ filters: { name: ["in", userContext.academic_year] } })
-                : undefined;
-            const facultyQuery = userContext.faculty.length
-                ? () => ({ filters: { name: ["in", userContext.faculty] } })
-                : undefined;
-            const filiereQuery = () => {
-                const scoped = { name: ["in", userContext.filiere] };
-                const faculty = faculty_field.get_value();
-                if (faculty) scoped.faculte = faculty;
-                return { filters: scoped };
-            };
-            page.fields_dict.academic_year.get_query = Udshed.Perms.combine_get_query(page.fields_dict.academic_year.get_query, academicYearQuery);
-            page.fields_dict.faculty.get_query = Udshed.Perms.combine_get_query(page.fields_dict.faculty.get_query, facultyQuery);
-            page.fields_dict.filiere.get_query = Udshed.Perms.combine_get_query(page.fields_dict.filiere.get_query, filiereQuery);
             if (!canPlan && userContext.teacher) page.fields_dict.teacher.$input.prop("disabled", true);
         }
 
@@ -301,70 +265,27 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             });
         }
 
-        page.add_field({
-            fieldtype: "Link",
-            label: "Année académique",
-            fieldname: "academic_year",
-            options: "Academic Year",
-            default: filters.academic_year,
-            async change() {
-                if (page._planning_filter_sync) return;
-                filters.academic_year = this.get_value() || null;
-                Udshed.Utils.refresh_filter(filters, "academic_year", page, levelMap);
-                await updateAcademicYearMonths();
-                await refreshAll();
-            }
-        });
-
-        const faculty_field = page.add_field({
-            fieldtype: "Link",
-            label: "Faculté",
-            fieldname: "faculty",
-            options: "Faculty",
-            default: filters.faculty,
+        // Recherche dans la liste (intitulé de la filière, niveau, code, faculté) comme les autres filtres.
+        const classe_field = page.add_field({
+            fieldtype: "Autocomplete",
+            label: "Classe",
+            fieldname: "classe",
+            options: classes,
+            max_items: 200,
             change() {
                 if (page._planning_filter_sync) return;
-                filters.faculty = this.get_value() || null;
-                Udshed.Utils.refresh_filter(filters, "faculty", page, levelMap);
+                const c = classeDe(this.get_value());
+                if (String(filters.niveau || "") === String(c ? c.value : "")) return;
+                choisirClasse(c);
                 refreshAll();
             }
         });
-
-        const filiere_field = page.add_field({
-            fieldtype: "Link",
-            label: "Filière",
-            fieldname: "filiere",
-            options: "Field of study",
-            default: filters.filiere,
-            get_query() {
-                if (!faculty_field.get_value()) return {};
-                return { filters: { faculte: faculty_field.get_value() } };
-            },
-            async change() {
-                if (page._planning_filter_sync) return;
-                filters.filiere = this.get_value() || null;
-                Udshed.Utils.refresh_filter(filters, "filiere", page, levelMap);
-                if (!filters.filiere) {
-                    apply_level_options([]);
-                    refreshAll();
-                    return;
-                }
-                const levels = await Udshed.UtilsQueries.loadLevels(filters.filiere, niveau_field);
-                apply_level_options(levels);
-                refreshAll();
-            }
-        });
-
-        const niveau_field = page.add_field({
-            fieldtype: "Select",
-            label: "Niveau",
-            fieldname: "niveau",
-            change() {
-                if (page._planning_filter_sync) return;
-                filters.niveau = this.get_value() || null;
-                refreshAll();
-            }
-        });
+        if (filters.niveau) classe_field.set_input(filters.niveau);
+        // Simple enseignant : son planning seulement (filtre Enseignant).
+        if (!classes.length && !Udshed.Perms.is_admin(userContext)) classe_field.$wrapper.hide();
+        if (classes.length === 1 && !Udshed.Perms.is_admin(userContext)) {
+            classe_field.$input.prop("disabled", true).attr("title", __("Seule classe de votre périmètre."));
+        }
 
         page.add_field({
             fieldtype: "Link",
@@ -379,16 +300,7 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             }
         });
 
-        if (filters.filiere) {
-            const levels = await Udshed.UtilsQueries.loadLevels(filters.filiere, niveau_field);
-            apply_level_options(levels);
-        } else {
-            apply_level_options([]);
-        }
-
         applyUserRestrictions();
-        // Année de la session, filtres à valeur unique choisis et verrouillés.
-        if (Udshed.Filtres) await Udshed.Filtres.verrouiller(page);
         await updateAcademicYearMonths();
         initializing = false;
         await refreshAll();

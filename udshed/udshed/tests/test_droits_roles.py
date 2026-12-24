@@ -71,6 +71,22 @@ class TestDroitsRoles(IntegrationTestCase):
 		frappe.set_user(user)
 		return user
 
+	def test_filtre_classe_du_planning_selon_le_role(self):
+		"""Planning : un seul champ « Classe » ; le coordonnateur n'y voit que ses classes, l'enseignant aucune."""
+		from udshed.api.planning_calendar import classes_du_planning
+
+		autre = make_field_of_study(self.faculte)
+		l2 = make_level(autre, "Licence 2", 2)
+		toutes = {c["value"] for c in classes_du_planning()}
+		self.assertTrue({self.l1.name, l2.name} <= toutes, "administrateur : toutes les classes")
+		ligne = next(c for c in classes_du_planning() if c["value"] == self.l1.name)
+		self.assertEqual((ligne["filiere"], ligne["faculty"]), (self.fos.name, self.faculte.name))
+		self.assertIn("Licence 1", ligne["label"])
+		self._en(self.coord)
+		self.assertEqual([c["value"] for c in classes_du_planning()], [self.l1.name])
+		self._en(self.a)
+		self.assertEqual(classes_du_planning(), [])
+
 	# ------------------------------------------------------------------ enseignant simple
 	def test_enseignant_ne_voit_et_ne_saisit_que_ses_matieres(self):
 		self._en(self.a)
