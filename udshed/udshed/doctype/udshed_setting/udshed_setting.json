@@ -56,6 +56,7 @@
   "coef_vacation_tp",
   "section_grades_vacations",
   "configuration_des_paiements_par_grade",
+  "prestations_vacation",
   "tab_notifications",
   "section_break_emails",
   "email_coordinateur",
@@ -332,7 +333,7 @@
    "fieldname": "section_vacations",
    "fieldtype": "Section Break",
    "label": "Vacations (enseignants vacataires)",
-   "description": "Montant d'une séance = heures payées × taux horaire × coefficient du type. Le taux vient de la règle la plus précise : taux négocié de la convention, barème de la filière (niveau, cycle), de la faculté, barème général de l'année, puis le tableau ci-dessous. Seuls les vacataires sont rémunérés pour leurs heures."
+   "description": "Montant d'une séance = heures payées × taux horaire × coefficient du type. Le taux vient de la règle la plus précise : taux négocié de la convention, niveau puis filière (fiche de la filière), faculté (fiche de la faculté), puis la configuration générale ci-dessous. Seuls les vacataires sont rémunérés pour leurs heures."
   },
   {
    "fieldname": "base_paiement_vacations",
@@ -379,14 +380,21 @@
   {
    "fieldname": "section_grades_vacations",
    "fieldtype": "Section Break",
-   "label": "Barème général : taux horaire par grade",
-   "description": "Les barèmes de vacation par faculté ou par filière (Partenariats › Barèmes de vacation) l'emportent sur ce tableau."
+   "label": "Configuration générale des vacations : taux par grade et prestations",
+   "description": "Référence de tout l'établissement. Une faculté (fiche de la faculté) ou une filière (fiche de la filière) peut spécifier certains grades ou prestations ; ce qui n'est pas spécifié suit ce tableau."
   },
   {
    "fieldname": "configuration_des_paiements_par_grade",
    "fieldtype": "Table",
    "label": "Configuration des paiements par grade",
    "options": "Financial Payment Grade Config"
+  },
+  {
+   "fieldname": "prestations_vacation",
+   "fieldtype": "Table",
+   "label": "Prestations (montants généraux)",
+   "options": "Tarif Prestation Vacation",
+   "description": "Surveillance, correction, jury, encadrement… Montant par unité appliqué partout, sauf si une faculté ou une filière en spécifie un autre. Les types de prestation se gèrent dans Configuration → Prestations de vacation."
   },
   {
    "fieldname": "tab_notifications",
@@ -537,7 +545,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Udshed Setting",

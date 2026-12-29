@@ -66,7 +66,9 @@ class TestRevocation(IntegrationTestCase):
 		faux = signature.signer_revocation(
 			__import__("cryptography.hazmat.primitives.asymmetric.ed25519", fromlist=["x"]).Ed25519PrivateKey.generate(),
 			numeros=["UD-1"])
-		for mauvais in ("", "n'importe quoi", f"{verification.PREFIXE_REVOCATION}.{contenu}.{sig[:-2]}AA", faux,
+		# Signature altérée : toujours différente de l'originale (qui peut déjà finir par « AA »).
+		alteree = sig[:-2] + ("BA" if sig.endswith("AA") else "AA")
+		for mauvais in ("", "n'importe quoi", f"{verification.PREFIXE_REVOCATION}.{contenu}.{alteree}", faux,
 						f"{verification.PREFIXE}.{contenu}.{sig}", self.cle("UD-1")):
 			with self.assertRaises(verification.CleInvalide):
 				verification.lire_revocation(mauvais)

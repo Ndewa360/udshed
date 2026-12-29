@@ -19,7 +19,11 @@
   "levels",
   "field_of_study_level",
   "section_scolarite",
-  "agents_scolarite"
+  "agents_scolarite",
+  "section_tarifs_vacation",
+  "tarifs_vacation",
+  "taux_vacation",
+  "prestations_vacation"
  ],
  "fields": [
   {
@@ -99,12 +103,40 @@
    "fieldname": "has_uv_in_grid",
    "fieldtype": "Check",
    "label": "Possede des UV sur la grille ?"
+  },
+  {
+   "fieldname": "section_tarifs_vacation",
+   "fieldtype": "Section Break",
+   "label": "Tarifs des vacations",
+   "collapsible": 1,
+   "description": "Par défaut, la filière applique les tarifs de sa faculté. En spécifiant, seuls les grades et prestations renseignés ici changent (colonne Niveau : pour un niveau seulement) ; le reste suit la faculté, puis la configuration générale."
+  },
+  {
+   "fieldname": "tarifs_vacation",
+   "fieldtype": "Select",
+   "label": "Tarifs appliqués",
+   "options": "Configuration de la faculté\nSpécifier certains tarifs",
+   "default": "Configuration de la faculté"
+  },
+  {
+   "fieldname": "taux_vacation",
+   "fieldtype": "Table",
+   "label": "Taux horaires spécifiques",
+   "options": "Tarif Vacation",
+   "depends_on": "eval:doc.tarifs_vacation=='Spécifier certains tarifs'"
+  },
+  {
+   "fieldname": "prestations_vacation",
+   "fieldtype": "Table",
+   "label": "Prestations spécifiques",
+   "options": "Tarif Prestation Vacation",
+   "depends_on": "eval:doc.tarifs_vacation=='Spécifier certains tarifs'"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 20:00:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Field of study",

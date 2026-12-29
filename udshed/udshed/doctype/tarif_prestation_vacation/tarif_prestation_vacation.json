@@ -1,0 +1,57 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Tarif Prestation Vacation",
+ "owner": "Administrator",
+ "modified": "2026-12-29 18:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "niveau",
+  "niveau_libelle",
+  "prestation",
+  "montant"
+ ],
+ "fields": [
+  {
+   "fieldname": "niveau",
+   "fieldtype": "Select",
+   "label": "Niveau",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Fiche de la filière uniquement : un des niveaux de la filière (vide : toute la filière)."
+  },
+  {
+   "fieldname": "niveau_libelle",
+   "fieldtype": "Data",
+   "label": "Libellé du niveau",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "prestation",
+   "fieldtype": "Link",
+   "label": "Prestation",
+   "options": "Prestation Vacation",
+   "in_list_view": 1,
+   "reqd": 1,
+   "columns": 4
+  },
+  {
+   "fieldname": "montant",
+   "fieldtype": "Currency",
+   "label": "Montant par unité",
+   "in_list_view": 1,
+   "columns": 3
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

@@ -105,7 +105,7 @@ MODULES = {
 		doctypes=(
 			"Convention Vacation", "Document Enseignant", "Financial Payment Grade Config", "Piece Enseignant",
 			"Piece Enseignant Exigee", "Teacher Academic Contract",
-			"Bareme Vacation", "Bareme Vacation Taux", "Bareme Vacation Prestation", "Prestation Vacation",
+			"Tarif Vacation", "Tarif Prestation Vacation", "Prestation Vacation",
 			"Lot Paiement Vacation", "Etat Vacation", "Etat Vacation Ligne", "Etat Vacation Prestation",
 			"Etat Vacation Verification", "Etat Vacation Versement", "Etat Vacation Etape", "Acompte Vacation",
 			"Demande Attestation Enseignement",

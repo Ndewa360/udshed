@@ -36,6 +36,19 @@ frappe.pages["gestion-des-niveaux"].on_page_load = function (wrapper) {
 	setup_top_bar();
 	load_data();
 
+	// Hauteur réelle disponible : du haut de la mise en page au bas de la fenêtre (barre Frappe et titre de
+	// hauteur variable). Les trois colonnes défilent ensuite chacune séparément.
+	function ajuster_hauteur() {
+		const el = wrapper.querySelector(".gn-layout");
+		if (!el || !el.offsetParent) return;
+		const haut = el.getBoundingClientRect().top + window.scrollY;
+		el.style.setProperty("--gn-hauteur", `${Math.max(420, Math.floor(window.innerHeight - haut))}px`);
+	}
+	ajuster_hauteur();
+	requestAnimationFrame(ajuster_hauteur);
+	$(window).off("resize.gn").on("resize.gn", frappe.utils.debounce(ajuster_hauteur, 100));
+	wrapper.gn_ajuster_hauteur = ajuster_hauteur;
+
 	$(document).click(function () {
 		$(".gn-cycle-dropdown").removeClass("gn-cycle-open");
 		expanded_cycle = null;
@@ -1077,4 +1090,8 @@ frappe.pages["gestion-des-niveaux"].on_page_load = function (wrapper) {
 	function esc(s) {
 		return frappe.utils.escape_html(String(s || ""));
 	}
+};
+
+frappe.pages["gestion-des-niveaux"].on_page_show = function (wrapper) {
+	if (wrapper.gn_ajuster_hauteur) setTimeout(wrapper.gn_ajuster_hauteur, 0);
 };

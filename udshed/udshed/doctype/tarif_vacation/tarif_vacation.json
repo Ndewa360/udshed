@@ -1,26 +1,44 @@
 {
  "actions": [],
- "creation": "2026-12-29 12:00:00.000000",
+ "creation": "2026-12-29 18:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
  "module": "Udshed",
- "name": "Bareme Vacation Taux",
+ "name": "Tarif Vacation",
  "owner": "Administrator",
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
+  "niveau",
+  "niveau_libelle",
   "grade",
   "type_seance",
   "prix_heure"
  ],
  "fields": [
   {
+   "fieldname": "niveau",
+   "fieldtype": "Select",
+   "label": "Niveau",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Fiche de la filière uniquement : un des niveaux de la filière (vide : toute la filière)."
+  },
+  {
+   "fieldname": "niveau_libelle",
+   "fieldtype": "Data",
+   "label": "Libellé du niveau",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
    "fieldname": "grade",
    "fieldtype": "Select",
    "label": "Grade",
    "options": "\nProfessionnel de Classe A\nProfessionnel de Classe B\nProfessionnel de Classe C\nProfessionnel de Classe D\nATER\nAssistant\nChargé de Cours\nDocteur\nMaitre de Conférences\nProfesseur",
    "in_list_view": 1,
-   "description": "Vide : tous les grades"
+   "reqd": 1,
+   "columns": 3
   },
   {
    "fieldname": "type_seance",
@@ -29,14 +47,17 @@
    "options": "Tous\nCM\nTD\nTP",
    "default": "Tous",
    "in_list_view": 1,
-   "reqd": 1
+   "reqd": 1,
+   "columns": 2,
+   "description": "« Tous » : multiplié par le coefficient du type (Paramètres). CM, TD, TP : appliqué tel quel."
   },
   {
    "fieldname": "prix_heure",
    "fieldtype": "Currency",
    "label": "Taux horaire",
    "in_list_view": 1,
-   "reqd": 1
+   "reqd": 1,
+   "columns": 2
   }
  ],
  "links": [],

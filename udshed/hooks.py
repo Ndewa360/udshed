@@ -346,6 +346,10 @@ standard_navbar_items = [
 
 # Automatisations (udshed/notifications) : réactions aux événements métier.
 doc_events = {
+	# Tarifs des vacations (cascade générale > faculté > filière > niveau) : utils/bareme_vacations.py.
+	"Faculty": {"validate": "udshed.utils.bareme_vacations.valider_faculte"},
+	"Field of study": {"validate": "udshed.utils.bareme_vacations.valider_filiere"},
+	"Udshed Setting": {"validate": "udshed.utils.bareme_vacations.valider_reglages"},
 	"Convention Vacation": {"after_insert": "udshed.notifications.evenements.convention_creee"},
 	"Confirmation Saisie": {"on_update": "udshed.notifications.evenements.saisie_confirmee"},
 	"Deliberation Jury": {

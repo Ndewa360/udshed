@@ -16,7 +16,11 @@
   "signature_vice_doyen",
   "cachet_faculte",
   "section_break_janr",
-  "description"
+  "description",
+  "section_tarifs_vacation",
+  "tarifs_vacation",
+  "taux_vacation",
+  "prestations_vacation"
  ],
  "fields": [
   {
@@ -80,12 +84,40 @@
    "fieldname": "cachet_faculte",
    "fieldtype": "Attach Image",
    "label": "Cachet de la faculté"
+  },
+  {
+   "fieldname": "section_tarifs_vacation",
+   "fieldtype": "Section Break",
+   "label": "Tarifs des vacations",
+   "collapsible": 1,
+   "description": "Par défaut, la faculté applique la configuration générale (Paramètres). En spécifiant, seuls les grades et prestations renseignés ici changent ; les autres suivent la configuration générale."
+  },
+  {
+   "fieldname": "tarifs_vacation",
+   "fieldtype": "Select",
+   "label": "Tarifs appliqués",
+   "options": "Configuration générale\nSpécifier certains tarifs",
+   "default": "Configuration générale"
+  },
+  {
+   "fieldname": "taux_vacation",
+   "fieldtype": "Table",
+   "label": "Taux horaires spécifiques",
+   "options": "Tarif Vacation",
+   "depends_on": "eval:doc.tarifs_vacation=='Spécifier certains tarifs'"
+  },
+  {
+   "fieldname": "prestations_vacation",
+   "fieldtype": "Table",
+   "label": "Prestations spécifiques",
+   "options": "Tarif Prestation Vacation",
+   "depends_on": "eval:doc.tarifs_vacation=='Spécifier certains tarifs'"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "admin@udshed.com",
  "module": "Udshed",
  "name": "Faculty",

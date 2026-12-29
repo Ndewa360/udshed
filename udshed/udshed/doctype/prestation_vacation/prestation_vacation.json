@@ -6,14 +6,13 @@
  "module": "Udshed",
  "name": "Prestation Vacation",
  "owner": "Administrator",
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-29 18:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "libelle",
   "source",
   "unite",
   "cb1",
-  "montant_defaut",
   "permanents",
   "actif"
  ],
@@ -44,13 +43,6 @@
   {
    "fieldname": "cb1",
    "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "montant_defaut",
-   "fieldtype": "Currency",
-   "label": "Montant général (par unité)",
-   "in_list_view": 1,
-   "description": "Remplacé par le montant d'un barème de faculté ou de filière."
   },
   {
    "fieldname": "permanents",
@@ -85,33 +77,6 @@
   },
   {
    "role": "Responsable des partenariats",
-   "permlevel": 0,
-   "read": 1,
-   "report": 1,
-   "export": 1,
-   "print": 1,
-   "write": 1,
-   "create": 1,
-   "delete": 1
-  },
-  {
-   "role": "Comptable",
-   "permlevel": 0,
-   "read": 1,
-   "report": 1,
-   "export": 1,
-   "print": 1
-  },
-  {
-   "role": "Doyen",
-   "permlevel": 0,
-   "read": 1,
-   "report": 1,
-   "export": 1,
-   "print": 1
-  },
-  {
-   "role": "Vice-Doyen",
    "permlevel": 0,
    "read": 1,
    "report": 1,

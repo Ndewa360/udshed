@@ -43,3 +43,11 @@ function apercu_matricule(frm) {
 		},
 	}).fail(() => champ.$wrapper.html(`<div class="text-danger small">${__("Format invalide")}</div>`));
 }
+
+// Configuration générale des vacations : la colonne « Niveau » des prestations ne sert que sur la fiche de la filière.
+frappe.ui.form.on("Udshed Setting", {
+	onload(frm) {
+		const grid = frm.fields_dict.prestations_vacation && frm.fields_dict.prestations_vacation.grid;
+		if (grid) grid.update_docfield_property("niveau", "hidden", 1);
+	},
+});

@@ -22,6 +22,7 @@ from udshed.udshed._fixture_factory import (
 	make_user_with_role,
 	suppress_commits,
 )
+from udshed.utils import bareme_vacations as bv
 from udshed.utils import actes as moteur
 from udshed.utils import attestations_enseignement as ae
 from udshed.utils import paiement_vacations as pv
@@ -70,8 +71,9 @@ class TestPaiementVacations(IntegrationTestCase):
 		reglages.verification_coordonnateur_vacations = 1
 		reglages.save(ignore_permissions=True)
 		frappe.clear_document_cache("Udshed Setting", "Udshed Setting")
-		# Aucun barème d'un autre test ou du site ne doit interférer.
-		frappe.db.set_value("Bareme Vacation", {"actif": 1}, "actif", 0)
+		# Aucun tarif spécifique d'un autre test ou du site ne doit interférer.
+		frappe.db.sql("UPDATE `tabFaculty` SET tarifs_vacation = %s", bv.GENERAL)
+		frappe.db.sql("UPDATE `tabField of study` SET tarifs_vacation = %s", bv.DE_LA_FACULTE)
 
 		self.vacataire = make_teacher()
 		frappe.db.set_value("Teacher", self.vacataire.name, {"status": "Vacataire", "titre": self.titre})
@@ -117,11 +119,17 @@ class TestPaiementVacations(IntegrationTestCase):
 	def etat_de(self, lot):
 		return frappe.get_doc("Etat Vacation", {"lot": lot.name, "teacher": self.vacataire.name})
 
-	def bareme(self, **valeurs):
-		taux = valeurs.pop("taux")
-		doc = frappe.get_doc({"doctype": "Bareme Vacation", "actif": 1, **valeurs,
-							  "taux": [dict(zip(("grade", "type_seance", "prix_heure"), t)) for t in taux]})
-		return doc.insert(ignore_permissions=True)
+	def tarifs(self, doc, taux=(), prestations=(), specifier=True):
+		"""Tarifs spécifiques d'une faculté ou d'une filière : taux = [(niveau, grade, type, prix)],
+		prestations = [(niveau, prestation, montant)]."""
+		doc = frappe.get_doc(doc.doctype, doc.name)
+		doc.tarifs_vacation = bv.SPECIFIER if specifier else doc.meta.get_field("tarifs_vacation").default
+		doc.set("taux_vacation", [dict(zip(("niveau", "grade", "type_seance", "prix_heure"), t)) for t in taux])
+		doc.set("prestations_vacation", [dict(zip(("niveau", "prestation", "montant"), p)) for p in prestations])
+		return doc.save(ignore_permissions=True)
+
+	def taux_par_cours(self):
+		return {lg["cours"]: lg["taux"] for lg in vacations.fiche(self.vacataire.name, self.annee.name).lignes}
 
 	def acteurs(self):
 		"""Coordonnateur de la classe, vice-doyen de la faculté, comptable, service des partenariats."""
@@ -140,37 +148,51 @@ class TestPaiementVacations(IntegrationTestCase):
 			frappe.set_user("Administrator")
 
 	# ------------------------------------------------------------------ barèmes
-	def test_bareme_filiere_l_emporte_sur_faculte_et_general(self):
-		self.bareme(portee="Faculté", faculte=self.fac.name, taux=[(self.titre, "Tous", 6000)])
+	def test_cascade_niveau_filiere_faculte_general(self):
+		niveau = self.niveau.level
+		self.tarifs(self.fac, taux=[(None, self.titre, "Tous", 6000)])
+		taux = self.taux_par_cours()
+		self.assertEqual(taux[self.cours.name], 6000)   # faculté 1 : tarif spécifié
+		self.assertEqual(taux[self.cours2.name], 5000)  # faculté 2 : configuration générale
+		# Filière en « configuration de la faculté » : ses lignes sont ignorées.
+		self.tarifs(self.fos, taux=[(None, self.titre, "CM", 7000)], specifier=False)
+		self.assertEqual(self.taux_par_cours()[self.cours.name], 6000)
+		self.tarifs(self.fos, taux=[(None, self.titre, "CM", 7000)])
+		self.assertEqual(self.taux_par_cours()[self.cours.name], 7000)
+		self.tarifs(self.fos, taux=[(None, self.titre, "CM", 7000), (niveau, self.titre, "Tous", 7500)])
 		f = vacations.fiche(self.vacataire.name, self.annee.name)
-		montants = {lg["cours"]: lg["taux"] for lg in f.lignes}
-		self.assertEqual(montants[self.cours.name], 6000)   # barème de la faculté 1
-		self.assertEqual(montants[self.cours2.name], 5000)  # faculté 2 : barème général des réglages
-		self.bareme(portee="Filière", filiere=self.fos.name, taux=[("", "CM", 7000)])
-		f = vacations.fiche(self.vacataire.name, self.annee.name)
-		self.assertEqual({lg["cours"]: lg["taux"] for lg in f.lignes}[self.cours.name], 7000)
-		self.assertEqual(f.brut, 8 * 7000 + 4 * 5000)
+		self.assertEqual({lg["cours"]: lg["taux"] for lg in f.lignes}[self.cours.name], 7500)
+		self.assertEqual(f.brut, 8 * 7500 + 4 * 5000)
+
+	def test_grade_non_specifie_suit_l_etape_suivante(self):
+		autre = next(g for g in bv._grades_options() if g != self.titre)
+		self.tarifs(self.fac, taux=[(None, self.titre, "Tous", 6000)])
+		self.tarifs(self.fos, taux=[(None, autre, "Tous", 9000)])  # autre grade : sans effet pour ce vacataire
+		self.assertEqual(self.taux_par_cours()[self.cours.name], 6000)
 
 	def test_coefficient_seulement_sur_une_ligne_tous(self):
 		frappe.db.set_single_value("Udshed Setting", "coef_vacation_cm", 1.5)
 		frappe.clear_document_cache("Udshed Setting", "Udshed Setting")
-		self.bareme(portee="Faculté", faculte=self.fac.name, taux=[(self.titre, "CM", 6000)])
-		f = vacations.fiche(self.vacataire.name, self.annee.name)
-		taux = {lg["cours"]: lg["taux"] for lg in f.lignes}
+		self.tarifs(self.fac, taux=[(None, self.titre, "CM", 6000)])
+		taux = self.taux_par_cours()
 		self.assertEqual(taux[self.cours.name], 6000)        # ligne CM : appliquée telle quelle
-		self.assertEqual(taux[self.cours2.name], 5000 * 1.5)  # réglages : coefficient du type
+		self.assertEqual(taux[self.cours2.name], 5000 * 1.5)  # configuration générale : coefficient du type
 
 	def test_taux_negocie_de_la_convention(self):
-		self.bareme(portee="Filière", filiere=self.fos.name, taux=[("", "Tous", 7000)])
+		self.tarifs(self.fos, taux=[(None, self.titre, "Tous", 7000)])
 		frappe.get_doc({"doctype": "Convention Vacation", "teacher": self.vacataire.name, "academic_year": self.annee.name,
 						"statut": "Brouillon", "volume_horaire": 40, "taux_horaire": 9000, "taux_negocie": 1}).insert()
 		f = vacations.fiche(self.vacataire.name, self.annee.name)
 		self.assertEqual({lg["taux"] for lg in f.lignes}, {9000})
 
-	def test_un_seul_bareme_actif_par_portee(self):
-		self.bareme(portee="Faculté", faculte=self.fac.name, taux=[("", "Tous", 6000)])
+	def test_lignes_controlees(self):
 		with self.assertRaises(frappe.ValidationError):
-			self.bareme(portee="Faculté", faculte=self.fac.name, taux=[("", "Tous", 6500)])
+			self.tarifs(self.fac, taux=[(None, self.titre, "Tous", 6000), (None, self.titre, "Tous", 6500)])
+		with self.assertRaises(frappe.ValidationError):
+			self.tarifs(self.fos, taux=[("Niveau inconnu", self.titre, "Tous", 6000)])
+		# Sur une faculté, la colonne niveau est ignorée.
+		fac = self.tarifs(self.fac, taux=[("Licence 1", self.titre, "Tous", 6000)])
+		self.assertFalse(fac.taux_vacation[0].niveau)
 
 	# ------------------------------------------------------------------ lots et états
 	def test_lot_fige_les_seances_de_la_faculte_sans_double_paiement(self):
@@ -317,10 +339,14 @@ class TestPaiementVacations(IntegrationTestCase):
 
 	def test_prestations_reprises_et_montant_du_bareme(self):
 		p = self._prestation("Surveillance d'examen")
-		p.db_set("montant_defaut", 3000)
-		b = self.bareme(portee="Faculté", faculte=self.fac.name, taux=[("", "Tous", 5000)])
-		b.append("prestations", {"prestation": p.name, "montant": 4000})
-		b.save()
+		reglages = frappe.get_single("Udshed Setting")
+		for r in reglages.prestations_vacation:
+			if r.prestation == p.name:
+				r.montant = 3000
+		reglages.save(ignore_permissions=True)
+		frappe.clear_document_cache("Udshed Setting", "Udshed Setting")
+		self.assertEqual(bv.Bareme().prestation(p.name, bv.classe_de(self.fos.name)), (3000, "Configuration générale"))
+		self.tarifs(self.fac, prestations=[(None, p.name, 4000)])
 		frappe.get_doc({"doctype": "Surveillance Examen", "type_epreuve": "Examen", "intitule": "Algorithmique",
 						"date": add_days(today(), -2), "statut": "Effectuée", "faculte": self.fac.name,
 						"academic_year": self.annee.name,

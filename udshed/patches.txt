@@ -48,3 +48,4 @@ udshed.patches.planning_avancement_sans_barre
 udshed.patches.planning_texte_apres_compact
 udshed.patches.paiement_vacations
 udshed.patches.enseignants_cours_lies
+udshed.patches.tarifs_vacation_cascade

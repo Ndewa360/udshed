@@ -4,5 +4,5 @@
 from frappe.model.document import Document
 
 
-class BaremeVacationTaux(Document):
+class TarifVacation(Document):
 	pass
