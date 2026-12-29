@@ -1,0 +1,49 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Bareme Vacation Taux",
+ "owner": "Administrator",
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "grade",
+  "type_seance",
+  "prix_heure"
+ ],
+ "fields": [
+  {
+   "fieldname": "grade",
+   "fieldtype": "Select",
+   "label": "Grade",
+   "options": "\nProfessionnel de Classe A\nProfessionnel de Classe B\nProfessionnel de Classe C\nProfessionnel de Classe D\nATER\nAssistant\nChargé de Cours\nDocteur\nMaitre de Conférences\nProfesseur",
+   "in_list_view": 1,
+   "description": "Vide : tous les grades"
+  },
+  {
+   "fieldname": "type_seance",
+   "fieldtype": "Select",
+   "label": "Type de séance",
+   "options": "Tous\nCM\nTD\nTP",
+   "default": "Tous",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "prix_heure",
+   "fieldtype": "Currency",
+   "label": "Taux horaire",
+   "in_list_view": 1,
+   "reqd": 1
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

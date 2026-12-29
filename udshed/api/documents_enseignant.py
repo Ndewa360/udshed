@@ -27,6 +27,10 @@ ROLES_LECTURE = ROLES_PARTENARIATS | {"Comptable"}
 ROLES_MODELES = {"System Manager", "Responsable Diplomation", "Responsable des partenariats"}
 REGLEMENT = "Fiche de règlement des vacations"
 CONVENTION = "Convention de vacation"
+ATTESTATION = "Attestation d'enseignement"
+ATTESTATION_PAIEMENT = "Attestation de paiement des vacations"
+# Documents propres à un état de vacation (« Mes états de vacation ») : hors de la liste générale.
+PAR_ETAT = (ATTESTATION_PAIEMENT,)
 
 
 def _roles():
@@ -82,12 +86,15 @@ def mes_documents(academic_year=None, periode=None):
 	conv = _convention(teacher, annee)
 	documents = []
 	for type_acte in moteur.TYPES_ENSEIGNANT:
+		if type_acte in PAR_ETAT:
+			continue
 		nom = moteur.modele_par_defaut(type_acte)
 		if not nom:
 			continue
 		m = frappe.get_cached_doc("Modele Acte", nom)
 		possible, message = _autorise(m, teacher, f.vacataire, conv)
-		documents.append({"type_acte": type_acte, "modele": nom, "possible": possible, "message": message})
+		documents.append({"type_acte": type_acte, "modele": nom, "possible": possible, "message": message,
+						  "sur_demande": type_acte == ATTESTATION and not possible})
 	return {
 		"enseignant": teacher, "nom": f.nom, "vacataire": f.vacataire, "annee": annee, "periode": f.periode,
 		"heures_prevues": f.heures_prevues, "heures_faites": f.heures_faites,
@@ -106,6 +113,8 @@ def _autorise(modele, teacher, vacataire, conv):
 		if conv and conv.statut in ("Envoyée à l'enseignant", "Signée"):
 			return True, ""
 		return False, _("Votre convention n'a pas encore été établie par le service des partenariats.")
+	if modele.type_acte == ATTESTATION and not modele.libre_service:
+		return False, _("Délivrée sur demande, signée par le vice-doyen : utilisez « Demander une attestation ».")
 	if not modele.libre_service:
 		return False, _("Document délivré par le service des partenariats.")
 	if modele.type_acte == REGLEMENT and not vacataire:
@@ -113,11 +122,31 @@ def _autorise(modele, teacher, vacataire, conv):
 	return True, ""
 
 
+def _etat_autorise(etat, type_acte):
+	"""État de vacation d'une fiche de règlement / attestation de paiement : lu par son enseignant ou par les gestionnaires."""
+	from udshed.utils import paiement_vacations
+
+	doc = frappe.get_doc("Etat Vacation", etat)
+	paiement_vacations._exiger_lecture(doc)
+	if type_acte == ATTESTATION_PAIEMENT and not frappe.utils.flt(doc.verse):
+		frappe.throw(_("Aucun versement n'est encore enregistré sur cet état."))
+	if type_acte not in (REGLEMENT, ATTESTATION_PAIEMENT):
+		frappe.throw(_("Ce document ne se produit pas à partir d'un état de vacation."))
+	return doc
+
+
 @frappe.whitelist()
-def telecharger(type_acte, format="pdf", teacher=None, academic_year=None, periode=None, convention=None):
-	gestion = _gestionnaire()
-	moi = None if gestion else _moi()
-	if teacher and not gestion and teacher != moi:
+def telecharger(type_acte, format="pdf", teacher=None, academic_year=None, periode=None, convention=None, etat=None):
+	if type_acte == ATTESTATION_PAIEMENT and not etat:
+		frappe.throw(_("L'attestation de paiement se télécharge depuis un état de vacation payé."))
+	etat_doc = _etat_autorise(etat, type_acte) if etat else None
+	gestion = _gestionnaire() or (etat_doc is not None and bool(_roles() & ROLES_LECTURE))
+	if etat_doc:
+		teacher = etat_doc.teacher
+		academic_year = etat_doc.academic_year
+		periode = etat_doc.semestre
+	moi = None if (gestion or etat_doc) else _moi()
+	if teacher and not gestion and not etat_doc and teacher != moi:
 		frappe.throw(_("Vous ne pouvez télécharger que vos propres documents."), frappe.PermissionError)
 	teacher = teacher or moi or _moi()
 	annee = _annee(academic_year)
@@ -126,7 +155,7 @@ def telecharger(type_acte, format="pdf", teacher=None, academic_year=None, perio
 		frappe.throw(_("Aucun modèle actif pour « {0} ». Créez-en un ou réactivez le modèle par défaut.").format(type_acte))
 	m = frappe.get_doc("Modele Acte", nom)
 	conv = _convention(teacher, annee)
-	if not gestion:
+	if not gestion and not etat_doc:
 		vacataire = (frappe.db.get_value("Teacher", teacher, "status") or "").strip().lower() != "permanent"
 		possible, message = _autorise(m, teacher, vacataire, conv)
 		if not possible:
@@ -138,10 +167,12 @@ def telecharger(type_acte, format="pdf", teacher=None, academic_year=None, perio
 	doc = frappe.get_doc({
 		"doctype": "Document Enseignant", "teacher": teacher, "modele": m.name, "type_document": type_acte,
 		"academic_year": annee, "periode": periode or vacations.PERIODES[0], "convention": convention,
+		"etat_vacation": etat_doc.name if etat_doc else None,
 		"code_verification": _code(), "genere_par": frappe.session.user, "genere_le": now_datetime(),
 		"signe_electroniquement": 1 if m.mode_signature == "Électronique" else 0,
 	}).insert(ignore_permissions=True)
-	params = {"academic_year": annee, "periode": periode, "convention": convention}
+	params = {"academic_year": annee, "periode": None if etat_doc else periode, "convention": convention,
+			  "etat": etat_doc.name if etat_doc else None}
 	ctx = moteur.contexte_enseignant(teacher, m, doc, params)
 	doc.db_set("donnees", json.dumps({"enseignant": ctx["enseignant"], "annee": annee, "type": type_acte,
 									  "etablissement": {"nom": ctx["etablissement"].get("nom")}},
@@ -167,7 +198,16 @@ def _repondre(contenu, nom, type_mime):
 @frappe.whitelist()
 def tableau(academic_year=None, periode=None, vacataires=0):
 	_exiger(ROLES_LECTURE)
-	return vacations.tableau(_annee(academic_year), periode, bool(frappe.utils.cint(vacataires)))
+	from udshed.utils import paiement_vacations
+
+	annee = _annee(academic_year)
+	res = vacations.tableau(annee, periode, bool(frappe.utils.cint(vacataires)))
+	totaux = paiement_vacations.totaux_enseignants(annee)
+	for ligne in res["lignes"]:
+		t = totaux.get(ligne["enseignant"]) or {}
+		ligne.update({"du": round(t.get("du", 0.0), 2), "verse": round(t.get("verse", 0.0), 2),
+					  "reste": round(t.get("reste", 0.0), 2)})
+	return res
 
 
 @frappe.whitelist()

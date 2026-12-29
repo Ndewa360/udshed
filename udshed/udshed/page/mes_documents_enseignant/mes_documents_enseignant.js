@@ -47,7 +47,8 @@ frappe.pages["mes-documents-enseignant"].on_page_load = function (wrapper) {
 		const docs = (d.documents || []).map((doc) => `<div class="md-doc">
 			<div><div class="titre">${esc(__(doc.type_acte))}</div>${doc.possible ? "" : `<div class="msg">${esc(doc.message)}</div>`}</div>
 			${doc.possible ? `<div><button class="btn btn-default btn-sm" data-type="${esc(doc.type_acte)}" data-format="pdf">PDF</button>
-				<button class="btn btn-default btn-sm" data-type="${esc(doc.type_acte)}" data-format="docx">Word</button></div>` : ""}
+				<button class="btn btn-default btn-sm" data-type="${esc(doc.type_acte)}" data-format="docx">Word</button></div>`
+				: (doc.sur_demande ? `<div><button class="btn btn-primary btn-sm md-demander">${__("Demander une attestation")}</button></div>` : "")}
 		</div>`).join("");
 		const lignes = (d.lignes || []).map((l) => `<tr><td>${esc(l.intitule)}</td><td>${esc(l.classes)}</td><td>${esc(l.type)}</td>
 			<td class="n">${nombre(l.prevu)}</td><td class="n">${nombre(l.fait)}</td><td class="n">${nombre(l.avancement)} %</td></tr>`).join("");
@@ -58,13 +59,94 @@ frappe.pages["mes-documents-enseignant"].on_page_load = function (wrapper) {
 			${lignes ? `<table><thead><tr><th>${__("Cours")}</th><th>${__("Classes")}</th><th>${__("Type")}</th>
 				<th class="n">${__("Prévu (h)")}</th><th class="n">${__("Fait (h)")}</th><th class="n">${__("Avancement")}</th></tr></thead>
 				<tbody>${lignes}</tbody></table>` : `<div class="vide">${__("Aucun cours ne vous est affecté pour cette année.")}</div>`}
+			<div class="md-etats"></div><div class="md-attestations"></div>
 			<div class="md-dossier"></div><div class="md-surveillances"></div><div class="md-tickets"></div>
 		`);
+		etats_vacation();
+		attestations();
 		dossier();
 		surveillances();
 		// Tickets de paiement : module Finances.
 		if (!window.Udshed || !Udshed.module_actif || Udshed.module_actif("finances")) tickets();
 	}
+
+	// ---- Mes états de vacation : circuit de paiement (udshed/utils/paiement_vacations.py)
+	const PV = "udshed.utils.paiement_vacations.";
+	const couleur_etat = { "Brouillon": "gray", "Vérification pédagogique": "orange", "Validation du décanat": "orange",
+		"Visa financier": "blue", "Bon pour paiement": "blue", "Payé partiellement": "yellow", "Payé": "green" };
+	function etats_vacation() {
+		frappe.xcall(PV + "mes_etats", { academic_year: annee }).then((d) => {
+			const etats = d.etats || [];
+			if (!etats.length) { $racine.find(".md-etats").empty(); return; }
+			const lignes = etats.map((e) => `<tr>
+				<td>${esc(e.semestre)} — ${esc(e.faculte_libelle)}<div class="text-muted small">${esc(e.name)}</div></td>
+				<td><span class="indicator-pill ${couleur_etat[e.statut] || "gray"}">${esc(__(e.statut))}</span>
+					${e.reclamation_statut ? `<div class="small ${e.reclamation_statut === "Ouverte" ? "text-warning" : "text-muted"}">${__("Réclamation")} : ${esc(__(e.reclamation_statut))}${e.reclamation_reponse ? " — " + esc(e.reclamation_reponse) : ""}</div>` : ""}</td>
+				<td class="n">${nombre(e.heures)} h</td><td class="n">${argent(e.net_a_payer, d.devise)}</td>
+				<td class="n">${argent(e.verse, d.devise)}</td><td class="n">${argent(e.reste, d.devise)}</td>
+				<td><button class="btn btn-xs btn-default md-etat-doc" data-etat="${esc(e.name)}" data-type="Fiche de règlement des vacations">${__("Fiche")}</button>
+					${e.attestation ? `<button class="btn btn-xs btn-default md-etat-doc" data-etat="${esc(e.name)}" data-type="Attestation de paiement des vacations">${__("Attestation de paiement")}</button>` : ""}
+					${e.peut_reclamer ? `<button class="btn btn-xs btn-default md-reclamer" data-etat="${esc(e.name)}">${__("Réclamer")}</button>` : ""}</td></tr>`).join("");
+			$racine.find(".md-etats").html(`<h5>${__("Mes états de vacation")}</h5>
+				<p class="text-muted">${__("Chaque semestre, vos séances réglées sont arrêtées dans un état : vérifié par le coordonnateur, validé par le décanat, visé puis payé par le service financier.")}</p>
+				<table><thead><tr><th>${__("Semestre")}</th><th>${__("Étape")}</th><th class="n">${__("Heures")}</th><th class="n">${__("Net à payer")}</th>
+				<th class="n">${__("Versé")}</th><th class="n">${__("Reste")}</th><th></th></tr></thead><tbody>${lignes}</tbody></table>`);
+			$racine.find(".md-etat-doc").on("click", function () {
+				open_url_post("/api/method/" + API + "telecharger", { type_acte: $(this).data("type"), etat: $(this).data("etat"), format: "pdf" }, true);
+			});
+			$racine.find(".md-reclamer").on("click", function () {
+				const etat = $(this).data("etat");
+				frappe.prompt([{ fieldname: "texte", fieldtype: "Small Text", reqd: 1,
+					label: __("Votre réclamation (séance manquante, heures, taux, prestation…)") }],
+				(v) => frappe.xcall(PV + "reclamer", { etat, texte: v.texte }).then(() => {
+					frappe.show_alert({ message: __("Réclamation envoyée au service des partenariats."), indicator: "green" });
+					etats_vacation();
+				}), __("Réclamation sur mes vacations"));
+			});
+		}).catch(() => {});
+	}
+
+	// ---- Attestations d'enseignement : demande, signature du vice-doyen (udshed/utils/attestations_enseignement.py)
+	const AE = "udshed.utils.attestations_enseignement.";
+	const couleur_dem = { "Demandée": "orange", "Transmise au vice-doyen": "blue", "Signée": "green", "Refusée": "red" };
+	function attestations() {
+		frappe.xcall(AE + "mes_demandes").then((liste) => {
+			if (!(liste || []).length) { $racine.find(".md-attestations").empty(); return; }
+			const lignes = liste.map((x) => `<tr><td>${esc(x.academic_year)} — ${esc(x.libelle)}${x.filiere_libelle ? " — " + esc(x.filiere_libelle) : ""}</td>
+				<td><span class="indicator-pill ${couleur_dem[x.statut] || "gray"}">${esc(__(x.statut))}</span>
+					${x.motif_refus ? `<div class="small text-muted">${esc(x.motif_refus)}</div>` : ""}</td>
+				<td>${x.statut === "Signée" ? `<a class="btn btn-xs btn-default" target="_blank" href="/api/method/${AE}telecharger?demande=${encodeURIComponent(x.name)}&format=pdf">PDF</a>
+					<a class="btn btn-xs btn-default" target="_blank" href="/api/method/${AE}telecharger?demande=${encodeURIComponent(x.name)}&format=docx">Word</a>` : ""}</td></tr>`).join("");
+			$racine.find(".md-attestations").html(`<h5>${__("Mes demandes d'attestation d'enseignement")}</h5>
+				<table><thead><tr><th>${__("Période")}</th><th>${__("Statut")}</th><th></th></tr></thead><tbody>${lignes}</tbody></table>`);
+		}).catch(() => {});
+	}
+
+	function demander_attestation() {
+		frappe.xcall(AE + "mes_filieres", { academic_year: annee }).then((filieres) => {
+			const dlg = new frappe.ui.Dialog({
+				title: __("Demander une attestation d'enseignement"),
+				fields: [
+					{ fieldtype: "HTML", options: `<p class="text-muted">${__("Le service des partenariats vérifie votre demande puis la transmet au vice-doyen, qui signe l'attestation.")}</p>` },
+					{ fieldtype: "Select", fieldname: "portee", label: __("Période"), reqd: 1, default: "Année complète",
+					  options: ["Année complète", "Semestre 1", "Semestre 2", "Période"] },
+					{ fieldtype: "Date", fieldname: "date_debut", label: __("Du"), depends_on: "eval:doc.portee=='Période'", mandatory_depends_on: "eval:doc.portee=='Période'" },
+					{ fieldtype: "Date", fieldname: "date_fin", label: __("Au"), depends_on: "eval:doc.portee=='Période'", mandatory_depends_on: "eval:doc.portee=='Période'" },
+					{ fieldtype: "Select", fieldname: "filiere", label: __("Filière"),
+					  options: [{ value: "", label: __("Toutes mes filières") }].concat(filieres || []) },
+					{ fieldtype: "Small Text", fieldname: "motif", label: __("Motif (dossier de promotion, candidature…)") },
+				],
+				primary_action_label: __("Envoyer la demande"),
+				primary_action: (v) => frappe.xcall(AE + "demander", { ...v, academic_year: annee }).then(() => {
+					dlg.hide();
+					frappe.show_alert({ message: __("Demande envoyée au service des partenariats."), indicator: "green" });
+					attestations();
+				}),
+			});
+			dlg.show();
+		});
+	}
+	$racine.on("click", ".md-demander", demander_attestation);
 
 	// ---- Mon dossier : pièces (CV, diplômes…) et renouvellement de la vacation (udshed/utils/dossier_enseignant.py)
 	const DE = "udshed.utils.dossier_enseignant.";

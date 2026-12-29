@@ -319,6 +319,14 @@ def _elements_udm(type_acte, L):
 								  "{{ stats.sans_rapport }} sans rapport", 9, align="center"),
 			_tableau(L, 55, "surveillances", 125, 8),
 		] + _signatures(L, 186, ["Le responsable de la scolarité", "Le Vice-Doyen"])
+	if type_acte == "État de paiement des vacations":
+		return _entete(L) + _bandeau(L, 35, "ÉTAT DE PAIEMENT DES VACATIONS — {{ lot.semestre }} {{ lot.annee }}") + [
+			_t(10, 46, L - 20, 6, "{{ lot.faculte }} · séances réglées jusqu'au {{ lot.fin }} · lot N° {{ lot.numero }}",
+			   9, align="center"),
+			_tableau(L, 55, "etats", 120, 8,
+					 texte_apres="Arrêté le présent état à la somme nette de {{ totaux.net }} ({{ totaux.net_lettres }}) "
+								 "pour {{ totaux.etats }} enseignant(s), {{ totaux.heures }} heure(s).", taille_apres=9),
+		] + _signatures(L, 186, ["Le Responsable des partenariats", "Le Doyen", "Le Comptable"])
 	if type_acte == "Ticket de paiement":
 		return [
 			{"type": "logo", "x": 10, "y": 8, "w": 18, "h": 18},

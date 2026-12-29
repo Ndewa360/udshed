@@ -240,6 +240,9 @@ permission_query_conditions = {
 	"Surveillance Examen": "udshed.perimetre_hooks.query_surveillance_examen",
 	"Conseil Discipline": "udshed.perimetre_hooks.query_conseil_discipline",
 	"Materiel Pedagogique": "udshed.perimetre_hooks.query_materiel_pedagogique",
+	"Lot Paiement Vacation": "udshed.perimetre_hooks.query_lot_paiement_vacation",
+	"Etat Vacation": "udshed.perimetre_hooks.query_etat_vacation",
+	"Demande Attestation Enseignement": "udshed.perimetre_hooks.query_demande_attestation_enseignement",
 }
 
 has_permission = {
@@ -283,6 +286,9 @@ has_permission = {
 	"Surveillance Examen": "udshed.perimetre_hooks.has_surveillance_examen",
 	"Conseil Discipline": "udshed.perimetre_hooks.has_conseil_discipline",
 	"Materiel Pedagogique": "udshed.perimetre_hooks.has_materiel_pedagogique",
+	"Lot Paiement Vacation": "udshed.perimetre_hooks.has_lot_paiement_vacation",
+	"Etat Vacation": "udshed.perimetre_hooks.has_etat_vacation",
+	"Demande Attestation Enseignement": "udshed.perimetre_hooks.has_demande_attestation_enseignement",
 }
 
 # Recherche des niveaux (table enfant de la filière) pour tous les champs Link qui y pointent :

@@ -1,0 +1,440 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Etat Vacation",
+ "owner": "Administrator",
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "s_etat",
+  "teacher",
+  "nom_enseignant",
+  "lot",
+  "convention",
+  "cb_etat",
+  "statut",
+  "academic_year",
+  "semestre",
+  "faculte",
+  "etape_depuis",
+  "s_synthese",
+  "synthese",
+  "s_montants",
+  "heures",
+  "brut",
+  "taux_retenue",
+  "retenue",
+  "cb_montants",
+  "net",
+  "acompte_deduit",
+  "net_a_payer",
+  "verse",
+  "reste",
+  "s_controle",
+  "sans_convention",
+  "depassement",
+  "heures_convention",
+  "heures_cumulees",
+  "cb_controle",
+  "derogation_motif",
+  "derogation_par",
+  "s_lignes",
+  "lignes",
+  "s_prestations",
+  "prestations",
+  "s_verifications",
+  "verifications",
+  "s_reclamation",
+  "reclamation",
+  "reclamation_statut",
+  "reclamation_reponse",
+  "s_versements",
+  "versements",
+  "s_historique",
+  "historique",
+  "code_verification"
+ ],
+ "fields": [
+  {
+   "fieldname": "s_etat",
+   "fieldtype": "Section Break",
+   "label": "État de vacation"
+  },
+  {
+   "fieldname": "teacher",
+   "fieldtype": "Link",
+   "label": "Enseignant",
+   "options": "Teacher",
+   "reqd": 1,
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "nom_enseignant",
+   "fieldtype": "Data",
+   "label": "Nom de l'enseignant",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "lot",
+   "fieldtype": "Link",
+   "label": "Lot de paiement",
+   "options": "Lot Paiement Vacation",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "convention",
+   "fieldtype": "Link",
+   "label": "Convention",
+   "options": "Convention Vacation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_etat",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Brouillon\nVérification pédagogique\nValidation du décanat\nVisa financier\nBon pour paiement\nPayé partiellement\nPayé\nAnnulé",
+   "default": "Brouillon",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "academic_year",
+   "fieldtype": "Link",
+   "label": "Année académique",
+   "options": "Academic Year",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "semestre",
+   "fieldtype": "Data",
+   "label": "Semestre",
+   "read_only": 1
+  },
+  {
+   "fieldname": "faculte",
+   "fieldtype": "Link",
+   "label": "Faculté",
+   "options": "Faculty",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "etape_depuis",
+   "fieldtype": "Datetime",
+   "label": "À cette étape depuis",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s_synthese",
+   "fieldtype": "Section Break",
+   "label": "Vue d'ensemble"
+  },
+  {
+   "fieldname": "synthese",
+   "fieldtype": "HTML",
+   "label": "Synthèse"
+  },
+  {
+   "fieldname": "s_montants",
+   "fieldtype": "Section Break",
+   "label": "Montants"
+  },
+  {
+   "fieldname": "heures",
+   "fieldtype": "Float",
+   "label": "Heures payées",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "brut",
+   "fieldtype": "Currency",
+   "label": "Brut",
+   "read_only": 1
+  },
+  {
+   "fieldname": "taux_retenue",
+   "fieldtype": "Percent",
+   "label": "Taux de retenue",
+   "read_only": 1
+  },
+  {
+   "fieldname": "retenue",
+   "fieldtype": "Currency",
+   "label": "Retenue à la source",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_montants",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "net",
+   "fieldtype": "Currency",
+   "label": "Net",
+   "read_only": 1
+  },
+  {
+   "fieldname": "acompte_deduit",
+   "fieldtype": "Currency",
+   "label": "Acompte déduit",
+   "read_only": 1
+  },
+  {
+   "fieldname": "net_a_payer",
+   "fieldtype": "Currency",
+   "label": "Net à payer",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "verse",
+   "fieldtype": "Currency",
+   "label": "Versé",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reste",
+   "fieldtype": "Currency",
+   "label": "Reste à payer",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "s_controle",
+   "fieldtype": "Section Break",
+   "label": "Contrôles",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "sans_convention",
+   "fieldtype": "Check",
+   "label": "Sans convention signée",
+   "read_only": 1
+  },
+  {
+   "fieldname": "depassement",
+   "fieldtype": "Check",
+   "label": "Dépasse le volume de la convention",
+   "read_only": 1
+  },
+  {
+   "fieldname": "heures_convention",
+   "fieldtype": "Float",
+   "label": "Volume de la convention (h)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "heures_cumulees",
+   "fieldtype": "Float",
+   "label": "Heures payées dans l'année (cumul)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_controle",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "derogation_motif",
+   "fieldtype": "Small Text",
+   "label": "Dérogation (motif)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "derogation_par",
+   "fieldtype": "Link",
+   "label": "Dérogation accordée par",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s_lignes",
+   "fieldtype": "Section Break",
+   "label": "Séances réglées"
+  },
+  {
+   "fieldname": "lignes",
+   "fieldtype": "Table",
+   "label": "Séances",
+   "options": "Etat Vacation Ligne",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s_prestations",
+   "fieldtype": "Section Break",
+   "label": "Prestations (frais spécifiques)"
+  },
+  {
+   "fieldname": "prestations",
+   "fieldtype": "Table",
+   "label": "Prestations",
+   "options": "Etat Vacation Prestation",
+   "description": "Modifiables tant que l'état est au brouillon ; les reprises automatiques sont recalculées."
+  },
+  {
+   "fieldname": "s_verifications",
+   "fieldtype": "Section Break",
+   "label": "Vérification pédagogique",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "verifications",
+   "fieldtype": "Table",
+   "label": "Classes à vérifier",
+   "options": "Etat Vacation Verification",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s_reclamation",
+   "fieldtype": "Section Break",
+   "label": "Réclamation de l'enseignant",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "reclamation",
+   "fieldtype": "Small Text",
+   "label": "Réclamation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reclamation_statut",
+   "fieldtype": "Select",
+   "label": "Statut de la réclamation",
+   "options": "\nOuverte\nTraitée",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reclamation_reponse",
+   "fieldtype": "Small Text",
+   "label": "Réponse",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s_versements",
+   "fieldtype": "Section Break",
+   "label": "Versements"
+  },
+  {
+   "fieldname": "versements",
+   "fieldtype": "Table",
+   "label": "Versements",
+   "options": "Etat Vacation Versement",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s_historique",
+   "fieldtype": "Section Break",
+   "label": "Historique",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "historique",
+   "fieldtype": "Table",
+   "label": "Historique",
+   "options": "Etat Vacation Etape",
+   "read_only": 1
+  },
+  {
+   "fieldname": "code_verification",
+   "fieldtype": "Data",
+   "label": "Code de vérification",
+   "read_only": 1,
+   "hidden": 1
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "track_changes": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Responsable des partenariats",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Comptable",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "write": 1
+  },
+  {
+   "role": "Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Vice-Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Coordonateur",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Directeur des Affaires Académiques",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Recteur",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ],
+ "autoname": "format:EV-{academic_year}-{#####}",
+ "naming_rule": "Expression",
+ "title_field": "nom_enseignant",
+ "show_title_field_in_link": 1
+}

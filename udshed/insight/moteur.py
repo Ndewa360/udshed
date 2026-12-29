@@ -39,8 +39,11 @@ Finance (vacations)
   - seuls les enseignants dont le statut est explicitement « Vacataire » sont
     rémunérés ; les permanents (et tout statut vide ou autre, par prudence)
     ont un coût nul (heures de service) ;
-  - tarif horaire par grade (Udshed Setting), clé = titre de l'enseignant,
-    à défaut déduite de son grade ; un tarif manquant produit une alerte ;
+  - taux horaire selon le barème (utils/bareme_vacations.py) : taux négocié
+    de la convention, barème de la filière, de la faculté, général, puis
+    tableau des réglages ; clé = titre de l'enseignant, à défaut déduite de
+    son grade ; la classe est celle du cours porteur de la séance ; un taux
+    manquant produit une alerte ;
   - plusieurs enseignants sur un même type (ex. deux CM) se partagent les
     heures : le tarif d'une heure est la moyenne de leurs tarifs ;
   - coût d'une séance = durée × tarif moyen du type, calculé UNE fois, puis
@@ -199,7 +202,9 @@ class Donnees:
 		self.enseignants = {}    # teacher -> dict (nom, statut, titre)
 		self.affectations = {}   # tu -> [(teacher, type)]
 		self.seances = []        # dicts
-		self.tarifs = {}         # titre -> prix horaire
+		self.tarifs = {}         # titre -> prix horaire (barème général des réglages)
+		self.bareme = None       # utils.bareme_vacations.Bareme
+		self.taux_negocies = {}  # teacher -> taux de la convention (taux négocié)
 		self._charger()
 
 	def _charger(self):
@@ -212,7 +217,7 @@ class Donnees:
 			       tu.nombre_dheure_cm, tu.nombre_dheure_td, tu.nombre_dheure_tp,
 			       {"tu.groupe_cours_commun" if avec_groupe else "NULL"} AS groupe,
 			       {"tu.est_un_stage" if avec_stage else "0"} AS est_un_stage,
-			       l.filiere, l.niveau, fs.name_of_field, fs.faculte, fl.level, fac.faculty_name
+			       l.filiere, l.niveau, fs.name_of_field, fs.faculte, fl.level, fl.cycle, fac.faculty_name
 			FROM `tabTeaching Unit` tu
 			INNER JOIN `tabCourse Field of study level item` l ON l.parent = tu.name AND l.parenttype = 'Teaching Unit'
 			INNER JOIN `tabField of study` fs ON fs.name = l.filiere
@@ -230,6 +235,7 @@ class Donnees:
 				"filiere_libelle": l.name_of_field or l.filiere,
 				"niveau_libelle": l.level or str(l.niveau),
 				"faculte": l.faculte, "faculte_libelle": l.faculty_name or l.faculte or _("(sans faculté)"),
+				"cycle": l.cycle,
 				"libelle": f"{l.name_of_field or l.filiere} — {l.level or l.niveau}",
 			})
 			c = self.cours.setdefault(l.name, {
@@ -269,6 +275,14 @@ class Donnees:
 			if ligne.grade and ligne.grade not in self.tarifs:
 				self.tarifs[ligne.grade] = flt(ligne.prix_heure)
 		self.devise = setting.get("devise") or frappe.db.get_default("currency") or "XAF"
+		from udshed.utils.bareme_vacations import Bareme
+
+		self.bareme = Bareme(self.academic_year)
+		if frappe.db.has_column("Convention Vacation", "taux_negocie"):
+			for c in frappe.get_all("Convention Vacation", filters={"academic_year": self.academic_year, "taux_negocie": 1,
+																	"statut": ["!=", "Résiliée"]},
+									fields=["teacher", "taux_horaire"]):
+				self.taux_negocies[c.teacher] = flt(c.taux_horaire)
 
 		# Groupes : membres d'un même enseignement (cours liés), dans l'année.
 		self.groupes = {}
@@ -314,16 +328,29 @@ class Donnees:
 					classes.append(c)
 		return classes
 
-	def tarif(self, teacher):
-		"""(tarif horaire, alerte éventuelle) d'un enseignant ; 0 pour un permanent."""
+	def classe_porteuse(self, tu):
+		"""Classe (dict) du cours sur lequel une séance est planifiée : elle fixe le barème."""
+		c = self.cours.get(tu)
+		return self.classes.get(c["classes"][0]) if c and c["classes"] else None
+
+	def tarif_detail(self, teacher, tu=None, type_code=None):
+		"""(taux horaire effectif, alerte éventuelle, règle appliquée) ; 0 pour un permanent.
+
+		`tu`, `type_code` : cours porteur et type de la séance (barème de sa filière, coefficient du type)."""
 		info = self.enseignants.get(teacher)
-		if not info:
-			return 0.0, None
-		if not info["vacataire"]:
-			return 0.0, None
-		if info["titre"] in self.tarifs:
-			return self.tarifs[info["titre"]], None
-		return 0.0, info["titre"] or _("(titre non renseigné)")
+		if not info or not info["vacataire"]:
+			return 0.0, None, None
+		if teacher in self.taux_negocies:
+			return self.taux_negocies[teacher], None, _("Taux négocié (convention)")
+		taux, regle = self.bareme.taux(info["titre"], type_code, self.classe_porteuse(tu) if tu else None)
+		if regle is None:
+			return 0.0, info["titre"] or _("(titre non renseigné)"), None
+		return taux, None, regle
+
+	def tarif(self, teacher, tu=None, type_code=None):
+		"""(taux horaire effectif, alerte éventuelle) d'un enseignant ; 0 pour un permanent."""
+		taux, alerte, _regle = self.tarif_detail(teacher, tu, type_code)
+		return taux, alerte
 
 	def profs(self, tu, type_code):
 		"""Enseignants assurant `type_code` pour cet enseignement : ceux du cours et
@@ -340,7 +367,7 @@ class Donnees:
 		profs = self.profs(tu, type_code)
 		if not profs:
 			return 0.0
-		return sum(self.tarif(e)[0] for e in profs) / len(profs)
+		return sum(self.tarif(e, tu, type_code)[0] for e in profs) / len(profs)
 
 	def enseignants_du_groupe(self, tu):
 		"""Noms des enseignants de l'enseignement (cours et cours liés)."""
@@ -455,7 +482,7 @@ def calculer(donnees, classes_retenues=None, enseignant=None, type_filtre=None, 
 		# cohérents avec ce que l'on affiche.
 		if enseignant:
 			profs = d.profs(s["cours"], s["type"])
-			cout = heures * d.tarif(enseignant)[0] / len(profs) if enseignant in profs else 0.0
+			cout = heures * d.tarif(enseignant, s["cours"], s["type"])[0] / len(profs) if enseignant in profs else 0.0
 		else:
 			cout = heures * d.tarif_moyen(s["cours"], s["type"])
 		classes = d.classes_du_groupe(s["cours"])
@@ -497,7 +524,7 @@ def calculer(donnees, classes_retenues=None, enseignant=None, type_filtre=None, 
 				for t in types_budget:
 					profs = d.profs(m, t)
 					if enseignant in profs:
-						total += d.cours[m]["heures"][t] * d.tarif(enseignant)[0] / len(profs)
+						total += d.cours[m]["heures"][t] * d.tarif(enseignant, m, t)[0] / len(profs)
 				return total
 		else:
 			budget_membre = lambda m: d.budget_cours(m, types_budget)  # noqa: E731
@@ -514,7 +541,7 @@ def calculer(donnees, classes_retenues=None, enseignant=None, type_filtre=None, 
 		for e, t in d.affectations.get(nom, []):
 			if t not in types_budget:
 				continue
-			_tarif, manquant = d.tarif(e)
+			_tarif, manquant = d.tarif(e, nom, t)
 			if manquant:
 				alertes_tarifs.setdefault(manquant, set()).add(d.enseignants.get(e, {}).get("nom", e))
 

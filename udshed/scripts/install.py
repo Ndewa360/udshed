@@ -94,6 +94,10 @@ def after_install():
     from udshed.utils.actes import creer_modeles_defaut
 
     creer_modeles_defaut()
+    # Prestations de base des vacations (surveillance, jury, encadrement, correction).
+    from udshed.utils.bareme_vacations import creer_prestations_defaut
+
+    creer_prestations_defaut()
     # Formules de calcul par défaut (sans formule, aucune note finale n'est calculée).
     from udshed.utils.formules_defaut import creer as creer_formules
 

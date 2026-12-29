@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Convention Vacation",
  "owner": "Administrator",
- "modified": "2026-11-30 09:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "section_convention",
@@ -24,9 +24,12 @@
   "section_remuneration",
   "volume_horaire",
   "taux_horaire",
+  "taux_negocie",
   "column_break_rem",
   "montant_previsionnel",
   "devise",
+  "retenue_specifique",
+  "taux_retenue",
   "section_documents",
   "convention_signee",
   "observations"
@@ -125,6 +128,12 @@
    "options": "devise"
   },
   {
+   "fieldname": "taux_negocie",
+   "fieldtype": "Check",
+   "label": "Taux négocié",
+   "description": "Coché : ce taux s'applique à toutes les séances de l'enseignant, quel que soit le barème."
+  },
+  {
    "fieldname": "column_break_rem",
    "fieldtype": "Column Break"
   },
@@ -143,6 +152,18 @@
    "options": "Currency",
    "read_only": 1,
    "hidden": 1
+  },
+  {
+   "fieldname": "retenue_specifique",
+   "fieldtype": "Check",
+   "label": "Retenue à la source propre à l'enseignant"
+  },
+  {
+   "fieldname": "taux_retenue",
+   "fieldtype": "Percent",
+   "label": "Taux de retenue (%)",
+   "depends_on": "retenue_specifique",
+   "description": "Remplace le taux des réglages (ex. vacataire externe)."
   },
   {
    "fieldname": "section_documents",

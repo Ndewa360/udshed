@@ -27,7 +27,8 @@ ATTENDU = {
 	"Registration Manager": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES, PLANNING},
 	"Agent de scolarité": {ADMISSIONS, EXAMENS, CONFIGURATION, FINANCES, STAGES, PLANNING},
 	# Coordonnateur : ses classes (examens, planning, stages) ; plus d'admission ni d'inscription (utils/acces.py).
-	"Coordonateur": (PERSONNEL - {ADMISSIONS}) | {STAGES},
+	# Partenariats : vérification des heures des états de vacation.
+	"Coordonateur": (PERSONNEL - {ADMISSIONS}) | {STAGES, PARTENARIATS},
 	"Responsable Diplomation": {ADMISSIONS, EXAMENS, CONFIGURATION},
 	"Comptable": {ADMISSIONS, EXAMENS, INSIGHT, PARTENARIATS, FINANCES},
 	# Stages : la barre apparaît, son contenu reste vide tant que le réglage « planning_gere_stages » est décoché.
@@ -40,9 +41,11 @@ ATTENDU = {
 	# Stages de ses classes ; fiches (actes) ; enseignants (encadrants) ; années et filières.
 	"Responsable des stages": {STAGES, ADMISSIONS, PLANNING, CONFIGURATION},
 	# Direction : son tableau de bord ; consultation des inscriptions, examens et délibérations ; enseignants.
-	"Doyen": {MA_FACULTE, ADMISSIONS, EXAMENS, PLANNING, STAGES},
-	"Vice-Doyen": {MA_FACULTE, ADMISSIONS, EXAMENS, PLANNING, STAGES},
-	"Directeur des Affaires Académiques": {DIRECTION, ADMISSIONS, EXAMENS, PLANNING, FINANCES, CONFIGURATION, STAGES},
+	# Partenariats : validation des états de vacation, signature des attestations (VD).
+	"Doyen": {MA_FACULTE, ADMISSIONS, EXAMENS, PLANNING, STAGES, PARTENARIATS},
+	"Vice-Doyen": {MA_FACULTE, ADMISSIONS, EXAMENS, PLANNING, STAGES, PARTENARIATS},
+	"Directeur des Affaires Académiques": {DIRECTION, ADMISSIONS, EXAMENS, PLANNING, FINANCES, CONFIGURATION, STAGES,
+										   PARTENARIATS},
 }
 
 APP = Path(frappe.get_app_path("udshed"))

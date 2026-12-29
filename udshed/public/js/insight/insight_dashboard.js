@@ -251,6 +251,13 @@ window.Udshed.Insight.Dashboard = class {
             this.carte(__("Reste à réaliser"), this.argent(reste), __("sur le budget")),
             this.carte(__("Heures effectuées"), this.h(k.echu), __("réalisation {0}", [this.pct(k.completion)])),
             this.carte(__("Cours en retard"), k.en_retard, __("{0} séances annulées", [k.annulees]), k.en_retard ? "red" : "green"),
+            ...(k.paiements ? [
+                this.carte(__("Dû (états visés)"), this.argent(k.paiements.du), __("{0} état(s) de vacation", [k.paiements.etats])),
+                this.carte(__("Payé"), this.argent(k.paiements.paye), __("versements et acomptes"), "green"),
+                this.carte(__("Reste à payer"), this.argent(k.paiements.reste),
+                    k.paiements.engage_conventions !== null ? __("engagé (conventions) : {0}", [this.argent(k.paiements.engage_conventions)]) : "",
+                    k.paiements.reste > 0 ? "orange" : "green"),
+            ] : []),
         ].join("");
     }
 

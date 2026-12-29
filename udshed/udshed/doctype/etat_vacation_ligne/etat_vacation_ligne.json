@@ -1,0 +1,105 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Etat Vacation Ligne",
+ "owner": "Administrator",
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "planning_item",
+  "date",
+  "cours",
+  "intitule",
+  "filiere",
+  "niveau",
+  "classe",
+  "type_seance",
+  "heures",
+  "taux",
+  "montant",
+  "source_taux"
+ ],
+ "fields": [
+  {
+   "fieldname": "planning_item",
+   "fieldtype": "Link",
+   "label": "Séance",
+   "options": "Planning Item"
+  },
+  {
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "label": "Date",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cours",
+   "fieldtype": "Link",
+   "label": "Cours",
+   "options": "Teaching Unit"
+  },
+  {
+   "fieldname": "intitule",
+   "fieldtype": "Data",
+   "label": "Intitulé",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "filiere",
+   "fieldtype": "Link",
+   "label": "Filière",
+   "options": "Field of study"
+  },
+  {
+   "fieldname": "niveau",
+   "fieldtype": "Data",
+   "label": "Niveau"
+  },
+  {
+   "fieldname": "classe",
+   "fieldtype": "Data",
+   "label": "Classe",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "type_seance",
+   "fieldtype": "Data",
+   "label": "Type",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "heures",
+   "fieldtype": "Float",
+   "label": "Heures",
+   "in_list_view": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "taux",
+   "fieldtype": "Currency",
+   "label": "Taux horaire",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "montant",
+   "fieldtype": "Currency",
+   "label": "Montant",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "source_taux",
+   "fieldtype": "Data",
+   "label": "Barème appliqué"
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

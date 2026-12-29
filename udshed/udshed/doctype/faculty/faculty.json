@@ -13,6 +13,8 @@
   "doyen",
   "column_break_direction",
   "vice_doyen",
+  "signature_vice_doyen",
+  "cachet_faculte",
   "section_break_janr",
   "description"
  ],
@@ -67,12 +69,23 @@
    "fieldtype": "Link",
    "label": "Vice-doyen",
    "options": "User"
+  },
+  {
+   "fieldname": "signature_vice_doyen",
+   "fieldtype": "Attach Image",
+   "label": "Signature du vice-doyen",
+   "description": "Apposée sur les attestations d'enseignement qu'il signe (image PNG à fond transparent de préférence)."
+  },
+  {
+   "fieldname": "cachet_faculte",
+   "fieldtype": "Attach Image",
+   "label": "Cachet de la faculté"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-28 16:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "admin@udshed.com",
  "module": "Udshed",
  "name": "Faculty",

@@ -1,0 +1,83 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Etat Vacation Prestation",
+ "owner": "Administrator",
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "prestation",
+  "description",
+  "date",
+  "quantite",
+  "montant_unitaire",
+  "montant",
+  "filiere",
+  "reference"
+ ],
+ "fields": [
+  {
+   "fieldname": "prestation",
+   "fieldtype": "Link",
+   "label": "Prestation",
+   "options": "Prestation Vacation",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Data",
+   "label": "Détail",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "label": "Date"
+  },
+  {
+   "fieldname": "quantite",
+   "fieldtype": "Float",
+   "label": "Quantité",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "montant_unitaire",
+   "fieldtype": "Currency",
+   "label": "Montant unitaire",
+   "in_list_view": 1,
+   "description": "Vide : montant du barème (filière, faculté, général)."
+  },
+  {
+   "fieldname": "montant",
+   "fieldtype": "Currency",
+   "label": "Montant",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "filiere",
+   "fieldtype": "Link",
+   "label": "Filière",
+   "options": "Field of study"
+  },
+  {
+   "fieldname": "reference",
+   "fieldtype": "Data",
+   "label": "Référence",
+   "read_only": 1,
+   "description": "Document d'origine (reprise automatique)."
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

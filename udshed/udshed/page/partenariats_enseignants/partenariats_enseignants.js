@@ -31,7 +31,13 @@ frappe.pages["partenariats-enseignants"].on_page_load = function (wrapper) {
 				}));
 		});
 	}
+	page.add_inner_button(__("Lots de paiement"), () => frappe.set_route("List", "Lot Paiement Vacation", { academic_year: annee }), __("Paiement"));
+	page.add_inner_button(__("États de vacation"), () => frappe.set_route("List", "Etat Vacation", { academic_year: annee }), __("Paiement"));
+	page.add_inner_button(__("Acomptes"), () => frappe.set_route("List", "Acompte Vacation", { academic_year: annee }), __("Paiement"));
+	page.add_inner_button(__("Barèmes de vacation"), () => frappe.set_route("List", "Bareme Vacation"), __("Paiement"));
+	page.add_inner_button(__("Prestations"), () => frappe.set_route("List", "Prestation Vacation"), __("Paiement"));
 	page.add_inner_button(__("Conventions"), () => frappe.set_route("List", "Convention Vacation", { academic_year: annee }));
+	page.add_inner_button(__("Demandes d'attestation"), () => frappe.set_route("List", "Demande Attestation Enseignement", { academic_year: annee }));
 	page.add_inner_button(__("Documents produits"), () => frappe.set_route("List", "Document Enseignant", { academic_year: annee }));
 
 	$(`<style>
@@ -80,7 +86,10 @@ frappe.pages["partenariats-enseignants"].on_page_load = function (wrapper) {
 		$racine.find(".pe-cartes").html([
 			[lignes.length, __("Enseignants")],
 			[nombre(lignes.reduce((s, l) => s + l.heures_faites, 0)) + " h", __("Heures faites ({0})", [etat.periode.toLowerCase()])],
-			[argent(vacataires.reduce((s, l) => s + l.net, 0), d.devise), __("Net à payer (vacataires)")],
+			[argent(vacataires.reduce((s, l) => s + l.net, 0), d.devise), __("Net calculé (vacataires)")],
+			[argent(lignes.reduce((s, l) => s + (l.du || 0), 0), d.devise), __("Dû (états visés)")],
+			[argent(lignes.reduce((s, l) => s + (l.verse || 0), 0), d.devise), __("Versé (avec acomptes)")],
+			[argent(lignes.reduce((s, l) => s + (l.reste || 0), 0), d.devise), __("Reste à payer")],
 			[`${signees} / ${vacataires.length}`, __("Conventions signées")],
 		].map(([v, l]) => `<div class="pe-carte"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`).join(""));
 		if (!lignes.length) {
@@ -89,7 +98,8 @@ frappe.pages["partenariats-enseignants"].on_page_load = function (wrapper) {
 		}
 		$racine.find(".pe-table").html(`<table><thead><tr>
 			<th>${__("Enseignant")}</th><th>${__("Statut")}</th><th class="n">${__("Prévu (h)")}</th><th class="n">${__("Fait (h)")}</th>
-			<th class="n">${__("Avancement")}</th><th class="n">${__("Net à payer")}</th><th>${__("Convention")}</th><th></th>
+			<th class="n">${__("Avancement")}</th><th class="n">${__("Net calculé")}</th><th class="n">${__("Dû")}</th>
+			<th class="n">${__("Versé")}</th><th class="n">${__("Reste")}</th><th>${__("Convention")}</th><th></th>
 		</tr></thead><tbody>${lignes.map((l) => `<tr>
 			<td>${frappe.model.can_read("Teacher") ? `<a href="/desk/teacher/${encodeURIComponent(l.enseignant)}">${esc(l.nom)}</a>` : esc(l.nom)}
 				${l.alerte_tarif ? `<div class="alerte">${__("Tarif manquant pour « {0} »", [esc(l.alerte_tarif)])}</div>` : ""}</td>
@@ -97,6 +107,8 @@ frappe.pages["partenariats-enseignants"].on_page_load = function (wrapper) {
 			<td class="n">${nombre(l.heures_prevues)}</td><td class="n">${nombre(l.heures_faites)}</td>
 			<td class="n">${nombre(l.avancement)} %</td>
 			<td class="n">${l.vacataire ? argent(l.net, d.devise) : "—"}</td>
+			<td class="n">${l.du ? argent(l.du, d.devise) : "—"}</td><td class="n">${l.verse ? argent(l.verse, d.devise) : "—"}</td>
+			<td class="n">${l.reste ? argent(l.reste, d.devise) : "—"}</td>
 			<td>${l.convention
 				? `<a href="/desk/convention-vacation/${encodeURIComponent(l.convention)}"><span class="etiquette ${l.convention_statut === "Signée" ? "ok" : "att"}">${esc(__(l.convention_statut))}</span></a>`
 				: (l.vacataire ? `<span class="etiquette">${__("Aucune")}</span>` : "—")}</td>

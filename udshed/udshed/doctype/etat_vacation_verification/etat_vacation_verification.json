@@ -1,0 +1,71 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Etat Vacation Verification",
+ "owner": "Administrator",
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "filiere",
+  "niveau",
+  "classe",
+  "coordonnateur",
+  "confirme",
+  "confirme_par",
+  "confirme_le"
+ ],
+ "fields": [
+  {
+   "fieldname": "filiere",
+   "fieldtype": "Link",
+   "label": "Filière",
+   "options": "Field of study"
+  },
+  {
+   "fieldname": "niveau",
+   "fieldtype": "Data",
+   "label": "Niveau"
+  },
+  {
+   "fieldname": "classe",
+   "fieldtype": "Data",
+   "label": "Classe",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "coordonnateur",
+   "fieldtype": "Link",
+   "label": "Coordonnateur",
+   "options": "User",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "confirme",
+   "fieldtype": "Check",
+   "label": "Confirmé",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "confirme_par",
+   "fieldtype": "Link",
+   "label": "Confirmé par",
+   "options": "User"
+  },
+  {
+   "fieldname": "confirme_le",
+   "fieldtype": "Datetime",
+   "label": "Confirmé le",
+   "in_list_view": 1
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

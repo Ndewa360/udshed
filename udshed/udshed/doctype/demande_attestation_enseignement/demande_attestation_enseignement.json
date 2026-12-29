@@ -1,0 +1,235 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Demande Attestation Enseignement",
+ "owner": "Administrator",
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "s_demande",
+  "teacher",
+  "nom_enseignant",
+  "academic_year",
+  "portee",
+  "date_debut",
+  "date_fin",
+  "filiere",
+  "cb_demande",
+  "statut",
+  "faculte",
+  "date_demande",
+  "motif",
+  "s_traitement",
+  "transmise_par",
+  "transmise_le",
+  "commentaire_service",
+  "cb_traitement",
+  "signe_par",
+  "signe_le",
+  "motif_refus",
+  "document"
+ ],
+ "fields": [
+  {
+   "fieldname": "s_demande",
+   "fieldtype": "Section Break",
+   "label": "Demande"
+  },
+  {
+   "fieldname": "teacher",
+   "fieldtype": "Link",
+   "label": "Enseignant",
+   "options": "Teacher",
+   "reqd": 1,
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "nom_enseignant",
+   "fieldtype": "Data",
+   "label": "Nom de l'enseignant",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "academic_year",
+   "fieldtype": "Link",
+   "label": "Année académique",
+   "options": "Academic Year",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "portee",
+   "fieldtype": "Select",
+   "label": "Période",
+   "options": "Année complète\nSemestre 1\nSemestre 2\nPériode",
+   "default": "Année complète",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "date_debut",
+   "fieldtype": "Date",
+   "label": "Du",
+   "read_only": 1,
+   "depends_on": "eval:doc.portee=='Période'"
+  },
+  {
+   "fieldname": "date_fin",
+   "fieldtype": "Date",
+   "label": "Au",
+   "read_only": 1,
+   "depends_on": "eval:doc.portee=='Période'"
+  },
+  {
+   "fieldname": "filiere",
+   "fieldtype": "Link",
+   "label": "Filière (facultatif)",
+   "options": "Field of study",
+   "read_only": 1,
+   "description": "Vide : tous les enseignements de la période."
+  },
+  {
+   "fieldname": "cb_demande",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Select",
+   "label": "Statut",
+   "options": "Demandée\nTransmise au vice-doyen\nSignée\nRefusée",
+   "default": "Demandée",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "faculte",
+   "fieldtype": "Link",
+   "label": "Faculté (vice-doyen signataire)",
+   "options": "Faculty",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "date_demande",
+   "fieldtype": "Date",
+   "label": "Demandée le",
+   "read_only": 1
+  },
+  {
+   "fieldname": "motif",
+   "fieldtype": "Small Text",
+   "label": "Motif de la demande",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s_traitement",
+   "fieldtype": "Section Break",
+   "label": "Traitement"
+  },
+  {
+   "fieldname": "transmise_par",
+   "fieldtype": "Link",
+   "label": "Transmise par",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "transmise_le",
+   "fieldtype": "Datetime",
+   "label": "Transmise le",
+   "read_only": 1
+  },
+  {
+   "fieldname": "commentaire_service",
+   "fieldtype": "Small Text",
+   "label": "Commentaire du service des partenariats",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_traitement",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "signe_par",
+   "fieldtype": "Link",
+   "label": "Signée par",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "signe_le",
+   "fieldtype": "Datetime",
+   "label": "Signée le",
+   "read_only": 1
+  },
+  {
+   "fieldname": "motif_refus",
+   "fieldtype": "Small Text",
+   "label": "Motif du refus",
+   "read_only": 1
+  },
+  {
+   "fieldname": "document",
+   "fieldtype": "Link",
+   "label": "Attestation délivrée",
+   "options": "Document Enseignant",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "track_changes": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "permlevel": 0,
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Responsable des partenariats",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "write": 1
+  },
+  {
+   "role": "Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Vice-Doyen",
+   "permlevel": 0,
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "write": 1
+  }
+ ],
+ "autoname": "format:DAE-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "title_field": "nom_enseignant",
+ "show_title_field_in_link": 1
+}

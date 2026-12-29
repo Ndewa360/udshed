@@ -7,9 +7,12 @@ d'un type de séance et entre cours liés. Les montants sont donc ceux d'Insight
 Règles configurables (Udshed Setting, section « Vacations ») :
   - séances payées : pointées « Fait » (défaut) ou toutes les séances passées ;
   - coefficient par type (CM, TD, TP ; 1 par défaut = même tarif) ;
-  - retenue à la source en % du brut (0 par défaut).
-Montant = heures payées × tarif horaire du grade × coefficient du type.
+  - retenue à la source en % du brut (0 par défaut ; propre à l'enseignant sur sa convention).
+Montant = heures payées × taux horaire (barème de la classe, voir utils/bareme_vacations.py).
 Seuls les vacataires sont rémunérés ; un permanent a des heures mais un montant nul.
+
+Cette fiche est un calcul à la date du jour. Le paiement fige les séances dans des états de
+vacation (utils/paiement_vacations.py) : ce sont eux qui font foi pour les sommes dues et versées.
 """
 
 from datetime import date, datetime, timedelta
@@ -33,6 +36,25 @@ def reglages():
 			  "TP": flt(s.get("coef_vacation_tp")) or 1.0},
 		retenue=flt(s.get("taux_retenue_vacations")),
 	)
+
+
+def taux_retenue(teacher, academic_year):
+	"""Taux de retenue à la source : celui de la convention s'il lui est propre, sinon celui des réglages."""
+	if frappe.db.has_column("Convention Vacation", "retenue_specifique"):
+		conv = frappe.db.get_value("Convention Vacation", {"teacher": teacher, "academic_year": academic_year,
+														   "statut": ["!=", "Résiliée"], "retenue_specifique": 1},
+								   "taux_retenue")
+		if conv is not None:
+			return flt(conv)
+	return reglages().retenue
+
+
+def seance_payable(s, base, maintenant=None):
+	"""Une séance de cours est payée si elle est pointée « Fait » (ou passée, selon les réglages)."""
+	if base == BASE_FAIT:
+		return bool(s["faite"])
+	maintenant = maintenant or now_datetime()
+	return bool(s["date"] and datetime.combine(s["date"], datetime.min.time()) <= maintenant)
 
 
 def bornes(academic_year, periode=None, debut=None, fin=None):
@@ -59,8 +81,10 @@ def _dans(jour, debut, fin):
 	return jour is not None and (debut is None or jour >= debut) and (fin is None or jour <= fin)
 
 
-def fiche(teacher, academic_year, periode=None, debut=None, fin=None, donnees=None):
-	"""Lignes (cours × type) et totaux d'un enseignant pour une année / une période."""
+def fiche(teacher, academic_year, periode=None, debut=None, fin=None, donnees=None, filiere=None):
+	"""Lignes (cours × type) et totaux d'un enseignant pour une année / une période.
+
+	`filiere` : seulement les cours dont une classe appartient à cette filière (attestation par filière)."""
 	conf = reglages()
 	d = donnees or moteur.Donnees(academic_year)
 	b_debut, b_fin, libelle_periode = bornes(academic_year, periode, debut, fin)
@@ -69,25 +93,30 @@ def fiche(teacher, academic_year, periode=None, debut=None, fin=None, donnees=No
 	maintenant = now_datetime()
 	lignes = {}
 
+	def dans_filiere(tu):
+		return not filiere or any(cl[0] == filiere for cl in d.classes_du_groupe(tu))
+
 	def ligne(tu, type_code):
 		c = d.cours[tu]
 		cle = (tu, type_code)
 		if cle not in lignes:
 			classes = [d.classes[cl]["libelle"] for cl in d.classes_du_groupe(tu)]
 			profs = d.profs(tu, type_code)
+			taux_ligne, alerte_ligne, regle = d.tarif_detail(teacher, tu, type_code)
 			lignes[cle] = {
 				"cours": tu, "code": c["code"], "intitule": c["intitule"], "semestre": c["semestre"],
 				"classes": ", ".join(classes), "type": type_code, "type_libelle": moteur.LIBELLES_TYPES.get(type_code, type_code),
 				"prevu": round(c["heures"].get(type_code, 0.0) / max(1, len(profs)), 2) if teacher in profs else 0.0,
 				"planifie": 0.0, "fait": 0.0, "seances_faites": 0,
-				"taux": tarif, "coef": conf.coef.get(type_code, 1.0), "montant": 0.0,
+				# Taux effectif : le barème applique déjà le coefficient du type.
+				"taux": taux_ligne, "coef": 1.0, "regle": regle, "alerte": alerte_ligne, "montant": 0.0,
 			}
 		return lignes[cle]
 
 	# Cours où l'enseignant intervient (directement ou via un cours lié), heures prévues.
 	for tu, affectations in d.affectations.items():
 		for e, type_code in affectations:
-			if e == teacher and type_code in moteur.TYPES_COURS and tu in d.cours:
+			if e == teacher and type_code in moteur.TYPES_COURS and tu in d.cours and dans_filiere(tu):
 				ligne(tu, type_code)
 
 	# Séances : une séance d'un cours du groupe compte pour l'enseignant s'il assure ce type.
@@ -95,13 +124,12 @@ def fiche(teacher, academic_year, periode=None, debut=None, fin=None, donnees=No
 		if s["annulee"] or s["type"] not in moteur.TYPES_COURS or s["cours"] not in d.cours:
 			continue
 		profs = d.profs(s["cours"], s["type"])
-		if teacher not in profs or not _dans(s["date"], b_debut, b_fin):
+		if teacher not in profs or not _dans(s["date"], b_debut, b_fin) or not dans_filiere(s["cours"]):
 			continue
 		heures = s["minutes"] / 60.0 / len(profs)
 		lg = ligne(s["cours"], s["type"])
 		lg["planifie"] += heures
-		payee = s["faite"] if conf.base == BASE_FAIT else bool(s["date"] and datetime.combine(s["date"], datetime.min.time()) <= maintenant)
-		if payee:
+		if seance_payable(s, conf.base, maintenant):
 			lg["fait"] += heures
 			lg["seances_faites"] += 1
 
@@ -114,8 +142,14 @@ def fiche(teacher, academic_year, periode=None, debut=None, fin=None, donnees=No
 		resultat.append(lg)
 
 	brut = round(sum(lg["montant"] for lg in resultat), 2)
-	retenue = round(brut * conf.retenue / 100.0, 2)
+	taux_ret = taux_retenue(teacher, academic_year)
+	retenue = round(brut * taux_ret / 100.0, 2)
 	net = round(brut - retenue, 2)
+	heures_faites = sum(lg["fait"] for lg in resultat)
+	# Taux affiché : moyenne pondérée par les heures faites (barèmes différents selon les classes).
+	if heures_faites:
+		tarif = round(brut / heures_faites, 2)
+	alerte = alerte or next((lg["alerte"] for lg in resultat if lg.get("alerte")), None)
 	return frappe._dict({
 		"enseignant": teacher, "nom": info.get("nom") or teacher, "vacataire": bool(info.get("vacataire")),
 		"statut": info.get("statut") or "", "titre": info.get("titre") or "",
@@ -125,7 +159,7 @@ def fiche(teacher, academic_year, periode=None, debut=None, fin=None, donnees=No
 		"heures_prevues": round(sum(lg["prevu"] for lg in resultat), 2),
 		"heures_planifiees": round(sum(lg["planifie"] for lg in resultat), 2),
 		"heures_faites": round(sum(lg["fait"] for lg in resultat), 2),
-		"taux": tarif, "brut": brut, "taux_retenue": conf.retenue, "retenue": retenue, "net": net,
+		"taux": tarif, "brut": brut, "taux_retenue": taux_ret, "retenue": retenue, "net": net, "filiere": filiere,
 		"alerte_tarif": alerte, "base": conf.base,
 	})
 

@@ -267,8 +267,56 @@ def _impayes():
 					   "/app/mon-espace-etudiant")
 
 
+def _paiement_vacations():
+	"""États de vacation en attente d'une étape, demandes d'attestation d'enseignement à traiter."""
+	if not frappe.db.table_exists("Etat Vacation"):
+		return
+	etapes = {
+		"Vérification pédagogique": _("États de vacation : heures à confirmer"),
+		"Validation du décanat": _("États de vacation à valider"),
+		"Visa financier": _("États de vacation à viser"),
+		"Bon pour paiement": _("Vacations à payer"),
+		"Payé partiellement": _("Vacations à solder"),
+	}
+	comptables = perimetre.destinataires(("Comptable",))
+	partenariats = perimetre.destinataires(("Responsable des partenariats",))
+	for e in frappe.get_all("Etat Vacation", filters={"statut": ["in", list(etapes)]},
+							fields=["name", "nom_enseignant", "teacher", "statut", "faculte", "etape_depuis", "creation"]):
+		if e.statut == "Vérification pédagogique":
+			responsables = frappe.get_all("Etat Vacation Verification", filters={"parent": e.name, "confirme": 0},
+										  pluck="coordonnateur")
+		elif e.statut == "Validation du décanat":
+			responsables = doyens(faculte=e.faculte)
+		else:
+			responsables = comptables
+		yield _attente("vacation_etat_a_traiter", etapes[e.statut], _("Vacations de {0}").format(e.nom_enseignant or e.teacher),
+					   ("Etat Vacation", e.name), responsables, e.etape_depuis or e.creation, f"/app/etat-vacation/{e.name}",
+					   escalade=partenariats)
+	for e in frappe.get_all("Etat Vacation", filters={"reclamation_statut": "Ouverte"},
+							fields=["name", "nom_enseignant", "teacher", "modified"]):
+		yield _attente("vacation_reclamation", _("Réclamations sur les vacations"),
+					   _("Réclamation de {0}").format(e.nom_enseignant or e.teacher), ("Etat Vacation", e.name),
+					   partenariats, e.modified, f"/app/etat-vacation/{e.name}")
+	if not frappe.db.table_exists("Demande Attestation Enseignement"):
+		return
+	for d in frappe.get_all("Demande Attestation Enseignement", filters={"statut": ["in", ["Demandée", "Transmise au vice-doyen"]]},
+							fields=["name", "nom_enseignant", "teacher", "statut", "faculte", "date_demande", "transmise_le",
+									"creation"]):
+		if d.statut == "Demandée":
+			yield _attente("attestation_enseignement_demande", _("Attestations d'enseignement demandées"),
+						   _("Attestation de {0}").format(d.nom_enseignant or d.teacher),
+						   ("Demande Attestation Enseignement", d.name), partenariats, d.date_demande or d.creation,
+						   f"/app/demande-attestation-enseignement/{d.name}")
+		else:
+			vd = frappe.db.get_value("Faculty", d.faculte, "vice_doyen") if d.faculte else None
+			yield _attente("attestation_enseignement_a_signer", _("Attestations d'enseignement à signer"),
+						   _("Attestation de {0}").format(d.nom_enseignant or d.teacher),
+						   ("Demande Attestation Enseignement", d.name), [vd], d.transmise_le or d.creation,
+						   f"/app/demande-attestation-enseignement/{d.name}")
+
+
 FOURNISSEURS = [_requetes, _actes, _derogations, _corrections, _candidatures, _saisies_en_retard,
-				_sessions_a_publier, _deliberations, _stages, _impayes, _moratoires, _vacations]
+				_sessions_a_publier, _deliberations, _stages, _impayes, _moratoires, _vacations, _paiement_vacations]
 
 
 def toutes():

@@ -41,6 +41,7 @@ CLASSE = [("classe.filiere", "Filière"), ("classe.code_filiere", "Code de la fi
 
 
 COLONNES_TEXTE = {"nom", "etudiant", "intitule", "cours", "rubrique", "valeur", "observation", "matiere", "Nom", "Prénom",
+				  "enseignant", "titre", "emargement",
 				  "contenu", "travaux", "faits", "decision", "motif", "membres", "surveillants", "rapport", "epreuve", "lieu",
 				  "libelle", "matieres", "mesure", "chef", "groupe"}
 
@@ -272,6 +273,19 @@ TYPES = {
 		tableaux={"echeances": ("Échéances concernées", _cols(
 			("libelle", "Échéance"), ("montant", "Montant"), ("reste", "Reste dû"), ("date_initiale", "Échéance initiale"),
 			("nouvelle_date", "Nouvelle échéance")))}),
+	"État de paiement des vacations": dict(
+		sujet="Finances", format="A4 paysage",
+		variables=[("lot.libelle", "Lot de paiement"), ("lot.numero", "N° du lot"), ("lot.faculte", "Faculté"),
+				   ("lot.semestre", "Semestre"), ("lot.annee", "Année académique"), ("lot.debut", "Début"),
+				   ("lot.fin", "Séances jusqu'au"), ("totaux.etats", "Nombre d'enseignants"),
+				   ("totaux.heures", "Heures payées"), ("totaux.brut", "Total brut"), ("totaux.retenue", "Total des retenues"),
+				   ("totaux.net", "Total net à payer"), ("totaux.net_lettres", "Total net en lettres"),
+				   ("totaux.verse", "Total versé"), ("totaux.reste", "Total restant à payer")],
+		tableaux={"etats": ("États de vacation du lot", _cols(
+			("num", "N°"), ("enseignant", "Enseignant"), ("titre", "Grade"), ("heures", "Heures"), ("brut", "Brut"),
+			("retenue", "Retenue"), ("acompte", "Acompte"), ("net", "Net à payer"), ("verse", "Versé"),
+			("reste", "Reste"), ("emargement", "Émargement"),
+			num={"largeur": 10}, enseignant={"largeur": 62}, emargement={"largeur": 34}))}),
 	"PV du conseil de discipline": dict(
 		sujet="Scolarité", format="A4 portrait",
 		variables=[("conseil.objet", "Objet"), ("conseil.date", "Date"), ("conseil.heure", "Heure"), ("conseil.lieu", "Lieu"),
@@ -762,6 +776,20 @@ def _exemple_udm(type_acte, base, etudiants):
 			 "rapport": "Présents : 42. Copies : 42. Aucun incident."},
 			{"num": 2, "date": "11/01/2027", "horaire": "13:00 - 15:00", "type": "Contrôle continu", "epreuve": "Analyse",
 			 "lieu": "Bloc B — B2", "surveillants": "Pr Abena (chef), Dr Mvondo", "rapport": "Rapport non rédigé"}]}
+	elif type_acte == "État de paiement des vacations":
+		base.update(lot=frappe._dict(numero="LOT-2026-2027-0001", libelle="Semestre 1 2026-2027 — Faculté des Sciences",
+									 faculte="Faculté des Sciences", semestre="Semestre 1", annee="2026-2027",
+									 debut="1 septembre 2026", fin="28 février 2027"),
+					totaux=frappe._dict(etats=2, heures="56", brut="364 000 FCFA", retenue="18 200 FCFA",
+										net="345 800 FCFA", net_lettres="trois cent quarante-cinq mille huit cents francs CFA",
+										verse="0 FCFA", reste="345 800 FCFA"))
+		t["etats"] = {"colonnes": TYPES[type_acte]["tableaux"]["etats"][1], "lignes": [
+			{"num": 1, "enseignant": "Dr EXEMPLE Alain", "titre": "Docteur", "heures": "32", "brut": "208 000 FCFA",
+			 "retenue": "10 400 FCFA", "acompte": "0 FCFA", "net": "197 600 FCFA", "verse": "0 FCFA",
+			 "reste": "197 600 FCFA", "emargement": ""},
+			{"num": 2, "enseignant": "M. MODELE Bruno", "titre": "Assistant", "heures": "24", "brut": "156 000 FCFA",
+			 "retenue": "7 800 FCFA", "acompte": "0 FCFA", "net": "148 200 FCFA", "verse": "0 FCFA",
+			 "reste": "148 200 FCFA", "emargement": ""}]}
 	elif type_acte == "Ticket de paiement":
 		base.update(payeur=frappe._dict(nom="MBARGA Claire", numero="26A0001", type="Étudiant", telephone="+237 6 99 00 00 01"),
 					ticket=frappe._dict(code="7F3K9QX2", numero="TKT-2026-00001", raison="Frais de scolarité",

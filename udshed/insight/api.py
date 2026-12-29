@@ -198,6 +198,14 @@ def tableau_de_bord(mode, academic_year, faculty=None, filiere=None, niveau=None
 
 	tous = _cours_de(resultat, classes)
 	kpis = moteur.agreger(donnees, resultat, tous, classes)
+	if mode == "financier":
+		# Paiement des vacations (états visés, versements, acomptes) : utils/paiement_vacations.py.
+		from udshed.utils import paiement_vacations
+
+		restreint = bool(filiere or niveau or not perim["global"])
+		kpis["paiements"] = paiement_vacations.indicateurs(
+			academic_year, facultes=[faculty] if faculty else None,
+			filieres=sorted({c[0] for c in classes}) if restreint else None, teacher=teacher, semestre=semestre)
 	cours = []
 	for nom in tous:
 		s = dict(resultat["stats"][nom])

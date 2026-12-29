@@ -34,7 +34,7 @@ from frappe.utils import cint, escape_html, flt, format_date, getdate, today
 SUJET_ETUDIANT = "Étudiant"
 SUJET_ENSEIGNANT = "Enseignant"
 TYPES_ENSEIGNANT = ("Fiche de progression des cours", "Fiche de règlement des vacations",
-					"Convention de vacation", "Attestation d'enseignement")
+					"Convention de vacation", "Attestation d'enseignement", "Attestation de paiement des vacations")
 TABLEAUX = ("tableau_notes", "tableau_progression", "tableau_vacations", "tableau_enseignements", "tableau_donnees")
 
 FORMATS = {
@@ -270,8 +270,12 @@ def contexte_enseignant(teacher, modele, acte=None, params=None):
 
 	params = frappe._dict(params or {})
 	t = frappe.get_doc("Teacher", teacher)
-	annee = params.academic_year or (acte.get("academic_year") if acte else None) or _annee_courante()
-	f = vacations.fiche(teacher, annee, params.periode or (acte.get("periode") if acte else None))
+	etat = params.etat or (acte.get("etat_vacation") if acte else None)
+	etat = frappe.get_doc("Etat Vacation", etat) if etat else None
+	annee = params.academic_year or (etat.academic_year if etat else None) or (
+		acte.get("academic_year") if acte else None) or _annee_courante()
+	f = vacations.fiche(teacher, annee, params.periode or (acte.get("periode") if acte else None), params.debut,
+						params.fin, filiere=params.filiere or (acte.get("filiere") if acte else None))
 	devise = f.devise
 	code = acte.code_verification if acte else "APERCU"
 	lien = frappe.utils.get_url(f"/verifier-acte?code={code}")
@@ -291,6 +295,11 @@ def contexte_enseignant(teacher, modele, acte=None, params=None):
 		c["fait"] += lg["fait"]
 	enseignements = [{**c, "prevu": _h(c["prevu"]), "fait": _h(c["fait"])} for c in cours.values()]
 	date_doc = (acte.get("genere_le") or acte.get("creation")) if acte else None
+	vac_etat = paiement_etat = None
+	if etat:
+		from udshed.utils.paiement_vacations import contexte_etat
+
+		vac_etat, paiement_etat = contexte_etat(etat, devise)
 	etab = etablissement()
 	document = frappe._dict({"numero": acte.name if acte else "DOC-APERCU", "code": code, "lien_verification": lien,
 							  "date": date_longue(date_doc or today()), "type": modele.type_acte,
@@ -307,14 +316,19 @@ def contexte_enseignant(teacher, modele, acte=None, params=None):
 		}),
 		"annee": annee,
 		"inscription": frappe._dict({"annee": annee}),
-		"periode": frappe._dict({"libelle": f.periode, "debut": date_longue(f.debut), "fin": date_longue(f.fin)}),
-		"vacations": frappe._dict({
+		"periode": frappe._dict({"libelle": f"{etat.semestre} {etat.academic_year}" if etat else f.periode,
+								 "debut": date_longue(f.debut), "fin": date_longue(f.fin),
+								 "filiere": (frappe.db.get_value("Field of study", f.filiere, "name_of_field") or f.filiere)
+								 if f.filiere else ""}),
+		"vacations": vac_etat if etat else frappe._dict({
 			"heures_prevues": _h(f.heures_prevues), "heures_faites": _h(f.heures_faites),
 			"taux": _argent(f.taux, devise), "brut": _argent(f.brut, devise), "retenue": _argent(f.retenue, devise),
 			"taux_retenue": f"{flt(f.taux_retenue):g} %".replace(".", ","), "net": _argent(f.net, devise),
 			"net_lettres": en_lettres(f.net, devise), "devise": devise, "base": f.base,
+			"acompte": _argent(0, devise), "net_a_payer": _argent(f.net, devise), "verse": "", "reste": "",
 			"lignes": lignes_vac,
 		}),
+		"paiement": paiement_etat or frappe._dict(),
 		"progression": frappe._dict({
 			"heures_prevues": _h(f.heures_prevues), "heures_planifiees": _h(f.heures_planifiees),
 			"heures_faites": _h(f.heures_faites),
@@ -416,12 +430,18 @@ def catalogue_variables(sujet=SUJET_ETUDIANT, type_acte=None):
 			("enseignant.diplome", "Diplôme"), ("enseignant.universite", "Université de rattachement"),
 			("enseignant.faculte", "Faculté"), ("enseignant.telephone", "Téléphone"), ("enseignant.email", "E-mail"),
 			("annee", "Année académique"), ("periode.libelle", "Période"), ("periode.debut", "Début de période"),
-			("periode.fin", "Fin de période"),
+			("periode.fin", "Fin de période"), ("periode.filiere", "Filière (attestation par filière)"),
 			("progression.heures_prevues", "Heures prévues"), ("progression.heures_faites", "Heures faites"),
 			("progression.avancement", "Avancement (%)"),
 			("vacations.taux", "Taux horaire"), ("vacations.brut", "Montant brut"), ("vacations.retenue", "Retenue"),
 			("vacations.taux_retenue", "Taux de retenue"), ("vacations.net", "Net à payer"),
-			("vacations.net_lettres", "Net à payer en lettres"),
+			("vacations.net_lettres", "Net à payer en lettres"), ("vacations.acompte", "Acompte déduit"),
+			("vacations.net_a_payer", "Net à payer (après acompte)"), ("vacations.verse", "Versé"),
+			("vacations.reste", "Reste à payer"),
+			("paiement.etat", "N° de l'état de vacation"), ("paiement.periode", "Période de l'état (semestre)"),
+			("paiement.faculte", "Faculté de l'état"), ("paiement.verse", "Montant versé"),
+			("paiement.verse_lettres", "Montant versé en lettres"), ("paiement.reste", "Reste à payer"),
+			("paiement.dernier_versement", "Date du dernier versement"), ("paiement.statut", "Statut du paiement"),
 			("convention.numero", "N° de convention"), ("convention.volume_horaire", "Volume horaire convenu"),
 			("convention.taux", "Taux de la convention"), ("convention.montant_previsionnel", "Montant prévisionnel"),
 			("convention.date_debut", "Début de la convention"), ("convention.date_fin", "Fin de la convention"),
@@ -969,7 +989,8 @@ MODELES_ENSEIGNANT = [
 	 ] + IDENTITE_ENS + [
 		 _tableau("tableau_vacations", 82, 140,
 				  "Montant brut : {{ vacations.brut }}   ·   retenue ({{ vacations.taux_retenue }}) : {{ vacations.retenue }}\n"
-				  "NET À PAYER : {{ vacations.net }}\n"
+				  "{% if paiement.etat %}Acompte déduit : {{ vacations.acompte }}\nNET À PAYER : {{ vacations.net_a_payer }} "
+				  "(état N° {{ paiement.etat }})\n{% else %}NET À PAYER : {{ vacations.net }}\n{% endif %}"
 				  "Arrêté la présente fiche à la somme de {{ vacations.net_lettres }}."),
 	 ] + DEUX_SIGNATURES},
 	{"titre": "Convention de vacation", "type_acte": "Convention de vacation", "sujet": SUJET_ENSEIGNANT,
@@ -999,7 +1020,8 @@ MODELES_ENSEIGNANT = [
 		 _t(20, 70, 170, 24,
 			"Je soussigné(e), {{ signataire.titre }} de {{ etablissement.nom }}, atteste que "
 			"{{ enseignant.nom_complet }} ({{ enseignant.statut }}) a assuré, au titre de l'année académique "
-			"{{ annee }}, les enseignements suivants :", 11),
+			"{{ annee }} ({{ periode.libelle }}{% if periode.filiere %}, filière {{ periode.filiere }}{% endif %}), "
+			"les enseignements suivants :", 11),
 		 {**_tableau("tableau_enseignements", 96, 122,
 					 "soit un volume total de {{ progression.heures_faites }} heures.\n\n"
 					 "En foi de quoi la présente attestation lui est délivrée pour servir et valoir ce que de droit.", 11),
@@ -1013,6 +1035,26 @@ MODELES_ENSEIGNANT = [
 		 _t(15, 271, 90, 10, "N° {{ document.numero }} — authenticité vérifiable par le QR code", 7, couleur="#667085"),
 	 ]},
 ]
+
+
+MODELES_ENSEIGNANT.append(
+	{"titre": "Attestation de paiement des vacations", "type_acte": "Attestation de paiement des vacations",
+	 "sujet": SUJET_ENSEIGNANT, "format": "A4 portrait", "libre_service": 1, "condition": "Aucune",
+	 "mode_signature": "Manuscrite",
+	 "elements": ENTETE_ENS + [
+		 _t(15, 50, 180, 12, "ATTESTATION DE PAIEMENT DES VACATIONS", 17, gras=True, align="center", couleur="#1f3c88"),
+		 _t(20, 70, 170, 40,
+			"Je soussigné(e), {{ signataire.titre }} de {{ etablissement.nom }}, atteste que "
+			"{{ enseignant.nom_complet }} ({{ enseignant.titre }}) a perçu la somme de {{ paiement.verse }} "
+			"({{ paiement.verse_lettres }}) au titre des vacations assurées en {{ paiement.periode }} à la "
+			"{{ paiement.faculte }} (état de vacation N° {{ paiement.etat }}).", 11),
+		 _t(20, 112, 170, 30,
+			"Montant brut : {{ vacations.brut }} · retenue à la source : {{ vacations.retenue }} · "
+			"acompte déduit : {{ vacations.acompte }}\nNet à payer : {{ vacations.net_a_payer }} · "
+			"versé : {{ paiement.verse }} · reste à payer : {{ paiement.reste }}\n"
+			"Dernier versement le {{ paiement.dernier_versement }}.\n\n"
+			"En foi de quoi la présente attestation lui est délivrée pour servir et valoir ce que de droit.", 10),
+	 ] + [e for e in DEUX_SIGNATURES if "L'enseignant" not in str(e.get("contenu", ""))]})
 
 
 def creer_modeles_defaut():

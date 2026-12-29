@@ -49,6 +49,7 @@
   "section_vacations",
   "base_paiement_vacations",
   "taux_retenue_vacations",
+  "verification_coordonnateur_vacations",
   "column_break_vacations",
   "coef_vacation_cm",
   "coef_vacation_td",
@@ -331,7 +332,7 @@
    "fieldname": "section_vacations",
    "fieldtype": "Section Break",
    "label": "Vacations (enseignants vacataires)",
-   "description": "Montant d'une fiche de vacations = heures payées × tarif horaire du grade (tableau ci-dessus) × coefficient du type de séance. Seuls les vacataires sont rémunérés."
+   "description": "Montant d'une séance = heures payées × taux horaire × coefficient du type. Le taux vient de la règle la plus précise : taux négocié de la convention, barème de la filière (niveau, cycle), de la faculté, barème général de l'année, puis le tableau ci-dessous. Seuls les vacataires sont rémunérés pour leurs heures."
   },
   {
    "fieldname": "base_paiement_vacations",
@@ -345,6 +346,13 @@
    "fieldtype": "Percent",
    "label": "Retenue à la source (%)",
    "description": "Déduite du montant brut sur la fiche de règlement (0 = aucune)."
+  },
+  {
+   "fieldname": "verification_coordonnateur_vacations",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Vérification des heures par le coordonnateur",
+   "description": "Avant la validation du décanat, chaque coordonnateur confirme les heures des séances de ses classes."
   },
   {
    "fieldname": "column_break_vacations",
@@ -371,7 +379,8 @@
   {
    "fieldname": "section_grades_vacations",
    "fieldtype": "Section Break",
-   "label": "Taux horaire des vacations par grade"
+   "label": "Barème général : taux horaire par grade",
+   "description": "Les barèmes de vacation par faculté ou par filière (Partenariats › Barèmes de vacation) l'emportent sur ce tableau."
   },
   {
    "fieldname": "configuration_des_paiements_par_grade",
@@ -528,7 +537,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-11 14:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Udshed",
  "name": "Udshed Setting",

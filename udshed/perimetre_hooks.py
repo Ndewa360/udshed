@@ -341,7 +341,9 @@ def has_piece_enseignant(doc, ptype=None, user=None, debug=False):
 
 # Surveillance, discipline, matériel : périmètre par faculté (doyen, agents de scolarité de ses filières).
 DOCTYPES_FACULTE = {"Groupe Surveillance": False, "Plan Surveillance": False, "Surveillance Examen": False,
-					"Conseil Discipline": False, "Materiel Pedagogique": True}
+					"Conseil Discipline": False, "Materiel Pedagogique": True,
+					# Paiement des vacations : doyen, vice-doyen et coordonnateurs voient leur(s) faculté(s).
+					"Lot Paiement Vacation": False, "Etat Vacation": False, "Demande Attestation Enseignement": False}
 
 
 def _fabriquer_faculte(doctype, commun):

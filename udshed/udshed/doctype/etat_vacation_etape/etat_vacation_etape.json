@@ -1,0 +1,57 @@
+{
+ "actions": [],
+ "creation": "2026-12-29 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Udshed",
+ "name": "Etat Vacation Etape",
+ "owner": "Administrator",
+ "modified": "2026-12-29 12:00:00.000000",
+ "modified_by": "Administrator",
+ "field_order": [
+  "le",
+  "action",
+  "statut",
+  "par",
+  "motif"
+ ],
+ "fields": [
+  {
+   "fieldname": "le",
+   "fieldtype": "Datetime",
+   "label": "Le",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Data",
+   "label": "Action",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "statut",
+   "fieldtype": "Data",
+   "label": "Nouveau statut",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "par",
+   "fieldtype": "Link",
+   "label": "Par",
+   "options": "User",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "motif",
+   "fieldtype": "Small Text",
+   "label": "Motif / commentaire"
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

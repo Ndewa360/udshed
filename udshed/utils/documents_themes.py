@@ -176,6 +176,7 @@ PAR_TYPE = {
 	"Reçu de paiement": BASE, "Planning hebdomadaire": PLANNING,
 	"Cahier de texte": FICHES, "Feuille de présence (cours)": FICHES, "Feuille de présence (CC)": FICHES,
 	"Répartition des groupes de surveillance": PV, "État des surveillances": PV, "Ticket de paiement": BASE,
+	"État de paiement des vacations": PV,
 	"Décision de moratoire": SCOLARITE, "PV du conseil de discipline": SCOLARITE, "Dossier disciplinaire": SCOLARITE,
 }
 

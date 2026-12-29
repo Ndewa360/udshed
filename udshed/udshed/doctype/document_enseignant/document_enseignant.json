@@ -6,7 +6,7 @@
  "module": "Udshed",
  "name": "Document Enseignant",
  "owner": "Administrator",
- "modified": "2026-11-26 18:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "field_order": [
   "teacher",
@@ -17,6 +17,9 @@
   "academic_year",
   "periode",
   "convention",
+  "filiere",
+  "etat_vacation",
+  "demande_attestation",
   "section_trace",
   "code_verification",
   "signe_electroniquement",
@@ -79,6 +82,27 @@
    "fieldtype": "Link",
    "label": "Convention",
    "options": "Convention Vacation"
+  },
+  {
+   "fieldname": "filiere",
+   "fieldtype": "Link",
+   "label": "Filière",
+   "options": "Field of study",
+   "read_only": 1
+  },
+  {
+   "fieldname": "etat_vacation",
+   "fieldtype": "Link",
+   "label": "État de vacation",
+   "options": "Etat Vacation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "demande_attestation",
+   "fieldtype": "Link",
+   "label": "Demande d'attestation",
+   "options": "Demande Attestation Enseignement",
+   "read_only": 1
   },
   {
    "fieldname": "section_trace",

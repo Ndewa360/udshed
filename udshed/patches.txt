@@ -46,3 +46,4 @@ udshed.patches.seances_hors_planning
 udshed.patches.completer_cours_inscrits
 udshed.patches.planning_avancement_sans_barre
 udshed.patches.planning_texte_apres_compact
+udshed.patches.paiement_vacations
