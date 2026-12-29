@@ -36,9 +36,11 @@ def etat_ue(ue_code, academic_year, faculty, filiere, niveau, semestre):
 							fields=["name", "code", "intitule", "semestre", liaisons.CHAMP_UE], order_by="code asc"):
 		if groupe and u.get(liaisons.CHAMP_UE) == groupe:
 			continue
-		if semestre_ue and u.semestre and u.semestre != semestre_ue:
-			continue
 		classes = liaisons.classes_ue(u.name)
+		# Autre semestre : accepté seulement au sein d'un même niveau.
+		if semestre_ue and u.semestre and u.semestre != semestre_ue and \
+				len(liaisons.niveaux_des_classes(classes | {classe})) > 1:
+			continue
 		if classes and classe not in classes:
 			liables.append({"name": u.name, "code": u.code, "intitule": u.intitule,
 							"classes": [liaisons._libelle(f, n) for f, n in sorted(classes)]})
@@ -55,6 +57,11 @@ def lier(ue_code, academic_year, faculty, filiere, niveau, semestre, autre_ue):
 	nom = _ue_classe(ue_code, academic_year, faculty, filiere, niveau, semestre)
 	if (filiere, str(niveau)) in liaisons.classes_ue(autre_ue):
 		frappe.throw(_("Une classe ne peut pas lier deux de ses propres UE."))
+	semestres = {frappe.db.get_value("Teaching Unit Value", u, "semestre") for u in (nom, autre_ue)} - {None, ""}
+	niveaux = liaisons.niveaux_des_classes(liaisons.classes_ue(autre_ue) | {(filiere, str(niveau))})
+	if len(semestres) > 1 and len(niveaux) > 1:
+		frappe.throw(_("Des UE de semestres différents ne peuvent être liées que si elles sont du même niveau "
+					   "(ici : {0}).").format(", ".join(sorted(niveaux))), title=_("Niveaux différents"))
 	groupe = liaisons.lier_ues([nom, autre_ue])
 	return liaisons.etat_groupe(groupe)
 

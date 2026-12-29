@@ -5,7 +5,9 @@ peuvent être en réalité le même enseignement. On les place alors dans un mê
 « groupe de cours commun » (champ Teaching Unit.groupe_cours_commun) :
   - planifier l'un occupe toutes les classes du groupe (pas de double
     programmation, cf. udshed.utils.planning_conflits) ;
-  - la séance apparaît dans le planning de chaque classe du groupe.
+  - la séance apparaît dans le planning de chaque classe du groupe ;
+  - les enseignants sont communs : les modifier sur l'un les modifie partout ;
+  - semestres différents acceptés si toutes les classes sont du même niveau.
 
 Droit : il faut gérer au moins une classe de CHACUN des cours liés (un
 administrateur peut tout lier). Lier crée une contrainte sur le planning des
@@ -18,7 +20,7 @@ import frappe
 from frappe import _
 
 from udshed.api import planning_permission
-from udshed.utils import grille
+from udshed.utils import grille, liaisons
 
 
 def _exiger_migration():
@@ -109,8 +111,6 @@ def lier_cours(teaching_units):
 	cours = [_cours(n) for n in noms]
 	if len({c.academic_year for c in cours}) > 1:
 		frappe.throw(_("Seuls des cours d'une même année académique peuvent être liés."))
-	if len({c.semestre for c in cours}) > 1:
-		frappe.throw(_("Les cours liés doivent être du même semestre."))
 	_verifier_droit(noms)
 
 	groupes = {c.groupe_cours_commun for c in cours if c.groupe_cours_commun}
@@ -119,8 +119,12 @@ def lier_cours(teaching_units):
 	if groupes:
 		membres |= set(frappe.get_all("Teaching Unit", filters={"groupe_cours_commun": ["in", list(groupes)]}, pluck="name"))
 	_verifier_classes_distinctes(membres)
+	# Semestres différents acceptés au sein d'un même niveau (utils/liaisons.py).
+	liaisons.controler_semestres(membres)
 	for nom in membres:
 		frappe.db.set_value("Teaching Unit", nom, "groupe_cours_commun", groupe)
+	# Mêmes enseignants partout : réunion de ceux des cours liés, ceux du premier cours d'abord.
+	liaisons.harmoniser_enseignants(groupe, noms[0])
 	return groupe_de(noms[0])
 
 

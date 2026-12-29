@@ -278,7 +278,90 @@ def lier_cours(teaching_units):
 		membres |= set(frappe.get_all("Teaching Unit", filters={CHAMP_COURS: ["in", list(groupes)]}, pluck="name"))
 	for t in membres:
 		frappe.db.set_value("Teaching Unit", t, CHAMP_COURS, groupe, update_modified=False)
+	harmoniser_enseignants(groupe, tus[0])
 	return groupe
+
+
+# ---------------------------------------------------------------------- #
+#  Règles des matières liées : semestres, enseignants communs
+# ---------------------------------------------------------------------- #
+def niveaux_des_classes(classes):
+	"""Libellés de niveau (« Licence 1 »…) d'un ensemble de classes (filière, niveau)."""
+	from udshed.utils import grille
+
+	return {grille.libelle_niveau(n) or str(n) for _f, n in classes}
+
+
+def controler_semestres(teaching_units):
+	"""Des matières liées peuvent être de semestres différents, à condition d'être toutes du même niveau
+	(ex. Licence 1 au semestre 1 dans une filière, au semestre 2 dans une autre)."""
+	from udshed.utils import grille
+
+	semestres = {frappe.db.get_value("Teaching Unit", t, "semestre") for t in teaching_units} - {None, ""}
+	if len(semestres) <= 1:
+		return
+	niveaux = niveaux_des_classes(set().union(*(grille.classes_du_cours(t) for t in teaching_units)))
+	if len(niveaux) > 1:
+		frappe.throw(_("Des matières de semestres différents ne peuvent être liées que si elles sont du même niveau "
+					   "(ici : {0}).").format(", ".join(sorted(niveaux))), title=_("Niveaux différents"))
+
+
+def _cles_enseignants(doc):
+	return [(r.enseignant, r.type_de_cours) for r in doc.get("table_enseignant") or [] if r.enseignant]
+
+
+def _imposer_enseignants(teaching_unit, cles):
+	doc = frappe.get_doc("Teaching Unit", teaching_unit)
+	if sorted(_cles_enseignants(doc)) == sorted(cles):
+		return False
+	doc.set("table_enseignant", [{"enseignant": e, "type_de_cours": t} for e, t in cles])
+	doc.flags.synchro_enseignants = True
+	doc.save(ignore_permissions=True)
+	return True
+
+
+def harmoniser_enseignants(groupe, reference=None):
+	"""À la liaison, toutes les matières du groupe reçoivent les mêmes enseignants : la réunion de ceux de chacune
+	(ceux de `reference` d'abord), pour ne retirer personne. Ils se corrigent ensuite sur n'importe laquelle."""
+	if not groupe:
+		return []
+	membres = frappe.get_all("Teaching Unit", filters={CHAMP_COURS: groupe}, pluck="name", order_by="creation asc")
+	if reference in membres:
+		membres.remove(reference)
+		membres.insert(0, reference)
+	union = []
+	for m in membres:
+		for c in _cles_enseignants(frappe.get_doc("Teaching Unit", m)):
+			if c not in union:
+				union.append(c)
+	return [m for m in membres if _imposer_enseignants(m, union)]
+
+
+def propager_enseignants(doc, method=None):
+	"""Hook on_update de Teaching Unit : les enseignants d'une matière liée valent pour toutes les matières de son
+	groupe ; toute modification sur l'une est répercutée sur les autres."""
+	if doc.flags.synchro_enseignants or not doc.get(CHAMP_COURS):
+		return
+	avant = doc.get_doc_before_save()
+	cles = _cles_enseignants(doc)
+	if not avant or sorted(_cles_enseignants(avant)) == sorted(cles):
+		return
+	for m in frappe.get_all("Teaching Unit", filters={CHAMP_COURS: doc.get(CHAMP_COURS), "name": ["!=", doc.name]},
+							pluck="name"):
+		_imposer_enseignants(m, cles)
+
+
+def cours_lies(teaching_unit):
+	"""Autres matières du groupe de la matière : [{teaching_unit, code, intitule, classes}]."""
+	from udshed.utils import grille
+
+	groupe = frappe.db.get_value("Teaching Unit", teaching_unit, CHAMP_COURS) if _actif() else None
+	if not groupe:
+		return []
+	return [{"teaching_unit": m.name, "code": m.course, "intitule": m.intitule_cours,
+			 "classes": [_libelle(f, n) for f, n in sorted(grille.classes_du_cours(m.name))]}
+			for m in frappe.get_all("Teaching Unit", filters={CHAMP_COURS: groupe, "name": ["!=", teaching_unit]},
+									fields=["name", "course", "intitule_cours"], order_by="creation asc")]
 
 
 def _retirer_du_groupe(teaching_unit):

@@ -23,7 +23,7 @@ from frappe import _
 
 import udshed.api.planning_permission as planning_permission
 from udshed.api import teaching_grid as tg
-from udshed.utils import grille
+from udshed.utils import grille, liaisons
 
 CODE_VALIDE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._\-]*$")
 TYPES_COURS = ("Cours Magistral (CM)", "Travaux Dirigés (TD)", "Travaux Pratique (TP)")
@@ -349,6 +349,7 @@ def infos_cours(teaching_unit, academic_year, faculty, filiere, niveau, semestre
 		"avec_ue": bool(frappe.db.get_value("Field of study", filiere, "has_uv_in_grid")),
 		"enseignants": [{"enseignant": r.enseignant, "type_de_cours": r.type_de_cours} for r in tu.table_enseignant],
 		"autres_classes": autres,
+		"cours_lies": liaisons.cours_lies(tu.name),
 		"donnees": grille.decrire_dependances(deps) if deps else "",
 	}
 

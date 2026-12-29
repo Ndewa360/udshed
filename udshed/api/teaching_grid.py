@@ -805,13 +805,16 @@ def _appliquer_cours(element, ue_name, academic_year, filiere, niveau, semestre,
         tu.credits = int(round(credits))
         for champ in ("nombre_dheure_cm", "nombre_dheure_td", "nombre_dheure_tp", "nombre_dheure_tpe"):
             tu.set(champ, int(element[champ]))
-        tu.set("table_enseignant", [])
-        vus = set()
-        for e in element["enseignants"]:
-            cle = (e["enseignant"], e["type_de_cours"])
-            if cle not in vus:
-                vus.add(cle)
-                tu.append("table_enseignant", e)
+        # Matière liée sans enseignant dans le fichier : elle garde ceux du groupe (communs à toutes les
+        # matières liées ; sinon l'import les retirerait partout).
+        if element["enseignants"] or not tu.get(liaisons.CHAMP_COURS):
+            tu.set("table_enseignant", [])
+            vus = set()
+            for e in element["enseignants"]:
+                cle = (e["enseignant"], e["type_de_cours"])
+                if cle not in vus:
+                    vus.add(cle)
+                    tu.append("table_enseignant", e)
 
     # Crédits propres à la classe : ligne mise à jour ou ajoutée (jamais dupliquée).
     ligne = next((r_ for r_ in tu.course_levels if r_.filiere == filiere and str(r_.niveau) == str(niveau)), None)
@@ -1147,14 +1150,26 @@ def modifier_ue(ue_code, intitule, academic_year, faculty, filiere, niveau, seme
 
 @frappe.whitelist()
 def lister_ues(academic_year, faculty, filiere, niveau, semestre):
-    """UE de l'année (pour le choix de l'UE d'un nouveau cours)."""
+    """UE de la grille de la classe pour ce semestre (choix de l'UE d'un cours) ; une UE d'une autre classe se
+    crée par « + Nouvelle UE » (même code : UE commune ou liée, cf. utils/liaisons.py)."""
     planning_permission.assert_can_manage_grid(academic_year, faculty, filiere, niveau, semestre)
-    return frappe.get_all(
-        "Teaching Unit Value",
-        filters={"academic_year": academic_year, "code": ["!=", "UNKNOW"]},
-        fields=["name", "code", "intitule", "semestre"],
-        order_by="code asc",
+    noms = frappe.db.sql_list(
+        """SELECT DISTINCT tu.unite_de_valeur FROM `tabTeaching Unit` tu
+           INNER JOIN `tabCourse Field of study level item` l ON l.parent = tu.name AND l.parenttype = 'Teaching Unit'
+           WHERE tu.academic_year = %s AND l.filiere = %s AND l.niveau = %s AND IFNULL(tu.unite_de_valeur, '') != ''""",
+        (academic_year, filiere, niveau),
     )
+    if not noms:
+        return []
+    return [
+        u for u in frappe.get_all(
+            "Teaching Unit Value",
+            filters={"name": ["in", noms], "code": ["!=", "UNKNOW"]},
+            fields=["name", "code", "intitule", "semestre"],
+            order_by="code asc",
+        )
+        if not semestre or not u.semestre or u.semestre == semestre
+    ]
 
 
 @frappe.whitelist()

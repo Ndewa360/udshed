@@ -18,6 +18,7 @@ open_teacher_assignment_dialog(courseCode,teachingUnitCode, rowIndex, colIndex,f
                 options: `<div class="alert alert-info">
                     <i class="fa fa-info-circle"></i> 
                     Gérez les enseignants assignés à ce cours. Les modifications sont automatiquement sauvegardées.
+                    ${__("Un cours lié à d'autres cours a les mêmes enseignants partout : la modification s'applique à tous les cours liés.")}
                 </div>`
             },
             {
@@ -153,6 +154,7 @@ open_course_editor(filters, cours, onDone = () => {}) {
         const partage = (info.autres_classes || []).length;
         const alertes = [
             partage ? `<div class="alert alert-info small mb-2">${__("Tronc commun avec {0} : code, intitulé, heures, UE et enseignants valent pour toutes ces classes ; les crédits restent propres à chaque classe.", [esc(info.autres_classes.join(", "))])}</div>` : "",
+            (info.cours_lies || []).length ? `<div class="alert alert-info small mb-2">${__("Cours lié à {0} : les enseignants sont communs, les modifier ici les modifie sur tous les cours liés.", [esc(info.cours_lies.map((c) => `${c.code} — ${c.intitule || ""} (${(c.classes || []).join(", ")})`).join(" ; "))])}</div>` : "",
             info.donnees ? `<div class="alert alert-warning small mb-2">${__("Ce cours a déjà des données ({0}). Un changement de code est répercuté partout (notes, résultats, planning, délibérations…).", [esc(info.donnees)])}</div>` : "",
         ].join("");
 

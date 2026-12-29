@@ -14,6 +14,8 @@ Cas couverts :
   - suggestions : intitulés identiques après normalisation.
 """
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -27,19 +29,31 @@ from udshed.udshed._fixture_factory import (
 	make_level,
 	make_teacher,
 	make_teaching_unit,
+	make_teaching_unit_value,
 	make_user_with_role,
 )
 from udshed.utils.planning_conflits import conflits
 
 
 class TestCoursCommun(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls._sans_limite = patch("frappe.core.doctype.user.user.throttle_user_creation")
+		cls._sans_limite.start()
+
+	@classmethod
+	def tearDownClass(cls):
+		cls._sans_limite.stop()
+		super().tearDownClass()
+
 	def setUp(self):
 		self.annee = make_academic_year("2026", "2027")
 		self.calendrier = make_calendar_planing()
 		p = self.calendrier.append("heure_planification", {"libelle": "Matin", "heure_de_debut": "08:00:00", "heure_de_fin": "12:00:00"})
 		self.calendrier.save(ignore_permissions=True)
 		self.matin = p.name
-		faculte = make_faculty()
+		faculte = self.faculte = make_faculty()
 		self.coord_a = make_teacher()
 		self.fil_a = make_field_of_study(faculte, self.calendrier, self.coord_a)
 		self.niv_a = make_level(self.fil_a)
@@ -294,3 +308,73 @@ class TestCoursCommun(IntegrationTestCase):
 		# Inclusion : d'autres « Algèbre » créés par les tests précédents de la classe
 		# (annulés seulement en fin de classe) peuvent figurer dans le même groupe.
 		self.assertTrue(any({self.algebre_a.name, self.maths_b.name} <= groupe for groupe in noms))
+
+	# ------------------------------------------------------------------ #
+	#  Semestres différents, enseignants communs, UE de la classe
+	# ------------------------------------------------------------------ #
+	def test_semestres_differents_acceptes_au_meme_niveau(self):
+		frappe.db.set_value("Teaching Unit", self.maths_b.name, "semestre", "Semestre 2")
+		res = cours_commun.lier_cours([self.algebre_a.name, self.maths_b.name])
+		self.assertEqual(len(res["cours"]), 2)
+
+	def test_semestres_differents_refuses_entre_niveaux_differents(self):
+		niv_b2 = make_level(self.fil_b, "Licence 2", 2)
+		autre = make_teaching_unit(make_course(), self.annee, self.fil_b, niv_b2)
+		frappe.db.set_value("Teaching Unit", autre.name, "semestre", "Semestre 2")
+		with self.assertRaises(frappe.ValidationError):
+			cours_commun.lier_cours([self.algebre_a.name, autre.name])
+		# Même semestre : niveaux différents toujours acceptés (règle inchangée).
+		frappe.db.set_value("Teaching Unit", autre.name, "semestre", "Semestre 1")
+		cours_commun.lier_cours([self.algebre_a.name, autre.name])
+
+	def enseignants(self, tu):
+		return sorted((r.enseignant, r.type_de_cours) for r in frappe.get_doc("Teaching Unit", tu.name).table_enseignant)
+
+	def test_enseignants_communs_aux_cours_lies(self):
+		p1, p2, p3 = make_teacher(), make_teacher(), make_teacher()
+		for tu, prof in ((self.algebre_a, p1), (self.maths_b, p2)):
+			doc = frappe.get_doc("Teaching Unit", tu.name)
+			doc.set("table_enseignant", [{"enseignant": prof.name, "type_de_cours": "Cours Magistral (CM)"}])
+			doc.save(ignore_permissions=True)
+		cours_commun.lier_cours([self.algebre_a.name, self.maths_b.name])
+		# Liaison : réunion des enseignants, personne n'est retiré.
+		attendu = sorted([(p1.name, "Cours Magistral (CM)"), (p2.name, "Cours Magistral (CM)")])
+		self.assertEqual(self.enseignants(self.algebre_a), attendu)
+		self.assertEqual(self.enseignants(self.maths_b), attendu)
+		# Modification sur l'un : répercutée sur l'autre (ajout comme retrait).
+		doc = frappe.get_doc("Teaching Unit", self.maths_b.name)
+		doc.set("table_enseignant", [{"enseignant": p3.name, "type_de_cours": "Travaux Dirigés (TD)"}])
+		doc.save(ignore_permissions=True)
+		self.assertEqual(self.enseignants(self.algebre_a), [(p3.name, "Travaux Dirigés (TD)")])
+		# Après déliaison, chacun redevient indépendant.
+		cours_commun.delier_cours(self.maths_b.name)
+		doc = frappe.get_doc("Teaching Unit", self.maths_b.name)
+		doc.set("table_enseignant", [{"enseignant": p1.name, "type_de_cours": "Cours Magistral (CM)"}])
+		doc.save(ignore_permissions=True)
+		self.assertEqual(self.enseignants(self.algebre_a), [(p3.name, "Travaux Dirigés (TD)")])
+
+	def test_enseignants_modifies_depuis_la_grille_partout(self):
+		from udshed.api import grille_edition
+
+		prof = make_teacher()
+		cours_commun.lier_cours([self.algebre_a.name, self.maths_b.name])
+		filtres = dict(academic_year=self.annee.name, faculty=self.faculte.name, filiere=self.fil_a.name,
+					   niveau=self.niv_a.name, semestre="Semestre 1")
+		info = grille_edition.infos_cours(self.algebre_a.name, **filtres)
+		self.assertEqual([c["teaching_unit"] for c in info["cours_lies"]], [self.maths_b.name])
+		grille_edition.enregistrer_cours(self.algebre_a.name, **filtres, valeurs={
+			"enseignants": [{"enseignant": prof.name, "type_de_cours": "Cours Magistral (CM)"}]})
+		self.assertEqual(self.enseignants(self.maths_b), [(prof.name, "Cours Magistral (CM)")])
+
+	def test_ajout_de_cours_ne_propose_que_les_ue_de_la_classe(self):
+		from udshed.api import teaching_grid
+
+		ue_a = make_teaching_unit_value(self.annee)
+		ue_b = make_teaching_unit_value(self.annee)
+		ue_s2 = make_teaching_unit_value(self.annee, semestre="Semestre 2")
+		frappe.db.set_value("Teaching Unit", self.algebre_a.name, "unite_de_valeur", ue_a.name)
+		frappe.db.set_value("Teaching Unit", self.maths_b.name, "unite_de_valeur", ue_b.name)
+		s2 = make_teaching_unit(make_course(), self.annee, self.fil_a, self.niv_a, unite_de_valeur=ue_s2)
+		self.assertTrue(s2)
+		ues = teaching_grid.lister_ues(self.annee.name, self.faculte.name, self.fil_a.name, self.niv_a.name, "Semestre 1")
+		self.assertEqual([u.name for u in ues], [ue_a.name])
