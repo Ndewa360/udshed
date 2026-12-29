@@ -657,7 +657,7 @@ def _html_flux(modele, ctx, layout, largeur, hauteur, signer):
 	@bottom-center {{ content: "{pied} — page " counter(page) " / " counter(pages); font-size: 6.5pt; color: #667085; }} }}
 @page :first {{ margin-top: 0; }}
 .pied-flux {{ margin-top: 2mm; text-align: center; font-size: 6.5pt; color: #667085; page-break-inside: avoid;
-	page-break-before: avoid; position: relative; z-index: 1; }}
+	position: relative; z-index: 1; }}
 html, body {{ margin: 0; padding: 0; }}
 body {{ width: {largeur}mm; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 11pt; color: #1b1f2a; }}
 .fond-page {{ position: fixed; left: 0; top: 0; width: {largeur}mm; height: {hauteur}mm; object-fit: cover; z-index: -1; }}
@@ -717,10 +717,29 @@ def pdf_depuis_html(document):
 	base = frappe.utils.get_url()
 	if MARQUE_PIED_FLUX not in document:
 		return HTML(string=document, base_url=base).write_pdf()
-	n = len(HTML(string=document, base_url=base).render().pages)
+	rendu = HTML(string=document, base_url=base).render()
+	n = len(rendu.pages)
+	if _pied_seul_sur_la_page(rendu.pages[-1]):
+		# Le contenu remplit la dernière page : le pied « en flux » ne créerait qu'une page vide de plus ; il est
+		# retiré et le pied de marge reste sur toutes les pages.
+		debut = document.index(MARQUE_PIED_FLUX)
+		fin = document.index("</div>", debut) + len("</div>")
+		return HTML(string=document[:debut] + document[fin:], base_url=base).write_pdf()
 	document = document.replace(JETON_PAGES, f"<span class='nb-pages'>{n}</span>")
 	regle = f"@page :nth({n}) {{ @bottom-center {{ content: none; }} }}"
 	return HTML(string=document.replace("</style>", regle + "\n</style>", 1), base_url=base).write_pdf()
+
+
+def _pied_seul_sur_la_page(page):
+	"""Vrai si la page ne porte, dans le flux, que le pied de page (contenu fini juste en bas de la précédente)."""
+	pile, classes = [page._page_box], set()
+	while pile:
+		boite = pile.pop()
+		el = getattr(boite, "element", None)
+		if el is not None and el.get("class"):
+			classes.update(el.get("class").split())
+		pile.extend(getattr(boite, "children", None) or [])
+	return "pied-flux" in classes and not classes & {"bloc", "flux", "apres", "el"}
 
 
 def pdf(modele, student, acte=None, signer=None, params=None):

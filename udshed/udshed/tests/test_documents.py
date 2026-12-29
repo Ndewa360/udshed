@@ -180,6 +180,28 @@ class TestDocumentsListe(IntegrationTestCase):
 		self.assertIn("page 1 / 1", texte)
 		self.assertEqual(texte.count("— page "), 1)  # pied de marge masqué sur la dernière page : pas de doublon
 
+	def test_ligne_du_coordonnateur_reste_sous_le_tableau_s_il_reste_de_la_place(self):
+		"""Tableau fini vers 174 mm (A4 paysage) : la ligne « Coordonnateur du niveau » et le pied tiennent sur la même
+		page ; plus de seconde page avec cette seule ligne (ancienne marge basse de 18 mm)."""
+		import copy
+
+		from pypdf import PdfReader
+
+		from udshed.patches.planning_texte_apres_compact import ANCIENNE, NOUVELLE
+
+		modele = documents.modele_actif("Planning hebdomadaire")
+		modele.css = (modele.css or "").replace(ANCIENNE, NOUVELLE)
+		self.assertNotIn("padding-bottom: 18mm", modele.css)
+		ctx = documents.exemple("Planning hebdomadaire")
+		ctx["planning"]["coordonnateur"] = "Dr Exemple"
+		lignes = ctx["tableaux"]["planning"]["lignes"]
+		modeles_lignes = list(lignes)
+		while len(lignes) < 5:
+			lignes.append(copy.deepcopy(modeles_lignes[len(lignes) % len(modeles_lignes)]))
+		pdf = PdfReader(io.BytesIO(moteur.pdf_depuis_html(moteur.html(modele, None, None, params={"contexte": ctx}))))
+		self.assertEqual(len(pdf.pages), 1)
+		self.assertIn("Coordonnateur du niveau : Dr Exemple", pdf.pages[0].extract_text())
+
 	def test_avancement_sans_barre_avec_depassement_et_seance_de_fin(self):
 		depasse = documents.cellule_html({"cartes": [documents.carte_seance({
 			"type": "TP", "css": "tp", "subject": "Réseaux", "progress_label": "26/24 h", "progress_pct": 100,

@@ -125,7 +125,7 @@ table.donnees td.tpe-cell { background-color: #f0fdfa;
 	background-image: repeating-linear-gradient(135deg, #99f6e4 0, #99f6e4 1.5px, transparent 1.5px, transparent 7px); }
 .empty { display: table; margin: 8px auto 0; padding: 1px 6px; color: #475569; font-size: 0.9em; text-align: center;
 	background: rgba(255, 255, 255, 0.92); border-radius: 3px; }
-.apres { text-align: right; padding-right: 12mm; padding-bottom: 18mm; font-weight: 700; }
+.apres { text-align: right; padding-right: 12mm; font-weight: 700; }
 .event { border: 1px solid #cbd5e1; border-left: 5px solid #334155; background: rgba(255, 255, 255, 0.92);
 	color: #111827; padding: 4px 6px; margin-bottom: 3px; border-radius: 3px; page-break-inside: avoid; }
 .event.cm { border-left-color: #1d4ed8; }
