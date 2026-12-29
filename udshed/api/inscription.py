@@ -780,10 +780,8 @@ def _verifier_acces_fiche_inscription(doc, jeton):
 def telecharger_fiche_inscription(matricule=None, nom=None, jeton=None):
     """Génère la fiche d'inscription officielle (PDF) d'un Inscription Academique.
 
-    Rendu via weasyprint directement sur le corps HTML du Print Format
-    « Fiche Inscription » : aucune dépendance à wkhtmltopdf/chrome ni au
-    champ « pdf_generator » du Print Format. Le logo en filigrane est
-    embarqué en data-URI (aucune URL réseau requise côté rendu).
+    Rendu par le modèle de document « Fiche d'inscription » (éditeur de modèles) ; le Print Format
+    « Fiche Inscription » ne sert qu'en secours, sans modèle actif.
 
     Le document est résolu par « matricule » (préféré) ou par « nom »
     (identifiant interne du doc). Le nom du fichier téléchargé reprend le
@@ -813,18 +811,6 @@ def telecharger_fiche_inscription(matricule=None, nom=None, jeton=None):
 
     _verifier_acces_fiche_inscription(doc, jeton)
 
-    pf = frappe.get_doc("Print Format", "Fiche Inscription")
-
-    logo = ""
-    try:
-        from udshed.api.school_setting import get_school_logo
-        _logo = get_school_logo() or "/assets/udshed/images/logo1.png"
-        if _logo.startswith("/"):
-            _logo = frappe.utils.get_url(_logo)
-        logo = _logo
-    except Exception:
-        logo = ""
-
     # Modèle de document « Fiche d'inscription » (éditeur de modèles) ; Print Format d'origine en secours.
     from udshed.utils import documents
     from udshed.utils.actes import date_longue
@@ -844,11 +830,7 @@ def telecharger_fiche_inscription(matricule=None, nom=None, jeton=None):
     try:
         pdf_bytes = documents.pdf("Fiche d'inscription", ctx)
         if not pdf_bytes:
-            from weasyprint import HTML
-
-            from udshed.utils.licence import avec_filigrane
-
-            pdf_bytes = HTML(string=avec_filigrane(frappe.render_template(pf.html, {"doc": doc, "logo": logo}))).write_pdf()
+            pdf_bytes = _fiche_inscription_secours(doc)
     except Exception:
         frappe.log_error(frappe.get_traceback(), "telecharger_fiche_inscription")
         frappe.throw(_("La génération de la fiche a échoué. Veuillez réessayer."))
@@ -858,6 +840,25 @@ def telecharger_fiche_inscription(matricule=None, nom=None, jeton=None):
     frappe.response["filecontent"] = pdf_bytes
     frappe.response["type"] = "download"
     frappe.response["content_type"] = "application/pdf; charset=utf-8"
+
+
+def _fiche_inscription_secours(doc):
+    """Gabarit d'origine (Print Format « Fiche Inscription »), utilisé seulement sans modèle actif."""
+    from weasyprint import HTML
+
+    from udshed.utils.licence import avec_filigrane
+
+    pf = frappe.get_doc("Print Format", "Fiche Inscription")
+    logo = ""
+    try:
+        from udshed.api.school_setting import get_school_logo
+
+        logo = get_school_logo() or "/assets/udshed/images/logo1.png"
+        if logo.startswith("/"):
+            logo = frappe.utils.get_url(logo)
+    except Exception:
+        logo = ""
+    return HTML(string=avec_filigrane(frappe.render_template(pf.html, {"doc": doc, "logo": logo}))).write_pdf()
 
 
 def _session_et_lettre(session_name=None):

@@ -2116,9 +2116,14 @@ def _html_en_pdf(html):
     n'est pas installé, repli sur WeasyPrint (dépendance de Frappe, déjà
     utilisée par les autres PDF de l'app) avec la même page A4 paysage.
     """
+    from udshed.utils import actes as moteur
     from udshed.utils.licence import avec_filigrane
 
     html = avec_filigrane(html)  # fiches d'anonymat, feuilles de saisie, notes de CC… : filigrane Udshed
+    if moteur.MARQUE_MOTEUR in html:
+        # Fiche produite par son modèle (éditeur de modèles) : rendu du moteur (format du modèle, pied de page,
+        # « page n / n »). wkhtmltopdf ne sert qu'aux gabarits d'origine, sans modèle actif.
+        return moteur.pdf_depuis_html(html)
     try:
         from frappe.utils.pdf import get_pdf
 

@@ -44,14 +44,10 @@ frappe.ui.form.on("Inscription Academique", {
 		}
 
 		if (!frm.is_new()) {
+			// Fiche d'inscription produite par son modèle (éditeur de modèles), comme le lien envoyé à l'étudiant.
 			frm.add_custom_button(__("Télécharger la fiche PDF"), function () {
-				const url =
-					"/api/method/frappe.utils.print_format.download_pdf" +
-					"?doctype=Inscription%20Academique" +
-					"&name=" + encodeURIComponent(frm.doc.name) +
-					"&format=Fiche%20Officielle%20UDM" +
-					"&no_letterhead=1";
-				window.open(url, "_blank");
+				window.open("/api/method/udshed.api.inscription.telecharger_fiche_inscription?nom="
+					+ encodeURIComponent(frm.doc.name), "_blank");
 			}, __("Actions"));
 		}
 		if (!frm.is_new() && frm.doc.matricule && gestion) {

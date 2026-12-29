@@ -324,6 +324,38 @@ class TestAnonymisationSaisie(IntegrationTestCase):
         self.assertNotIn(self.student2.nom, html)
         self.assertNotIn(self.student2.prenom, html)
 
+    def test_fiche_par_modele_compte_ses_pages(self):
+        # Une fiche rendue par un modèle (moteur des actes) passe par pdf_depuis_html : le jeton du nombre de
+        # pages est remplacé (jamais « page 99 / 99 »).
+        import io
+
+        from pypdf import PdfReader
+
+        self._generer_codes()
+        capture = {}
+        from udshed.api import saisie_notes
+
+        vrai = saisie_notes._html_en_pdf
+
+        def espion(html, *a, **k):
+            capture["pdf"] = vrai(html, *a, **k)
+            return capture["pdf"]
+
+        with patch("udshed.api.saisie_notes._html_en_pdf", side_effect=espion):
+            export_modele_pdf(
+                "Examen",
+                academic_year=self.args["academic_year"],
+                filiere=self.args["filiere"],
+                niveau=self.args["niveau"],
+                semestre=self.args["semestre"],
+                teaching_unit=self.args["teaching_unit"],
+                anonyme=1,
+            )
+        lecteur = PdfReader(io.BytesIO(capture["pdf"]))
+        texte = " ".join(p.extract_text() or "" for p in lecteur.pages)
+        self.assertNotIn("99 / 99", texte)
+        self.assertNotIn("/ 99", texte)
+
     def test_export_modele_pdf_toujours_anonyme(self):
         # La feuille de saisie utilise toujours le code d'anonymat : plus de
         # colonnes Matricule / Nom / Prénom, seuls restent le code, le crédit

@@ -204,15 +204,11 @@ window.Udshed.Insight.Dashboard = class {
             if (data.vue === "enseignant" && !filtre.teacher) garde.teacher = this.filtres.teacher;
             this.appliquer({ faculty: null, filiere: null, niveau: null, teacher: null, ...garde, ...filtre });
         });
-        this.$corps.find(".ui-fiche").on("click", (e) => {
-            const $b = $(e.currentTarget);
-            frappe.call({
-                method: "udshed.api.generate_teacher_doc.download_progression_cours",
-                args: { teaching_unit: $b.data("tu"), teacher: data.filtres.teacher, nbre_heure: $b.data("fait"), total_heure: $b.data("total") },
-                freeze: true,
-                freeze_message: __("Génération de la fiche de progression..."),
-                callback: (r) => Udshed.Utils.make_download_file_word(r.message, "fiche_de_progression"),
-            });
+        // Fiche de progression de l'enseignant : modèle « Fiche de progression des cours » (documents enseignants).
+        this.$corps.find(".ui-fiche").on("click", () => {
+            const q = new URLSearchParams({ type_acte: "Fiche de progression des cours", format: "pdf",
+                teacher: data.filtres.teacher, academic_year: data.filtres.academic_year });
+            window.open(`/api/method/udshed.api.documents_enseignant.telecharger?${q.toString()}`);
         });
         this.$corps.find(".ui-recherche").on("input", (e) => {
             const q = e.target.value.toLowerCase();
@@ -289,8 +285,9 @@ window.Udshed.Insight.Dashboard = class {
 
     rendre_cours(data) {
         const fin = this.mode === "financier";
-        // Vue enseignant (académique) : fiche de progression de cours (Word) par cours.
-        const fiche = !fin && data.vue === "enseignant" && data.filtres.teacher;
+        // Vue enseignant (académique) : fiche de progression de l'enseignant (modèle), pour le service des partenariats.
+        const fiche = !fin && data.vue === "enseignant" && data.filtres.teacher
+            && (frappe.user.has_role("System Manager") || frappe.user.has_role("Responsable des partenariats"));
         const statuts = {
             non_planifie: ["gray", __("Non planifié")], en_cours: ["blue", __("En cours")], termine: ["green", __("Terminé")],
             depassement: ["orange", __("Dépassement")], sans_volume: ["gray", __("Sans volume")],
@@ -320,14 +317,15 @@ window.Udshed.Insight.Dashboard = class {
                 <td class="text-right">${(c.types || {}).EXAMEN || 0}</td>
                 <td class="text-right">${(c.types || {}).RATTRAPAGE || 0}</td>
                 ${fin ? `<td class="text-right">${this.argent(c.budget)}</td><td class="text-right">${this.argent(c.engage)}</td><td class="text-right">${this.argent(c.realise)}</td>` : ""}
-                ${fiche ? `<td><button class="btn btn-xs btn-default ui-fiche" data-tu="${this.esc(c.name)}" data-fait="${c.echu}" data-total="${c.cible}">
-                    ${__("Fiche de progression")}</button></td>` : ""}
             </tr>`;
         }).join("");
-        const colonnes = 9 + (fin ? 3 : 0) + (fiche ? 1 : 0);
+        const colonnes = 9 + (fin ? 3 : 0);
         return `<div class="ui-carte"><div class="d-flex justify-content-between align-items-center flex-wrap" style="gap:8px">
                 <h6 class="mb-0">${__("Cours")} (${data.cours.length}) <span class="small text-muted">— ${__("en retard d'abord")}</span></h6>
-                <input class="form-control input-sm ui-recherche" style="max-width:260px" placeholder="${__("Rechercher un cours, une classe, un enseignant")}">
+                <div class="d-flex align-items-center" style="gap:8px">
+                    ${fiche ? `<button class="btn btn-xs btn-default ui-fiche">${__("Fiche de progression (PDF)")}</button>` : ""}
+                    <input class="form-control input-sm ui-recherche" style="max-width:260px" placeholder="${__("Rechercher un cours, une classe, un enseignant")}">
+                </div>
             </div>
             <div class="ui-table"><table class="table table-sm">
                 <thead><tr><th>${__("Cours")}</th><th class="text-right">${__("Prévu")}</th><th class="text-right">${__("Planifié")}</th>
@@ -336,7 +334,7 @@ window.Udshed.Insight.Dashboard = class {
                     <th class="text-right" title="${__("Examens de session normale")}">${__("Exam.")}</th>
                     <th class="text-right" title="${__("Examens de rattrapage")}">${__("Ratt.")}</th>
                     ${fin ? `<th class="text-right">${__("Budget")}</th><th class="text-right">${__("Engagé")}</th><th class="text-right">${__("Réalisé")}</th>` : ""}
-                    ${fiche ? "<th></th>" : ""}</tr></thead>
+                    </tr></thead>
                 <tbody>${lignes || `<tr><td colspan="${colonnes}" class="text-muted text-center">${__("Aucun cours sur ce périmètre.")}</td></tr>`}</tbody>
             </table></div></div>`;
     }

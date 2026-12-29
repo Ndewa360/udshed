@@ -107,7 +107,7 @@ MODULES = {
 			"Piece Enseignant Exigee", "Teacher Academic Contract",
 		),
 		python=(
-			"udshed.api.documents_enseignant", "udshed.api.generate_teacher_doc",
+			"udshed.api.documents_enseignant",
 			"udshed.udshed.page.mes_documents_enseignant", "udshed.udshed.page.partenariats_enseignants",
 			"udshed.utils.dossier_enseignant", "udshed.utils.vacations",
 		),

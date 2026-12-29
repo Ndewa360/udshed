@@ -22,35 +22,22 @@ def pdf_body_html(template, args, **kwargs):
 
 
 @frappe.whitelist()
-def download_releve_pdf(student):
-    """Génère et télécharge le relevé de notes (PDF) d'un étudiant.
-
-    Construit le corps HTML via le même pipeline que /printview (le hook
-    `pdf_body_html` injecte `data`), puis le convertit en PDF avec WeasyPrint.
-    """
+def download_releve_pdf(student, inline=None):
+    """Relevé de notes (PDF) d'un étudiant, produit par le modèle « Relevé de notes » (éditeur de modèles, le même
+    que l'acte délivré à l'étudiant). `inline` : affiché dans le navigateur (bouton « Imprimer ») au lieu d'être
+    téléchargé. Sans modèle actif : Print Format « Releve Notes » d'origine, en secours."""
     doc = frappe.get_doc("Student", student)
     doc.check_permission("print")
-    # Modèle « Relevé de notes » de l'éditeur de modèles (le même que l'acte délivré à l'étudiant).
     from udshed.utils import actes as moteur
 
     nom_modele = moteur.modele_par_defaut("Relevé de notes")
     if nom_modele:
-        frappe.response["filename"] = "Releve_{0}.pdf".format(student.replace("/", "-"))
-        frappe.response["filecontent"] = moteur.pdf(frappe.get_doc("Modele Acte", nom_modele), student, None, signer=True)
-        frappe.response["type"] = "download"
-        frappe.response["content_type"] = "application/pdf"
+        _repondre_releve(student, moteur.pdf(frappe.get_doc("Modele Acte", nom_modele), student, None, signer=True), inline)
         return
     try:
-        from frappe.www.printview import get_rendered_template
-
+        # Format désactivé (masqué du menu Imprimer) : son gabarit est rendu directement.
         print_format = frappe.get_doc("Print Format", "Releve Notes")
-        body = get_rendered_template(
-            doc,
-            print_format=print_format,
-            meta=frappe.get_meta("Student"),
-            no_letterhead=1,
-            trigger_print=False,
-        )
+        body = frappe.render_template(print_format.html, {"doc": doc, "data": get_transcript_data(doc)})
 
         html = (
             '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>'
@@ -66,11 +53,16 @@ def download_releve_pdf(student):
     except Exception:
         frappe.log_error(" transcript download_releve_pdf")
         frappe.throw(_("Erreur lors de la génération du relevé de notes."))
+    _repondre_releve(student, pdf, inline)
 
+
+def _repondre_releve(student, pdf, inline=None):
     frappe.response["filename"] = "Releve_{0}.pdf".format(student.replace("/", "-"))
     frappe.response["filecontent"] = pdf
     frappe.response["type"] = "download"
     frappe.response["content_type"] = "application/pdf"
+    if frappe.utils.cint(inline):
+        frappe.response["display_content_as"] = "inline"
 
 
 @frappe.whitelist()

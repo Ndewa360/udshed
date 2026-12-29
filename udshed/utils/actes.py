@@ -652,7 +652,7 @@ def _html_flux(modele, ctx, layout, largeur, hauteur, signer):
 	morceaux.append(pied_html)
 	pied = str(pied).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
 	morceaux.insert(0, licence.marques_html())
-	return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+	return f"""<!DOCTYPE html>{MARQUE_MOTEUR}<html><head><meta charset="utf-8"><style>
 @page {{ size: {largeur}mm {hauteur}mm; margin: 10mm 0 10mm 0;
 	@bottom-center {{ content: "{pied} — page " counter(page) " / " counter(pages); font-size: 6.5pt; color: #667085; }} }}
 @page :first {{ margin-top: 0; }}
@@ -693,7 +693,7 @@ def html(modele, student, acte=None, signer=None, params=None):
 	if not licence.filigrane_retire():
 		morceaux.insert(1 if modele.image_fond else 0, licence.marques_html())
 		morceaux.append(f"<div class='mention-udshed'>{escape_html(licence.MENTION)}</div>")
-	return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+	return f"""<!DOCTYPE html>{MARQUE_MOTEUR}<html><head><meta charset="utf-8"><style>
 @page {{ size: {largeur}mm {hauteur}mm; margin: 0; }}
 html, body {{ margin: 0; padding: 0; }}
 body {{ width: {largeur}mm; height: {hauteur}mm; position: relative; overflow: hidden;
@@ -705,6 +705,9 @@ body {{ width: {largeur}mm; height: {hauteur}mm; position: relative; overflow: h
 
 
 MARQUE_PIED_FLUX = "<!--udshed-pied-flux-->"
+# Tout document produit par le moteur des modèles porte cette marque : sa conversion en PDF doit passer par
+# pdf_depuis_html (WeasyPrint, pied de page, nombre de pages), jamais par wkhtmltopdf.
+MARQUE_MOTEUR = "<!--udshed-moteur-->"
 # Nombre de pages, de la largeur d'un nombre courant : remplacé après le premier rendu sans changer la mise en page.
 JETON_PAGES = "<span class='nb-pages'>99</span>"
 

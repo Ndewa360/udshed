@@ -101,7 +101,8 @@ frappe.pages['releve_notes'].on_page_load = function (wrapper) {
 
 	body.on('click', '.rn-print', function () {
 		if (!state.student) return;
-		var url = '/printview?doctype=Student&name=' + encodeURIComponent(state.student) + '&format=' + encodeURIComponent('Releve Notes');
+		// Même document que « Télécharger » (modèle « Relevé de notes »), affiché dans le navigateur pour l'imprimer.
+		var url = '/api/method/udshed.api.transcript.download_releve_pdf?inline=1&student=' + encodeURIComponent(state.student);
 		window.open(frappe.urllib.get_full_url(url), '_blank');
 	});
 
