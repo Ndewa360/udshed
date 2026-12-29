@@ -586,6 +586,19 @@ table.donnees tr.titre-tableau th {{ text-align: center; }}
 .vt-box {{ position: relative; height: 22mm; }}
 .vt {{ position: absolute; left: 50%; bottom: 1mm; margin-left: 0.55em; transform-origin: left bottom;
 	transform: rotate(-90deg); white-space: nowrap; line-height: 1.1; }}
+.seance-avancement {{ margin-top: 3px; font-size: 0.85em; line-height: 1.35; overflow: hidden; }}
+.seance-avancement .av-heures {{ display: inline-block; padding: 0 6px; border: 1px solid #cbd5e1; border-radius: 8px;
+	background: #f1f5f9; color: #475569; white-space: nowrap; }}
+.seance-avancement .av-heures b {{ color: #0f172a; font-weight: 700; }}
+.seance-avancement .av-sep {{ margin: 0 2px; color: #94a3b8; }}
+.seance-avancement .av-unite {{ margin-left: 2px; color: #64748b; }}
+.seance-avancement .av-badge {{ float: right; padding: 0 6px; border-radius: 8px; background: #15803d; color: #fff;
+	font-weight: 700; white-space: nowrap; }}
+.seance-avancement.done .av-heures {{ background: #f0fdf4; border-color: #86efac; color: #166534; }}
+.seance-avancement.done .av-heures b {{ color: #166534; }}
+.seance-avancement.over .av-heures {{ background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }}
+.seance-avancement.over .av-heures b {{ color: #b91c1c; }}
+.seance-avancement.over .av-badge {{ background: #b91c1c; }}
 """
 
 

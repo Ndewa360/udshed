@@ -180,6 +180,21 @@ class TestDocumentsListe(IntegrationTestCase):
 		self.assertIn("page 1 / 1", texte)
 		self.assertEqual(texte.count("— page "), 1)  # pied de marge masqué sur la dernière page : pas de doublon
 
+	def test_avancement_sans_barre_avec_depassement_et_seance_de_fin(self):
+		depasse = documents.cellule_html({"cartes": [documents.carte_seance({
+			"type": "TP", "css": "tp", "subject": "Réseaux", "progress_label": "26/24 h", "progress_pct": 100,
+			"progress_state": "depassement", "progress_extra_label": "2"})]})
+		self.assertNotIn("progress-track", depasse)
+		self.assertIn("seance-avancement over", depasse)
+		self.assertIn("<b>26</b><span class='av-sep'>/</span>24<span class='av-unite'>h</span>", depasse)
+		self.assertIn("Dépassement +2h", depasse)
+		fin = documents.cellule_html({"cartes": [documents.carte_seance({
+			"type": "CM", "css": "cm", "subject": "Algo", "progress_label": "24/24 h", "progress_is_last": 1})]})
+		self.assertIn("seance-avancement done", fin)
+		self.assertIn("Séance de fin", fin)
+		sans_total = documents.avancement_html({"libelle": "6 h/—"})
+		self.assertIn("<b>6</b>", sans_total)
+
 	def test_carte_bati_et_salle_sur_leur_ligne_seulement_si_renseignes(self):
 		carte = documents.carte_seance({"type": "CM", "css": "cm", "subject": "Algo", "batiment": "Bloc A", "salle": "",
 										"teachers": ["Dr X"]})

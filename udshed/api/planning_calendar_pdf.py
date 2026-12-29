@@ -156,6 +156,8 @@ def generate_planning_pdf(filters, controle=True):
 		for entry in period:
 			for ev in evenements.de_la_case(de_la_semaine, jour, entry.get("heure_de_debut"), entry.get("heure_de_fin")):
 				grid[day_name][entry.get("name")].append(_carte_evenement(ev, bool(teacher_filter)))
+	from udshed.utils import documents
+
 	for item in items:
 		day = item.get("date")
 		if isinstance(day, str):
@@ -187,6 +189,10 @@ def generate_planning_pdf(filters, controle=True):
 			"progress_extra_label": item.get("progress_extra_label"),
 			"progress_pct": item.get("progress_pct"),
 		})
+		# Gabarit de secours : même avancement que les modèles (pastille « 26 / 24 h », sans barre).
+		carte = grid[day_name][item.get("period")][-1]
+		prog = documents.carte_seance(carte).get("progression") if carte.get("progress_label") else None
+		carte["avancement"] = documents.avancement_html(prog) if prog else ""
 
 	start = _date_debut(week_start)
 	end = jours_planning.fin_semaine(start)

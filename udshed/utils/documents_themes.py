@@ -7,7 +7,7 @@ du design des gabarits HTML d'origine (public/print_templates, www/planning_pdf.
 Classes disponibles : table.donnees (th, td), td.nom (texte aligné à gauche), td.echec, tr.section,
 tr.gras, tr.admis / tr.attente / tr.non (concours), .badge.valide / .echec / .attente, .legend .box,
 et pour le planning : td.time, td.cell, .empty, .event.cm / .td / .tp / .cc / .exam / .tpe, .event-kind,
-.event-title, .event-meta, .event-progress, .progress-fill.done / .over.
+.event-title, .event-meta ; l'avancement (.seance-avancement, .av-heures, .av-badge) est stylé par le moteur.
 """
 
 BASE = """
@@ -151,16 +151,6 @@ table.donnees td.tpe-cell { background-color: #f0fdfa;
 .event-title { margin: 2px 0 1px; color: #0f172a; font-weight: 700; }
 .event-meta { color: #1f2937; font-size: 0.9em; }
 .type_cours { font-weight: 400; }
-.event-progress { margin-top: 3px; padding-top: 3px; border-top: 1px solid #cbd5e1; }
-.progress-track { height: 4px; background: #e2e8f0; border: 1px solid #cbd5e1; border-radius: 3px; }
-.progress-fill { height: 4px; background: #334155; border-radius: 3px; }
-.progress-fill.done { background: #15803d; }
-.progress-fill.over { background: #b91c1c; }
-.progress-label { margin-top: 2px; color: #111827; font-size: 0.85em; font-weight: 700; }
-.progress-label.over { color: #b91c1c; }
-.progress-badge { float: right; padding: 0 5px; border: 1px solid #94a3b8; border-radius: 3px; background: #fff; }
-.progress-badge.done { border-color: #15803d; color: #166534; }
-.progress-badge.over { border-color: #b91c1c; color: #b91c1c; }
 .legend { display: flex; width: 100%; margin: 0 0 5px; }
 .legend .box { flex: 1 1 0; height: 17px; line-height: 15px; padding: 0 7px; margin: 0 3px; border: 1px solid #94a3b8;
 	border-left-width: 5px; background: rgba(255, 255, 255, 0.94); color: #111827; font-size: 9pt; font-weight: 700;

@@ -212,49 +212,20 @@ th {
   font-weight: 400;
 }
 
-.event-progress {
-  margin-top: 3px;
-  padding-top: 3px;
-  border-top: 1px solid #cbd5e1;
-}
-
-.progress-track {
-  height: 4px;
-  background: #e2e8f0;
-  border: 1px solid #cbd5e1;
-  border-radius: 3px;
-}
-
-.progress-fill {
-  height: 4px;
-  background: #334155;
-  border-radius: 3px;
-}
-
-.progress-fill.done { background: #15803d; }
-.progress-fill.over { background: #b91c1c; }
-
-.progress-label {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 2px;
-  color: #111827;
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
-.progress-label.over { color: #b91c1c; }
-
-.progress-badge {
-  padding: 1px 5px;
-  border: 1px solid #94a3b8;
-  border-radius: 3px;
-  background: #ffffff;
-  font-size: 10.5px;
-}
-
-.progress-badge.done { border-color: #15803d; color: #166534; }
-.progress-badge.over { border-color: #b91c1c; color: #b91c1c; }
+/* Avancement sans barre : « 26 / 24 h » en pastille, badge « Séance de fin » / « Dépassement ». */
+.seance-avancement { margin-top: 3px; font-size: 10.5px; line-height: 1.35; overflow: hidden; }
+.seance-avancement .av-heures { display: inline-block; padding: 0 6px; border: 1px solid #cbd5e1; border-radius: 8px;
+  background: #f1f5f9; color: #475569; white-space: nowrap; }
+.seance-avancement .av-heures b { color: #0f172a; font-weight: 700; }
+.seance-avancement .av-sep { margin: 0 2px; color: #94a3b8; }
+.seance-avancement .av-unite { margin-left: 2px; color: #64748b; }
+.seance-avancement .av-badge { float: right; padding: 0 6px; border-radius: 8px; background: #15803d; color: #fff;
+  font-weight: 700; white-space: nowrap; }
+.seance-avancement.done .av-heures { background: #f0fdf4; border-color: #86efac; color: #166534; }
+.seance-avancement.done .av-heures b { color: #166534; }
+.seance-avancement.over .av-heures { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+.seance-avancement.over .av-heures b { color: #b91c1c; }
+.seance-avancement.over .av-badge { background: #b91c1c; }
 
 .empty {
   padding: 12px 0;
@@ -309,8 +280,7 @@ th {
 .dense .event-meta { font-size: 11px; }
 .dense .event-kind { font-size: 10px; }
 .dense .event-mode { font-size: 10px; }
-.dense .progress-label { font-size: 10px; }
-.dense .progress-badge { font-size: 10px; }
+.dense .seance-avancement { font-size: 10px; }
 .dense .empty { padding: 9px 0; font-size: 11px; }
 .dense .header img { height: 38px; }
 .dense .header h2 { font-size: 15px; }
@@ -332,9 +302,7 @@ body.dense.compact { font-size: 12px; }
 .dense.compact .event-title { font-size: 12px; }
 .dense.compact .event-meta { font-size: 10.5px; }
 .dense.compact .event-kind, .dense.compact .event-mode { font-size: 9.5px; }
-.dense.compact .event-progress { margin-top: 2px; padding-top: 2px; }
-.dense.compact .progress-label { font-size: 9.5px; }
-.dense.compact .progress-badge { font-size: 9.5px; }
+.dense.compact .seance-avancement { margin-top: 2px; font-size: 9.5px; }
 .dense.compact .empty { padding: 7px 0; font-size: 10px; }
 .dense.compact .time { font-size: 11px; }
 .dense.compact .footer { font-size: 12px; }
@@ -390,7 +358,7 @@ body.dense.compact { font-size: 12px; }
   </div>
 </div>
 
-<div class="legend">
+<!-- <div class="legend">
   <div class="box cm">CM</div>
   <div class="box tp">TP</div>
   <div class="box td">TD</div>
@@ -399,9 +367,7 @@ body.dense.compact { font-size: 12px; }
   <div class="box tpe">TPE</div>
   <div class="box stage">Stage</div>
   <div class="box evenement">{{ legende_evenement }}</div>
-  <!-- <div class="box done">Fin atteinte</div> -->
-  <!-- <div class="box over">Dépassement</div> -->
-</div>
+</div> -->
 
 <div class="title">
   EMPLOI DU TEMPS — Semaine du {{ week_start }} au {{ week_end }}
@@ -458,21 +424,7 @@ body.dense.compact { font-size: 12px; }
         {% elif item.teachers %}
           <div class="event-meta">{{ item.teachers | join(" · ") }}</div>
         {% endif %}
-        {% if item.progress_label %}
-          {% set pct = item.progress_pct or 0 %}
-          {% set state_class = "over" if item.progress_state == "depassement" else ("done" if item.progress_is_last else "") %}
-          <div class="event-progress">
-            <div class="progress-track"><div class="progress-fill {{ state_class }}" style="width:{{ pct }}%"></div></div>
-            <div class="progress-label {{ state_class }}">
-              <span>{{ item.progress_label }}</span>
-              {% if item.progress_state == "depassement" %}
-                <span class="progress-badge over">Dépassement +{{ item.progress_extra_label }}h</span>
-              {% elif item.progress_is_last %}
-                <span class="progress-badge done">Séance de fin</span>
-              {% endif %}
-            </div>
-          </div>
-        {% endif %}
+        {% if item.avancement %}{{ item.avancement }}{% endif %}
       </div>
       {% endfor %}
     {% else %}

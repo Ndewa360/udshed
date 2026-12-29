@@ -44,3 +44,4 @@ udshed.patches.unicite_participation_evenement
 udshed.patches.evenements_planning
 udshed.patches.seances_hors_planning
 udshed.patches.completer_cours_inscrits
+udshed.patches.planning_avancement_sans_barre

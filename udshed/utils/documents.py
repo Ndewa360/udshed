@@ -459,12 +459,26 @@ def _carte_html(c):
 			html += f"<div class='event-meta'>{e(ligne)}</div>"
 	prog = c.get("progression") or {}
 	if prog.get("libelle"):
-		etat = e(prog.get("etat") or "")
-		badge = f"<span class='progress-badge {etat}'>{e(prog['badge'])}</span>" if prog.get("badge") else ""
-		html += (f"<div class='event-progress'><div class='progress-track'><div class='progress-fill {etat}' "
-				 f"style='width:{min(flt(prog.get('pct')), 100):g}%'></div></div>"
-				 f"<div class='progress-label {etat}'><span>{e(prog['libelle'])}</span>{badge}</div></div>")
+		html += avancement_html(prog)
 	return html + "</div>"
+
+
+def avancement_html(prog):
+	"""Avancement d'une séance, sans barre : « 26 / 24 h » en pastille (verte à la séance de fin, rouge en
+	dépassement) et, à droite, le badge « Séance de fin » ou « Dépassement +2h »."""
+	import re
+
+	e = escape_html
+	etat = e(prog.get("etat") or "")
+	libelle = str(prog.get("libelle") or "")
+	m = re.match(r"^\s*([^/]+?)\s*(?:h\s*)?/\s*([^/]+?)\s*h?\s*$", libelle)
+	if m:
+		heures = (f"<b>{e(m.group(1))}</b><span class='av-sep'>/</span>"
+				  f"{e(m.group(2))}<span class='av-unite'>h</span>")
+	else:
+		heures = e(libelle)
+	badge = f"<span class='av-badge'>{e(prog['badge'])}</span>" if prog.get("badge") else ""
+	return f"<div class='seance-avancement {etat}'>{badge}<span class='av-heures'>{heures}</span></div>"
 
 
 def cellule_html(v):
