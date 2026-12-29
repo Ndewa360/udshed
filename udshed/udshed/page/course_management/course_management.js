@@ -1,7 +1,6 @@
 frappe.require('/assets/udshed/css/course_management.css');
 
 var page = null;
-let levelMap = {}; // label => name
 
 
 // =========================
@@ -10,7 +9,7 @@ let levelMap = {}; // label => name
 function refresh($cards_container,$empty_state,filters) {
 	$cards_container.empty();
 
-	if (!filters.academic_year || !filters.faculty || !filters.filiere) {
+	if (!filters.academic_year || !filters.niveau) {
 		$empty_state.show();
 		return;
 	}
@@ -31,7 +30,6 @@ function load_teaching_units($cards_container,filters) {
 		loading_message: __("Chargement des unités d'enseignement..."),
 		callback: (r) => {
 			const data = r.message || [];
-			console.warn("Data to show",data)
 			if (!data.length) {
 				show_no_data($cards_container);
 				return;
@@ -41,32 +39,6 @@ function load_teaching_units($cards_container,filters) {
 		}
 	});
 }
-
-// =========================
-// Chargement de niveau
-// =========================
-function loadLevels(filiere,niveau_field) {
-	if (!filiere) {
-		niveau_field.df.options = [];
-		niveau_field.refresh();
-		return;
-	}
-
-	Udshed.Loading.call({
-		method: "udshed.api.course.get_levels_for_field",
-		loading_message: __("Chargement des niveaux académiques..."),
-		args: { field_of_study: filiere },
-		callback: (r) => {
-			levelMap = r.message.reduce((acc, curr) => {
-				acc[curr.level] = curr.name;
-				return acc;
-			}, {});
-			niveau_field.df.options = r.message.map((value)=>({value:value.name,label:value.level})) || [];
-			niveau_field.refresh();
-		}
-	});
-}
-
 
 // =========================
 // Aucun résultat
@@ -148,125 +120,63 @@ function open_create_teaching_unit_dialog(filters) {
 
 
 frappe.pages['course-management'].on_page_load = function(wrapper) {
+	frappe.require('/assets/udshed/js/udshed/filtre_classe.js').then(() => course_management_page(wrapper));
+};
+
+function course_management_page(wrapper) {
 	page = frappe.ui.make_app_page({
 		parent: wrapper,
 		title: 'Cours',
 		single_column: true
 	});
 
-
-	// =========================
-	// État interne
-	// =========================
+	// Filtres : Classe (commune au planning, à la grille et à la saisie des notes) et Semestre facultatif.
+	// Année : celle du menu du profil (changer d'année recharge la page).
 	let filters = {
-		academic_year: null,
+		academic_year: Udshed.FiltreClasse.annee() || frappe.defaults.get_user_default("academic_year") || null,
 		faculty: null,
 		filiere: null,
-		niveau: null
+		niveau: null,
+		semestre: null
 	};
 
-	// =========================
-	// Zone principale
-	// =========================
 	const $content = $('<div class="course-management-content"></div>').appendTo(page.body);
 
 	const $empty_state = $(`
 		<div class="text-muted text-center" style="padding: 60px;">
 			<h4>${__("Gestion des cours")}</h4>
-			<p>Sélectionnez une année académique, une faculté et une filiére ainsi que le niveau pour afficher les cours.</p>
+			<p>${__("Sélectionnez une classe pour afficher ses cours.")}</p>
 		</div>
 	`).appendTo($content);
 
 	const $cards_container = $('<div class="row"></div>').appendTo($content);
 
-	// =========================
-	// Action principale
-	// =========================
 	page.set_primary_action(__('Nouveau cours'), () => {
 		open_create_teaching_unit_dialog(filters);
 	});
 
-	// =========================
-	// Filtres
-	// =========================
-	const academic_year_field = page.add_field({
-		label: 'Année académique',
-		fieldtype: 'Link',
-		fieldname: 'academic_year',
-		options: 'Academic Year',
-		reqd: 1,
-		change() {
-			filters.academic_year = this.get_value();
-			refresh($cards_container,$empty_state,filters);
-		}
+	const choisirClasse = (c) => Object.assign(filters, {
+		niveau: c ? c.value : null, filiere: c ? c.filiere : null, faculty: c ? c.faculty : null,
 	});
-
-	const faculty_field = page.add_field({
-		label: 'Faculté',
-		fieldtype: 'Link',
-		fieldname: 'faculty',
-		options: 'Faculty',
-		reqd: 1,
-		change() {
-			filters.faculty = this.get_value();
-			filters.filiere = null;
-			filters.niveau = null;
-
-			filiere_field.set_value(null);
-			niveau_field.set_value(null);
-			refresh($cards_container,$empty_state,filters);
-		}
-	});
-
-	const filiere_field = page.add_field({
-		label: 'Filière',
-		fieldtype: 'Link',
-		fieldname: 'filiere',
-		options: 'Field of study',
-		reqd: 1,
-		get_query() {
-			if (!faculty_field.get_value()) {
-				return {};
-			}
-
-			return {
-				filters: {
-					faculte: faculty_field.get_value()
-				}
-			};
+	Udshed.FiltreClasse.creer(page, {
+		usage: 'cours',
+		change(c) {
+			choisirClasse(c);
+			refresh($cards_container, $empty_state, filters);
 		},
-		change() {
-
-			filters.filiere = this.get_value();
-			filters.niveau = null;
-			niveau_field.set_value(null);
-
-			loadLevels(this.get_value(),niveau_field);
-			refresh($cards_container,$empty_state,filters);
-		}
+		pret(ctrl) {
+			choisirClasse(ctrl.courante);
+			refresh($cards_container, $empty_state, filters);
+		},
 	});
-
-	const niveau_field = page.add_field({
-
-		label: 'Niveau',
+	page.add_field({
+		label: __('Semestre'),
 		fieldtype: 'Select',
-		fieldname: 'niveau',
+		fieldname: 'semestre',
+		options: [{ value: '', label: __('Les deux semestres') }, 'Semestre 1', 'Semestre 2'],
 		change() {
-			filters.niveau = this.get_value() || null;
-			refresh($cards_container,$empty_state,filters);
+			filters.semestre = this.get_value() || null;
+			refresh($cards_container, $empty_state, filters);
 		}
 	});
-
-	// =========================
-	// Initial
-	// =========================
-	// Année de la session, filtres à valeur unique choisis et verrouillés.
-	if (window.Udshed && Udshed.Filtres) {
-		Udshed.Filtres.verrouiller(page).then(() => refresh($cards_container,$empty_state,filters));
-	} else {
-		refresh($cards_container,$empty_state,filters);
-	}
-
-
-
 }

@@ -9,7 +9,8 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
         "/assets/udshed/js/planning_calendar/ui.js",
         "/assets/udshed/js/utils/permission.js",
         "/assets/udshed/js/planning_calendar/saisie_rapide.js",
-        "/assets/udshed/js/planning_calendar/grille_rapide.js"
+        "/assets/udshed/js/planning_calendar/grille_rapide.js",
+        "/assets/udshed/js/udshed/filtre_classe.js"
     ]).then(async () => {
         const rawUserContext = await Udshed.UtilsQueries.get_data_of_user();
         const userContext = Udshed.Perms.normalizeUserContext(rawUserContext);
@@ -45,24 +46,15 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
         })();
         const enseignantAutorise = (valeur) => Boolean(valeur) && (Udshed.Perms.is_admin(userContext) || canPlan
             || (userContext.roles || []).includes("Lecture"));
-        // Filtre « Classe » (filière + niveau en un seul champ) : classes du coordonnateur / gestionnaire de planning,
-        // du périmètre en consultation, toutes pour l'administrateur (serveur : classes_du_planning).
-        const classes = await frappe.xcall("udshed.api.planning_calendar.classes_du_planning").catch(() => []) || [];
-        const classeDe = (niveau) => classes.find((c) => String(c.value) === String(niveau || "")) || null;
+        // Filtre « Classe » commun (udshed/public/js/udshed/filtre_classe.js) : classe de l'adresse, sinon la
+        // dernière choisie sur l'une des pages (planning, grille, fiches de cours, notes), sinon la première du
+        // planificateur. Planning d'un enseignant consulté en dernier : pas de classe présélectionnée.
         const choisirClasse = (c) => Object.assign(filters, {
             niveau: c ? c.value : null, filiere: c ? c.filiere : null, faculty: c ? c.faculty : null,
         });
-        if (!classeDe(filters.niveau)) choisirClasse(null);
-        if (classeDe(memoire.niveau)) {
-            choisirClasse(classeDe(memoire.niveau));
-            filters.teacher = null;
-        } else if (enseignantAutorise(memoire.teacher)) {
-            filters.teacher = memoire.teacher;
-        }
-        // Valeur par défaut d'un planificateur : sa première classe.
-        if (!filters.niveau && !filters.teacher && canPlan && classes.length && !Udshed.Perms.is_admin(userContext)) {
-            choisirClasse(classes[0]);
-        }
+        choisirClasse(null);
+        const vueEnseignant = enseignantAutorise(memoire.teacher) && !memoire.niveau;
+        if (vueEnseignant) filters.teacher = memoire.teacher;
         if (memoire.semaine && !isNaN(new Date(memoire.semaine))) currentWeekStart = Udshed.DateUtils.getMonday(new Date(memoire.semaine));
 
         function retenirPosition() {
@@ -265,27 +257,17 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
             });
         }
 
-        // Recherche dans la liste (intitulé de la filière, niveau, code, faculté) comme les autres filtres.
-        const classe_field = page.add_field({
-            fieldtype: "Autocomplete",
-            label: "Classe",
-            fieldname: "classe",
-            options: classes,
-            max_items: 200,
-            change() {
+        const filtreClasse = Udshed.FiltreClasse.creer(page, {
+            usage: "planning",
+            initial: new URLSearchParams(window.location.search).get("niveau"),
+            vide: vueEnseignant,
+            premier: canPlan,
+            change(c) {
                 if (page._planning_filter_sync) return;
-                const c = classeDe(this.get_value());
-                if (String(filters.niveau || "") === String(c ? c.value : "")) return;
                 choisirClasse(c);
                 refreshAll();
-            }
+            },
         });
-        if (filters.niveau) classe_field.set_input(filters.niveau);
-        // Simple enseignant : son planning seulement (filtre Enseignant).
-        if (!classes.length && !Udshed.Perms.is_admin(userContext)) classe_field.$wrapper.hide();
-        if (classes.length === 1 && !Udshed.Perms.is_admin(userContext)) {
-            classe_field.$input.prop("disabled", true).attr("title", __("Seule classe de votre périmètre."));
-        }
 
         page.add_field({
             fieldtype: "Link",
@@ -301,6 +283,14 @@ frappe.pages["planning-academique"].on_page_load = function (wrapper) {
         });
 
         applyUserRestrictions();
+        await filtreClasse.pret;
+        if (filtreClasse.courante) {
+            choisirClasse(filtreClasse.courante);
+            if (canPlan || (userContext.roles || []).includes("Lecture") || Udshed.Perms.is_admin(userContext)) {
+                filters.teacher = null;
+                page.fields_dict.teacher.set_input("");
+            }
+        }
         await updateAcademicYearMonths();
         initializing = false;
         await refreshAll();

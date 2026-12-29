@@ -1,4 +1,8 @@
 frappe.pages["note-udshed"].on_page_load = function (wrapper) {
+	frappe.require("/assets/udshed/js/udshed/filtre_classe.js").then(() => note_udshed_page(wrapper));
+};
+
+function note_udshed_page(wrapper) {
 	const API = "udshed.api.saisie_notes.";
 	const API_ANON = "udshed.api.examen_anonymat.";
 	const TYPE_EXAMEN = "Examen";
@@ -305,68 +309,20 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	// filters
 	// ------------------------------------------------------------------
 	const fld = {};
-	fld.academic_year = page.add_field({
-		fieldname: "academic_year",
-		label: __("Année académique"),
-		fieldtype: "Link",
-		options: "Academic Year",
-		reqd: 1,
+	// Filtres : Classe (commune au planning, à la grille et aux fiches de cours), Semestre, Cours, Type d'évaluation.
+	// Année : celle du menu du profil (changer d'année recharge la page). Tronc commun et cours liés : la barre des
+	// classes, au-dessus de la feuille, passe d'une classe à l'autre (udshed.api.saisie_notes.matieres_de_saisie).
+	fld.classe = Udshed.FiltreClasse.creer(page, {
+		usage: "notes",
 		change: () => {
-			reset_downstream("academic_year");
-			charger_portee();
-			charger_matieres();
+			reset_downstream();
+			maybe_load_cours();
 		},
-	});
-	// Saisie par matière : on choisit la matière (tronc commun et cours liés = une entrée), puis on passe d'une
-	// classe à l'autre par la barre des classes. Par classe : filière, niveau puis matière (comme avant).
-	fld.mode_saisie = page.add_field({
-		fieldname: "mode_saisie",
-		label: __("Saisie"),
-		fieldtype: "Select",
-		options: [{ value: "matiere", label: __("Par matière") }, { value: "classe", label: __("Par classe") }],
-		change: () => {
-			const mode = fld.mode_saisie.get_value() || "classe";
-			try { localStorage.setItem(CLE_MODE_SAISIE, mode); } catch (e) { /* ignore */ }
-			appliquer_mode();
-			if (mode === "matiere") charger_matieres();
-		},
-	});
-	fld.matiere = page.add_field({
-		fieldname: "matiere",
-		label: __("Matière"),
-		fieldtype: "Select",
-		options: [""],
-		change: () => choisir_matiere(),
-	});
-	fld.faculty = page.add_field({
-		fieldname: "faculty",
-		label: __("Faculté"),
-		fieldtype: "Link",
-		options: "Faculty",
-		change: () => {
-			reset_downstream("faculty");
-			update_filiere_query();
-		},
-	});
-	fld.filiere = page.add_field({
-		fieldname: "filiere",
-		label: __("Filière"),
-		fieldtype: "Link",
-		options: "Field of study",
-		reqd: 1,
-		change: () => {
-			reset_downstream("filiere");
-			load_levels();
-		},
-	});
-	fld.niveau = page.add_field({
-		fieldname: "niveau",
-		label: __("Niveau"),
-		fieldtype: "Select",
-		options: [""],
-		reqd: 1,
-		change: () => {
-			reset_downstream("niveau");
+		pret: (ctrl) => {
+			if (!ctrl.classes.length) {
+				show_banner(__("Aucune classe avec une matière à saisir pour l'année {0}.", [annee_de_travail() || ""]));
+				return;
+			}
 			maybe_load_cours();
 		},
 	});
@@ -377,9 +333,9 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		options: ["Semestre 1", "Semestre 2"],
 		reqd: 1,
 		change: () => {
-			reset_downstream("semestre");
-			if (mode_saisie() === "matiere") charger_matieres();
-			else maybe_load_cours();
+			Udshed.FiltreClasse.retenirSemestre(fld.semestre.get_value());
+			reset_downstream();
+			maybe_load_cours();
 		},
 	});
 	fld.cours = page.add_field({
@@ -411,9 +367,8 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		},
 	});
 
-	fld.semestre.set_input("Semestre 1");
+	fld.semestre.set_input(Udshed.FiltreClasse.semestre() || "Semestre 1");
 	fld.session.set_input(TYPE_EXAMEN_EVAL);
-	appliquer_mode();  // avant le contexte utilisateur : filtres « par classe », champ Matière masqué
 
 	// Sélecteur de session d'examen. Une UE peut avoir plusieurs sessions
 	// (rattrapages successifs, sessions crées à des dates différentes) : sans
@@ -433,55 +388,30 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		},
 	});
 
+	function annee_de_travail() {
+		return Udshed.FiltreClasse.annee() || (state.ctx && state.ctx.default_academic_year) || null;
+	}
+
 	function read_filters() {
 		const vals = page.get_form_values();
-		state.filters.academic_year = vals.academic_year || null;
-		state.filters.faculty = vals.faculty || null;
-		state.filters.filiere = vals.filiere || null;
-		state.filters.niveau = vals.niveau || null;
+		const c = fld.classe.courante;
+		state.filters.academic_year = annee_de_travail();
+		state.filters.faculty = (c && c.faculty) || null;
+		state.filters.filiere = (c && c.filiere) || null;
+		state.filters.niveau = (c && c.niveau_label) || null;  // libellé du niveau, attendu par l'API de saisie
 		state.filters.semestre = vals.semestre || null;
 		state.filters.cours = vals.cours || null;
 		state.filters.session = vals.session || TYPE_EXAMEN_EVAL;
 		state.filters.session_examen = vals.session_cible || null;
 	}
 
-	const FIELD_ORDER = ["academic_year", "faculty", "filiere", "niveau", "semestre", "cours"];
-
-	function update_filiere_query() {
+	// Classe ou semestre changé : le cours et la feuille repartent à vide.
+	function reset_downstream() {
 		read_filters();
-		const ctx = state.ctx;
-		let filters = {};
-		if (state.filters.faculty) filters.faculte = state.filters.faculty;
-		const portee = state.portee;
-		if (portee && !portee.libre) filters.name = ["in", portee.filieres.length ? portee.filieres : [""]];
-		else if (ctx && !ctx.is_admin && ctx.filieres.length) filters.name = ["in", ctx.filieres];
-		fld.filiere.df.get_query = () => ({ filters });
-		fld.filiere.refresh();
-	}
-
-	function reset_downstream(field) {
-		read_filters();
-		const idx = FIELD_ORDER.indexOf(field);
-		const downstream = idx >= 0 ? FIELD_ORDER.slice(idx + 1) : ["cours"];
-		downstream.forEach((f) => {
-			if (f === "filiere") {
-				fld.filiere.set_input("");
-				state.filters.filiere = null;
-			} else if (f === "niveau") {
-				fld.niveau.set_input("");
-				fld.niveau.df.options = [""];
-				fld.niveau.refresh();
-				state.filters.niveau = null;
-			} else if (f === "semestre") {
-				fld.semestre.set_input("Semestre 1");
-				state.filters.semestre = "Semestre 1";
-			} else if (f === "cours") {
-				fld.cours.set_input("");
-				fld.cours.df.options = [""];
-				fld.cours.refresh();
-				state.filters.cours = null;
-			}
-		});
+		fld.cours.set_input("");
+		fld.cours.df.options = [""];
+		fld.cours.refresh();
+		state.filters.cours = null;
 		clear_data();
 	}
 
@@ -555,153 +485,17 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	}
 
 	function apply_context() {
-		const ctx = state.ctx;
-		if (!ctx) return;
-		const is_restricted = !ctx.is_admin && (ctx.filieres.length || ctx.faculties.length || ctx.niveaux.length);
-
-		if (ctx.academic_year_list && ctx.academic_year_list.length) {
-			const names = ctx.academic_year_list.map((a) => a.name);
-			fld.academic_year.df.get_query = () => ({ filters: { name: ["in", names] } });
-			fld.academic_year.refresh();
-		}
-		if (is_restricted && ctx.faculties.length) {
-			fld.faculty.df.get_query = () => ({ filters: { name: ["in", ctx.faculties] } });
-			fld.faculty.refresh();
-			if (ctx.faculties.length === 1) fld.faculty.set_input(ctx.faculties[0]);
-		}
-		if (is_restricted && ctx.filieres.length) {
-			if (ctx.filieres.length === 1) fld.filiere.set_input(ctx.filieres[0]);
-		}
-		if (ctx.default_academic_year) {
-			fld.academic_year.set_input(ctx.default_academic_year);
-		}
-		update_filiere_query();
+		if (!state.ctx) return;
 		read_filters();
-		if (ctx.filieres.length === 1) load_levels();
-		charger_portee();
-		if (!state.mode_initialise) {
-			state.mode_initialise = true;
-			fld.mode_saisie.set_input(mode_par_defaut());
-		}
-		appliquer_mode();
-		charger_matieres();
-		// Année de la session, filtres à valeur unique choisis et verrouillés.
-		if (Udshed.Filtres && !state.filtres_verrouilles) {
-			state.filtres_verrouilles = true;
-			Udshed.Filtres.verrouiller(page).then(() => read_filters());
-		}
-	}
-
-	// Filtres limités aux matières assignées à l'utilisateur pour l'année (udshed.api.saisie_notes.portee_saisie) :
-	// facultés, filières et niveaux sans matière à lui ne sont pas proposés ; une seule valeur possible est choisie.
-	function charger_portee() {
-		read_filters();
-		const annee = state.filters.academic_year;
-		if (!annee) return;
-		const seq = (state.portee_seq = (state.portee_seq || 0) + 1);
-		frappe.xcall(API + "portee_saisie", { academic_year: annee }).then((portee) => {
-			if (seq !== state.portee_seq) return;
-			state.portee = portee || { libre: true };
-			if (state.portee.libre) {
-				update_filiere_query();
-				return;
-			}
-			const p = state.portee;
-			fld.faculty.df.get_query = () => ({ filters: { name: ["in", p.facultes.length ? p.facultes : [""]] } });
-			fld.faculty.refresh();
-			update_filiere_query();
-			if (!p.filieres.length) {
-				show_banner(__("Aucune matière ne vous est assignée pour l'année {0}.", [annee]));
-				return;
-			}
-			read_filters();
-			if (state.filters.faculty && !p.facultes.includes(state.filters.faculty)) fld.faculty.set_input("");
-			if (state.filters.filiere && !p.filieres.includes(state.filters.filiere)) {
-				fld.filiere.set_input("");
-				reset_downstream("filiere");
-			}
-			if (p.facultes.length === 1 && !state.filters.faculty) fld.faculty.set_input(p.facultes[0]);
-			if (p.filieres.length === 1 && !state.filters.filiere) fld.filiere.set_input(p.filieres[0]);
-			read_filters();
-			update_filiere_query();
-			if (state.filters.filiere) load_levels();
-		});
+		if (fld.classe.charge && state.filters.niveau && !state.filters.cours) maybe_load_cours();
 	}
 
 	// ------------------------------------------------------------------
-	// saisie par matière & raccourci entre classes (udshed.api.saisie_notes.matieres_de_saisie)
+	// raccourci entre classes (tronc commun, cours liés) : udshed.api.saisie_notes.matieres_de_saisie
 	// ------------------------------------------------------------------
-	const CLE_MODE_SAISIE = "udshed_saisie_notes_mode";
-
-	function mode_saisie() {
-		return fld.mode_saisie.get_value() || "classe";
-	}
-
-	function appliquer_mode() {
-		const par_matiere = mode_saisie() === "matiere";
-		["faculty", "filiere", "niveau", "cours"].forEach((f) => $(fld[f].$wrapper).toggle(!par_matiere));
-		$(fld.matiere.$wrapper).toggle(par_matiere);
-	}
-
-	function mode_par_defaut() {
-		let mode = null;
-		try { mode = localStorage.getItem(CLE_MODE_SAISIE); } catch (e) { /* ignore */ }
-		if (mode === "matiere" || mode === "classe") return mode;
-		const ctx = state.ctx;
-		// L'enseignant pense « ma matière » ; la scolarité et le coordonnateur, « une classe ».
-		return ctx && ctx.is_teacher && !ctx.is_admin && !ctx.is_coordinator ? "matiere" : "classe";
-	}
-
 	function libelle_classe(c, groupe) {
 		const plusieurs = groupe && new Set(groupe.classes.map((x) => x.intitule)).size > 1;
 		return c.filiere_label + " — " + c.niveau_label + (plusieurs ? " · " + c.intitule : "");
-	}
-
-	function charger_matieres() {
-		if (mode_saisie() !== "matiere") return;
-		read_filters();
-		if (!state.filters.academic_year) return;
-		const seq = (state.matieres_seq = (state.matieres_seq || 0) + 1);
-		frappe.xcall(API + "matieres_de_saisie", {
-			academic_year: state.filters.academic_year, semestre: state.filters.semestre,
-		}).then((groupes) => {
-			if (seq !== state.matieres_seq) return;
-			state.matieres = groupes || [];
-			const avant = fld.matiere.get_value();
-			fld.matiere.df.options = [""].concat(state.matieres.map((g) => ({
-				value: g.cle,
-				label: g.libelle + (g.classes.length > 1 ? " — " + __("{0} classes", [g.classes.length]) : " — " + libelle_classe(g.classes[0])),
-			})));
-			fld.matiere.refresh();
-			const garde = avant && state.matieres.some((g) => g.cle === avant);
-			fld.matiere.set_input(garde ? avant : "");
-			if (!state.matieres.length) {
-				clear_data();
-				classesBar.hide();
-				show_banner(__("Aucune matière à saisir pour {0} ({1}).", [state.filters.academic_year, state.filters.semestre]));
-				return;
-			}
-			hide_banner();
-			if (state.matieres.length === 1 && !garde) fld.matiere.set_input(state.matieres[0].cle);
-			if (!garde) choisir_matiere();
-		});
-	}
-
-	function choisir_matiere() {
-		const g = (state.matieres || []).find((x) => x.cle === fld.matiere.get_value());
-		if (!g) {
-			flush_autosave();
-			fld.cours.set_input("");
-			read_filters();
-			clear_data();
-			classesBar.hide();
-			return;
-		}
-		read_filters();
-		// La classe affichée fait partie de la matière : on la garde, sinon la première classe.
-		const actuelle = g.classes.find((c) => c.teaching_unit === state.filters.cours && c.filiere === state.filters.filiere
-			&& c.niveau_label === state.filters.niveau);
-		aller_a_classe(actuelle || g.classes[0]);
 	}
 
 	function ajouter_option(champ, option) {
@@ -716,18 +510,18 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 
 	function aller_a_classe(c) {
 		flush_autosave();  // les notes en cours partent dans la classe affichée (contexte figé au chargement)
-		if (c.faculte) fld.faculty.set_input(c.faculte);
-		fld.filiere.set_input(c.filiere);
-		ajouter_option(fld.niveau, c.niveau_label);
-		fld.niveau.set_input(c.niveau_label);
+		fld.classe.choisir(c.niveau, {
+			value: c.niveau, label: c.filiere_label + " — " + c.niveau_label, description: "",
+			filiere: c.filiere, faculty: c.faculte, niveau_label: c.niveau_label,
+		});
 		ajouter_option(fld.cours, { value: c.teaching_unit, label: c.intitule });
 		fld.cours.set_input(c.teaching_unit);
 		if (c.semestre && c.semestre !== fld.semestre.get_value()) fld.semestre.set_input(c.semestre);
 		fld.session_cible.set_input("");
-		update_filiere_query();
 		read_filters();
 		state.filters.session_examen = null;
 		load_data();
+		maybe_load_cours();  // liste des cours de la nouvelle classe ; le cours affiché est gardé
 	}
 
 	let classes_timer = null;
@@ -749,14 +543,10 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 		}).then((groupes) => {
 			if (seq !== state.classes_seq) return;
 			const g = (groupes || [])[0];
-			// En mode par classe, la barre n'apparaît que si la matière est suivie par plusieurs classes.
-			if (!g || (g.classes.length < 2 && mode_saisie() !== "matiere")) {
+			// La barre n'apparaît que si la matière est suivie par plusieurs classes (tronc commun, cours liés).
+			if (!g || g.classes.length < 2) {
 				classesBar.hide();
 				return;
-			}
-			if (mode_saisie() === "matiere" && fld.matiere.get_value() !== g.cle) {
-				ajouter_option(fld.matiere, { value: g.cle, label: g.libelle });
-				fld.matiere.set_input(g.cle);
 			}
 			const cur = state.filters;
 			const total = g.classes.reduce((a, c) => a + (c.effectif || 0), 0);
@@ -800,36 +590,6 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	// ------------------------------------------------------------------
 	// dependent selects
 	// ------------------------------------------------------------------
-	function load_levels() {
-		read_filters();
-		fld.niveau.df.options = [""];
-		fld.niveau.refresh();
-		if (!state.filters.filiere) return;
-		Udshed.Loading.call({
-			method: "udshed.api.course.get_levels_for_field",
-			loading_message: __("Chargement des niveaux académiques..."),
-			args: { field_of_study: state.filters.filiere },
-			callback: (r) => {
-				const levels = r.message || [];
-				const ctx = state.ctx;
-				let allowed = levels;
-				const portee = state.portee;
-				if (portee && !portee.libre) {
-					const miens = (portee.niveaux[state.filters.filiere] || []).map((n) => String(n.name));
-					allowed = levels.filter((l) => miens.includes(String(l.name)));
-				} else if (ctx && !ctx.is_admin && ctx.niveaux.length) {
-					allowed = levels.filter((l) => ctx.niveaux.includes(l.name));
-				}
-				fld.niveau.df.options = [""].concat(allowed.map((l) => l.level));
-				fld.niveau.refresh();
-				if (allowed.length === 1) {
-					fld.niveau.set_input(allowed[0].level);
-					maybe_load_cours();
-				}
-			},
-		});
-	}
-
 	function maybe_load_cours() {
 		read_filters();
 		const previous = state.filters.cours;
@@ -1970,7 +1730,7 @@ frappe.pages["note-udshed"].on_page_load = function (wrapper) {
 	// ------------------------------------------------------------------
 	render();
 	load_context();
-};
+}
 
 const STYLES =
 	".sn-page{max-width:1200px;margin:0 auto;padding:0 4px 40px;}" +

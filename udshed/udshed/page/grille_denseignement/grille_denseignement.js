@@ -10,6 +10,7 @@ frappe.pages['grille-denseignement'].on_page_load = function(wrapper) {
 		'/assets/udshed/js/teaching_grid/teaching_grid.js',
 		'/assets/udshed/js/teaching_grid/cours_communs.js',
 		'/assets/udshed/js/teaching_grid/teaching_grid_organiser.js',
+		'/assets/udshed/js/udshed/filtre_classe.js',
 	]).then(async () => {
         const rawUserContext = await Udshed.UtilsQueries.get_data_of_user();
         const userContext = Udshed.Perms.normalizeUserContext(rawUserContext);
@@ -32,14 +33,15 @@ frappe.pages['grille-denseignement'].on_page_load = function(wrapper) {
             page.set_indicator(__("Consultation"), "blue");
         }
 
+        // Filtres : Classe (commune au planning, aux fiches de cours et à la saisie des notes) et Semestre.
+        // Année : celle du menu du profil (changer d'année recharge la page).
         let filters = {
-            academic_year: userContext.default_academic_year || null,
-            faculty: userContext.faculty.length === 1 ? userContext.faculty[0] : null,
-            filiere: userContext.filiere.length === 1 ? userContext.filiere[0] : null,
-            niveau: userContext.niveau.length === 1 ? userContext.niveau[0] : null,
-            semestre: null,
+            academic_year: Udshed.FiltreClasse.annee() || userContext.default_academic_year || null,
+            faculty: null,
+            filiere: null,
+            niveau: null,
+            semestre: Udshed.FiltreClasse.semestre() || "Semestre 1",
         };
-        let levelMap = {};
 
         let teaching_grid = new Udshed.TeachingGrid.DataGrid(wrapper, canManageGrid);
 
@@ -55,7 +57,7 @@ frappe.pages['grille-denseignement'].on_page_load = function(wrapper) {
         // Édition : ajout / retrait de cours (le contenu se modifie dans le tableau).
         const grilleChoisie = () => {
             if (Udshed.TeachingGrid.UtilsUi.isValideFilterForGrid(filters)) return true;
-            Udshed.Messages.validation(__("Sélectionnez l'année, la faculté, la filière, le niveau et le semestre."));
+            Udshed.Messages.validation(__("Sélectionnez la classe et le semestre."));
             return false;
         };
         if (canManageGrid) {
@@ -89,93 +91,22 @@ frappe.pages['grille-denseignement'].on_page_load = function(wrapper) {
             Udshed.TeachingGrid.UtilsUi.update_page_actions(filters, btnExporter, btnImporter, canManageGrid);
         }
 
-        function applyRestrictions() {
-            if (Udshed.Perms.is_admin(userContext)) return;
-            if (userContext.academic_year.length) {
-                page.fields_dict.academic_year.get_query = () => ({ filters: { name: ["in", userContext.academic_year] } });
-            }
-            if (userContext.faculty.length) {
-                page.fields_dict.faculty.get_query = () => ({ filters: { name: ["in", userContext.faculty] } });
-            }
-            if (userContext.filiere.length) {
-                page.fields_dict.filiere.get_query = () => ({ filters: { name: ["in", userContext.filiere] } });
-            }
-            if (!canManageGrid) {
-                ["academic_year", "faculty", "filiere", "niveau"].forEach((name) => {
-                    if (filters[name] && page.fields_dict[name]) page.fields_dict[name].$input.prop("disabled", true);
-                });
-            }
-        }
-
-        page.add_field({
-            fieldtype: 'Link',
-            label: 'Année académique',
-            fieldname: 'academic_year',
-            options: 'Academic Year',
-            default: filters.academic_year,
-            change(e) {
-                filters.academic_year = this.get_value();
-                Udshed.Utils.refresh_filter(filters,"academic_year",page,levelMap);
-                update_grid();
-            }
+        const choisirClasse = (c) => Object.assign(filters, {
+            niveau: c ? c.value : null, filiere: c ? c.filiere : null, faculty: c ? c.faculty : null,
         });
-
-        const faculty_field = page.add_field({
-            fieldtype: 'Link',
-            label: 'Faculté',
-            fieldname: 'faculty',
-            options: 'Faculty',
-            default: filters.faculty,
-            change(e) {
-                filters.faculty = this.get_value();
-                Udshed.Utils.refresh_filter(filters,"faculty",page,levelMap);
+        const filtreClasse = Udshed.FiltreClasse.creer(page, {
+            usage: "grille",
+            premier: canManageGrid,
+            change(c) {
+                choisirClasse(c);
                 update_grid();
-            }
-        });
-
-        const filiere_field = page.add_field({
-            fieldtype: 'Link',
-            label: 'Filière',
-            fieldname: 'filiere',
-            options: 'Field of study',
-            get_query() {
-                if (!faculty_field.get_value()) {
-                    return {};
-                }
-
-                return {
-                    filters: {
-                        faculte: faculty_field.get_value()
-                    }
-                };
             },
-            change() {
-                filters.filiere = this.get_value();
-                Udshed.Utils.refresh_filter(filters,"filiere",page,levelMap);
-
-                Udshed.UtilsQueries.loadLevels(this.get_value(),niveau_field,(levels)=>{
-                    levelMap = levels ? levels.reduce((acc, curr) => {
-                        acc[curr.level] = curr.name;
-                        return acc;
-                    }, {}) : {};
-                    niveau_field.df.options = levels ? levels.map((value)=>({value:value.name,label:value.level})) || [] : [];
-                    niveau_field.refresh();
-                });
+            pret(ctrl) {
+                choisirClasse(ctrl.courante);
                 update_grid();
-            }
+            },
         });
-
-        const niveau_field = page.add_field({
-            fieldtype: 'Select',
-            label: 'Niveau',
-            fieldname: 'niveau',
-            change() {
-                filters.niveau = this.get_value() || null;
-                Udshed.Utils.refresh_filter(filters,"niveau",page,levelMap);
-                update_grid();
-            }
-        });
-        const semestre_field = page.add_field({
+        page.add_field({
             fieldtype: 'Select',
             label: 'Semestre',
             fieldname: 'semestre',
@@ -183,27 +114,13 @@ frappe.pages['grille-denseignement'].on_page_load = function(wrapper) {
                 {value:'Semestre 1', label:'Semestre 1'},
                 {value:'Semestre 2', label:'Semestre 2'},
             ],
+            default: filters.semestre,
             change() {
-                filters.semestre = this.get_value();
+                filters.semestre = this.get_value() || null;
+                Udshed.FiltreClasse.retenirSemestre(filters.semestre);
                 update_grid();
             }
         });
-
-        if (filters.filiere) {
-            const levels = await Udshed.UtilsQueries.loadLevels(filters.filiere, niveau_field);
-            levelMap = (levels || []).reduce((acc, curr) => {
-                acc[curr.level] = curr.name;
-                return acc;
-            }, {});
-            niveau_field.df.options = (levels || []).map((value) => ({ value: value.name, label: value.level }));
-            const initialLevel = (levels || []).find((level) => level.name === filters.niveau);
-            if (initialLevel) niveau_field.set_value(initialLevel.name);
-            niveau_field.refresh();
-        }
-
-        applyRestrictions();
-        // Année de la session, filtres à valeur unique choisis et verrouillés.
-        if (Udshed.Filtres) await Udshed.Filtres.verrouiller(page);
     });
 }
 

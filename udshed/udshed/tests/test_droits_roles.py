@@ -87,6 +87,29 @@ class TestDroitsRoles(IntegrationTestCase):
 		self._en(self.a)
 		self.assertEqual(classes_du_planning(), [])
 
+	def test_filtre_classe_commun_grille_fiches_et_notes(self):
+		"""Grille, fiches de cours et saisie des notes : même champ « Classe ». L'enseignant y voit les classes de ses
+		matières de l'année (fiches, notes), pas la grille ; le coordonnateur ses classes partout."""
+		from udshed.api.filtre_classe import classes
+
+		autre = make_field_of_study(self.faculte)
+		l2 = make_level(autre, "Licence 2", 2)
+		valeurs = lambda usage: [c["value"] for c in classes(usage, self.annee.name)]  # noqa: E731
+		for usage in ("planning", "grille", "cours", "notes"):
+			self.assertTrue({self.l1.name, l2.name} <= set(valeurs(usage)), usage)
+		ligne = next(c for c in classes("notes", self.annee.name) if c["value"] == self.l1.name)
+		self.assertEqual(ligne["niveau_label"], "Licence 1")  # libellé attendu par l'API de saisie
+		self._en(self.coord)
+		for usage in ("planning", "grille", "cours", "notes"):
+			self.assertEqual(valeurs(usage), [self.l1.name], usage)
+		self._en(self.a)
+		self.assertEqual(valeurs("grille"), [])
+		self.assertEqual(valeurs("notes"), [self.l1.name])
+		self.assertEqual(valeurs("cours"), [self.l1.name])
+		frappe.set_user("Administrator")
+		with self.assertRaises(frappe.ValidationError):
+			classes("autre")
+
 	# ------------------------------------------------------------------ enseignant simple
 	def test_enseignant_ne_voit_et_ne_saisit_que_ses_matieres(self):
 		self._en(self.a)

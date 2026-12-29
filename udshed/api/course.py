@@ -11,7 +11,8 @@ def get_teaching_units(
 	academic_year: str,
 	faculty: str,
 	filiere: str = None,
-	niveau: str = None
+	niveau: str = None,
+	semestre: str = None
 ):
 	"""
 	Retourne les Teaching Units selon le contexte sélectionné
@@ -37,6 +38,8 @@ def get_teaching_units(
 		"academic_year": academic_year,
 		"docstatus": 0
 	}
+	if semestre:  # filtre « Semestre » de la page des fiches de cours (vide = les deux)
+		conditions["semestre"] = semestre
 
 	teaching_units = frappe.get_all(
 		"Teaching Unit",
